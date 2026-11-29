@@ -221,6 +221,14 @@
       <label class="coche"><input type="checkbox" id="sansNir"> Je n'ai pas encore de numéro de sécurité sociale</label>
       <label class="ch"><span>Dernière visite à la médecine du travail</span><small>Médecin ou infirmier du service de santé au travail. Laissez vide si vous ne savez pas.</small>
         <input type="date" id="visiteTravail"></label>
+      <!-- LE CONGÉ DE MATERNITÉ (29 novembre 2026) : seulement par le lien
+           envoyé à une salariée en congé de maternité, qui porte « m=1 ». -->
+      <div id="bloc-maternite" hidden>
+        <label class="ch"><span>Congé de maternité, début</span><small>Le premier jour de votre congé.</small>
+          <input type="date" id="materniteDebut"></label>
+        <label class="ch"><span>Congé de maternité, fin</span><small>Le dernier jour de votre congé, tel qu'il est prévu.</small>
+          <input type="date" id="materniteFin"></label>
+      </div>
     </div>
 
     <div class="bloc" id="bloc-profil" hidden>
@@ -404,6 +412,6 @@
 <div class="pied" id="pied"><div class="in"><button type="button" id="suivant">Continuer</button></div></div>
 
 <script src="listes-valeurs.js?v=86b8eae2"></script>
-<script src="fiche-chauffeur.js?v=0c1312ad"></script>
+<script src="fiche-chauffeur.js?v=3368100a"></script>
 </body>
 </html>

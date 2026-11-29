@@ -261,6 +261,12 @@
         '<input type="text" readonly value="' + ech(lien()) + '">' +
         '<div class="fr-2"><button type="button" class="fr-b" data-fr="copier">Copier le lien</button>' +
         (navigator.share ? '<button type="button" class="fr-b second" data-fr="partager">Partager</button>' : "") + "</div></div>";
+      /* LE LIEN POUR UNE SALARIÉE EN CONGÉ DE MATERNITÉ (29 novembre 2026) :
+         la même fiche, avec les dates du congé en plus. */
+      h += '<div class="fr-lien"><span class="fr-l">Lien pour une salariée en congé de maternité</span>' +
+        '<input type="text" readonly value="' + ech(lien() + "&m=1") + '">' +
+        '<div class="fr-2"><button type="button" class="fr-b" data-fr="copier-m">Copier le lien</button>' +
+        (navigator.share ? '<button type="button" class="fr-b second" data-fr="partager-m">Partager</button>' : "") + "</div></div>";
       h += '<button type="button" class="fr-b second fr-act" data-fr="actualiser">Actualiser</button>' +
         '<p class="fr-auto">Vérifié automatiquement toutes les 30 secondes' + (ETAT.vu ? ", dernière fois à " + ETAT.vu : "") + ".</p>";
       if (ETAT.msg) h += '<p class="fr-msg">' + ech(ETAT.msg) + "</p>";
@@ -309,6 +315,7 @@
     ["livret", "Livret individuel de contrôle"], ["aCarte", "A une carte conducteur"],
     /* La preuve que l'information sur les données a été lue (27 novembre 2026). */
     ["rgpdLu", "Information sur ses données lue"],
+    ["materniteDebut", "Congé de maternité, début"], ["materniteFin", "Congé de maternité, fin"],
     /* La fiche du gérant (27 novembre 2026). */
     ["fonction", "Fonction"], ["gestionnaire", "Gestionnaire de transport"],
     ["attNum", "Attestation de capacité, numéro"], ["attDate", "Attestation délivrée le"],
@@ -389,7 +396,9 @@
     "carteQualif", "code95", "carteCond", "livret", "aCarte", "profil",
     /* Ajoutés le 27 novembre 2026, avec les questions du même jour. */
     "sexe", "nais", "naisLieu", "nat", "courriel", "sansNir", "titreType", "titreNum", "permisEchange",
-    "points", "retraitLe", "retraitFin", "retraitMotif", "fimo", "carteNum", "rgpdLu"];
+    "points", "retraitLe", "retraitFin", "retraitMotif", "fimo", "carteNum", "rgpdLu",
+    /* Par le lien du congé de maternité (29 novembre 2026). */
+    "materniteDebut", "materniteFin"];
 
   /* LA FICHE REMPLIT AUSSI LE REGISTRE (27 novembre 2026).
 
@@ -685,6 +694,13 @@
       }, function () { var i = hote.querySelector(".fr-lien input"); i.select(); document.execCommand("copy"); b.textContent = "Lien copié"; });
     } else if (q === "partager") {
       navigator.share({ title: "Fiche chauffeur T.E.C", text: "Merci de remplir votre fiche chauffeur, avec les photos de vos papiers :", url: lien() }).catch(function () {});
+    } else if (q === "copier-m") {
+      var tm = lien() + "&m=1";
+      (navigator.clipboard ? navigator.clipboard.writeText(tm) : Promise.reject()).then(function () {
+        b.textContent = "Lien copié";
+      }, function () { var i = b.closest(".fr-lien").querySelector("input"); i.select(); document.execCommand("copy"); b.textContent = "Lien copié"; });
+    } else if (q === "partager-m") {
+      navigator.share({ title: "Fiche salarié T.E.C", text: "Merci de remplir votre fiche, avec les dates de votre congé de maternité et les photos de vos papiers :", url: lien() + "&m=1" }).catch(function () {});
     } else if (q === "voir") {
       ETAT.ouvertes[id] = !ETAT.ouvertes[id]; rendre();
       if (ETAT.ouvertes[id] && !ETAT.fiches[id]) {

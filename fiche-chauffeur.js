@@ -23,6 +23,11 @@
   var code = "";
   try { var m = /(?:^|[#&])c=([A-Za-z0-9]+)/.exec(location.hash); if (m) code = m[1].toUpperCase(); } catch (e) {}
   if (!code) $("bloc-code").hidden = false;
+  /* Le lien envoyé à une salariée en congé de maternité porte « m=1 » : il
+     ajoute les dates du congé (29 novembre 2026). */
+  var MATERNITE = false;
+  try { MATERNITE = /(?:^|[#&])m=1(?:&|$)/.test(location.hash); } catch (e) {}
+  $("bloc-maternite").hidden = !MATERNITE;
 
   /* La date du jour, en toutes lettres. */
   var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -530,6 +535,7 @@
       inter: roulant() && R.ue === "non" ? (R.inter || "") : "",
       visiteTravail: val("visiteTravail"),
     };
+    if (MATERNITE) { f.materniteDebut = val("materniteDebut"); f.materniteFin = val("materniteFin"); }
     if (roulant()) {
       f.permisNum = val("permisNum").toUpperCase(); f.permisCat = categories(); f.permisFin = val("permisFin");
       f.points = val("points");

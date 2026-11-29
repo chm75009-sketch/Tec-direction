@@ -1792,12 +1792,13 @@
     h += cadreFiche("Sa signature", '<div data-signature="' + ech(s.id) + '"><p class="fn-rien">Recherche...</p></div>');
     /* Le dernier téléchargement de sa carte, rempli par T.E.C, jamais par le
        salarié : il est hors du verrou de la fiche validée. */
-    var materniteVue = f.sexe !== "M" || net(f.materniteDebut) || net(f.materniteFin);
+    /* Seulement sur la fiche de la salariée qui a donné ses dates par le lien
+       du congé de maternité (29 novembre 2026). */
+    var materniteVue = net(f.materniteDebut) || net(f.materniteFin);
     if (conduit || materniteVue) h += '<p class="fn-sep">Contrôle par T.E.C</p>';
     if (conduit) h += cadreFiche("Téléchargement de sa carte", champsDe(s, f, ["telecCarte"])) +
       cadreFiche("Ce qu'il doit avoir sur lui", papiersChauffeurHtml(s, f));
-    /* Le congé de maternité, hors du verrou, sur la fiche de toute salariée
-       qui n'est pas déclarée homme. */
+    /* Le congé de maternité, hors du verrou, modifiable par T.E.C. */
     if (materniteVue) h += cadreFiche("Congé de maternité", champsDe(s, f, ["materniteDebut", "materniteFin"]));
     h += '<div class="fn-obs">' + cadreFiche("Observations de T.E.C", champsDe(s, f, ["note"])) + "</div>";
     return h;
