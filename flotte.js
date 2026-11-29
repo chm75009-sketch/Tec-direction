@@ -277,6 +277,10 @@
        qu'aucun fichier de carte n'a été lu. */
     { c: "telecCarte", lib: "Dernier téléchargement de la carte, le", t: "date" },
     { c: "telecCarteJours", lib: "Périodicité du téléchargement, en jours", t: "num" },
+    /* LE CONGÉ DE MATERNITÉ (29 novembre 2026), rempli par T.E.C, jamais par
+       la salariée : le questionnaire ne le demande pas. */
+    { c: "materniteDebut", lib: "Congé de maternité, début", t: "date" },
+    { c: "materniteFin", lib: "Congé de maternité, fin", t: "date" },
     { c: "visitePermisFin", sal: true, lib: "Visite médicale du permis, valable jusqu'au", t: "date" },
     /* LE SALARIÉ ÉTRANGER (25 novembre 2026) : la fin de son titre de séjour,
        et, s'il conduit avec un permis étranger, le pays et la date d'arrivée
@@ -1788,9 +1792,13 @@
     h += cadreFiche("Sa signature", '<div data-signature="' + ech(s.id) + '"><p class="fn-rien">Recherche...</p></div>');
     /* Le dernier téléchargement de sa carte, rempli par T.E.C, jamais par le
        salarié : il est hors du verrou de la fiche validée. */
-    if (conduit) h += '<p class="fn-sep">Contrôle par T.E.C</p>' +
-      cadreFiche("Téléchargement de sa carte", champsDe(s, f, ["telecCarte"])) +
+    var materniteVue = f.sexe !== "M" || net(f.materniteDebut) || net(f.materniteFin);
+    if (conduit || materniteVue) h += '<p class="fn-sep">Contrôle par T.E.C</p>';
+    if (conduit) h += cadreFiche("Téléchargement de sa carte", champsDe(s, f, ["telecCarte"])) +
       cadreFiche("Ce qu'il doit avoir sur lui", papiersChauffeurHtml(s, f));
+    /* Le congé de maternité, hors du verrou, sur la fiche de toute salariée
+       qui n'est pas déclarée homme. */
+    if (materniteVue) h += cadreFiche("Congé de maternité", champsDe(s, f, ["materniteDebut", "materniteFin"]));
     h += '<div class="fn-obs">' + cadreFiche("Observations de T.E.C", champsDe(s, f, ["note"])) + "</div>";
     return h;
   }
