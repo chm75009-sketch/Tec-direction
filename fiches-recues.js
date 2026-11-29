@@ -118,6 +118,7 @@
     var c = ls.getItem(CLE_CODE) || "";
     return location.origin + "/fiche-chauffeur.html#c=" + c;
   }
+  function lienGerant() { return location.origin + "/fiche-gerant.html#c=" + (ls.getItem(CLE_CODE) || ""); }
 
   /* ─── QUI A REMPLI, QUI NE L'A PAS FAIT (26 novembre 2026) ───
 
@@ -267,6 +268,12 @@
         '<input type="text" readonly value="' + ech(lien() + "&m=1") + '">' +
         '<div class="fr-2"><button type="button" class="fr-b" data-fr="copier-m">Copier le lien</button>' +
         (navigator.share ? '<button type="button" class="fr-b second" data-fr="partager-m">Partager</button>' : "") + "</div></div>";
+      /* LE LIEN DU GÉRANT (29 novembre 2026) : sa fiche à lui, rangée sous
+         « Direction de l'entreprise ». */
+      h += '<div class="fr-lien"><span class="fr-l">Lien pour le gérant</span>' +
+        '<input type="text" readonly value="' + ech(lienGerant()) + '">' +
+        '<div class="fr-2"><button type="button" class="fr-b" data-fr="copier-g">Copier le lien</button>' +
+        (navigator.share ? '<button type="button" class="fr-b second" data-fr="partager-g">Partager</button>' : "") + "</div></div>";
       h += '<button type="button" class="fr-b second fr-act" data-fr="actualiser">Actualiser</button>' +
         '<p class="fr-auto">Vérifié automatiquement toutes les 30 secondes' + (ETAT.vu ? ", dernière fois à " + ETAT.vu : "") + ".</p>";
       if (ETAT.msg) h += '<p class="fr-msg">' + ech(ETAT.msg) + "</p>";
@@ -699,6 +706,13 @@
       (navigator.clipboard ? navigator.clipboard.writeText(tm) : Promise.reject()).then(function () {
         b.textContent = "Lien copié";
       }, function () { var i = b.closest(".fr-lien").querySelector("input"); i.select(); document.execCommand("copy"); b.textContent = "Lien copié"; });
+    } else if (q === "copier-g") {
+      var tg = lienGerant();
+      (navigator.clipboard ? navigator.clipboard.writeText(tg) : Promise.reject()).then(function () {
+        b.textContent = "Lien copié";
+      }, function () { var i = b.closest(".fr-lien").querySelector("input"); i.select(); document.execCommand("copy"); b.textContent = "Lien copié"; });
+    } else if (q === "partager-g") {
+      navigator.share({ title: "Fiche du gérant T.E.C", text: "Merci de remplir votre fiche de gérant, avec les photos de vos papiers :", url: lienGerant() }).catch(function () {});
     } else if (q === "partager-m") {
       navigator.share({ title: "Fiche salarié T.E.C", text: "Merci de remplir votre fiche, avec les dates de votre congé de maternité et les photos de vos papiers :", url: lien() + "&m=1" }).catch(function () {});
     } else if (q === "voir") {

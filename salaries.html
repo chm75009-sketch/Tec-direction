@@ -40,7 +40,7 @@
 <script src="droits.js?v=9e3215c6"></script>
 <script src="flotte.js?v=629a4a8c"></script>
 <script src="base-documents.js?v=5415ac0e"></script>
-<script src="fiches-recues.js?v=64b2c9b1" defer></script>
+<script src="fiches-recues.js?v=f4ec9ec6" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=ef84888a"></script>
 <script src="echeances-salaries.js?v=b1495182"></script>
@@ -96,6 +96,46 @@
   .mention{font-size:13.5px;color:var(--texte-2);margin:10px 2px 0}
   .vide{background:var(--surface);border:1px solid var(--filet);border-radius:14px;padding:16px 14px;color:var(--texte-2);font-size:15px}
   .vide a{color:var(--accent);font-weight:600}
+  /* L'ACCUEIL EN VOLETS (29 novembre 2026). */
+  details.acc{background:var(--surface);border:1px solid var(--filet);border-radius:16px;margin:12px 0 0;overflow:hidden}
+  details.acc > summary{display:flex;align-items:center;gap:12px;padding:15px 16px;min-height:0;margin:0;list-style:none;color:var(--texte)}
+  details.acc > summary::-webkit-details-marker{display:none}
+  details.acc > summary::marker{content:""}
+  details.acc > summary::before{content:none;display:none}
+  details.acc > summary::after{content:"";flex:none;width:9px;height:9px;border-right:2px solid #7b838d;border-bottom:2px solid #7b838d;
+    transform:rotate(45deg);margin:0 4px 4px 0;transition:transform .15s}
+  details.acc[open] > summary::after{transform:rotate(-135deg);margin:4px 4px 0 0}
+  details.acc .ai{font-size:24px;flex:none}
+  details.acc .at{flex:1;min-width:0}
+  details.acc .at b{display:block;font:700 17px/1.25 system-ui;color:var(--accent)}
+  details.acc .at > span{display:block;font:400 13.5px/1.35 system-ui;color:var(--texte-2);margin-top:2px}
+  details.acc-ech{background:#fff6f5;border-color:#f1c9c5}
+  details.acc-ech .at b{color:#8E1B1B}
+  .acc-corps{border-top:1px solid #eef0f3;padding:8px 12px 12px;background:#fafbfc}
+  .acc-corps .cherche{margin:6px 0 4px}
+  .acc-corps #fiches-recues{margin:6px 0 0}
+  details.sous{background:var(--surface);border:1px solid var(--filet);border-radius:12px;margin:8px 0 0;overflow:hidden}
+  details.sous > summary{display:flex;align-items:center;gap:10px;padding:12px;min-height:0;margin:0;list-style:none;color:var(--texte);font:600 15.5px/1.25 system-ui}
+  details.sous > summary::-webkit-details-marker{display:none}
+  details.sous > summary::marker{content:""}
+  details.sous > summary::before{content:none;display:none}
+  details.sous > summary::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid #7b838d;border-bottom:2px solid #7b838d;
+    transform:rotate(45deg);margin:0 2px 3px 0}
+  details.sous[open] > summary::after{transform:rotate(-135deg);margin:3px 2px 0 0}
+  details.sous[open] > summary{border-bottom:1px solid #eef0f3}
+  details.sous > summary .sn{flex:1;min-width:0}
+  details.sous > summary .sc{font:800 16px/1 system-ui;color:var(--accent)}
+  details.sous .sous-corps{padding:0 8px 8px}
+  details.sous details.sous{margin:8px 0 0}
+  .dot{flex:none;width:11px;height:11px;border-radius:50%}
+  .dot.v{background:#1e7b45}.dot.a{background:#d98e00}.dot.c{background:#e06c00}.dot.r{background:#b3261e}
+  .nom-l{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #f0f1f3;
+    padding:11px 6px;min-height:0;margin:0;font:400 15px/1.3 system-ui;color:var(--texte);cursor:pointer;border-radius:0}
+  .nom-l:last-child{border-bottom:0}
+  .nom-l .t{flex:1;min-width:0}.nom-l .t b{display:block;font-weight:600}.nom-l .t span{display:block;font-size:13px;color:var(--texte-2);margin-top:1px}
+  .nom-l .ch{flex:none;color:#9aa2ad;font-size:20px}
+  .nom-l:hover{background:var(--accent-clair);color:var(--texte)}
+  .acc-rien{padding:10px 6px;color:var(--texte-2);font-size:14px}
   /* La fiche du salarié, dessinée par flotte.js dans sa page. */
   #fiche-s .ech{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 16px}
   #fiche-s .actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 0}
@@ -185,14 +225,33 @@
 
 <main class="wrap" id="main">
 
-  <!-- écran 0 : roulant ou non roulant (26 novembre 2026) -->
+  <!-- écran 0 (29 novembre 2026) : quatre volets fermés, dans l'ordre demandé :
+       les échéances, la direction, les salariés, faire remplir une fiche.
+       Chaque touche n'ouvre que le niveau suivant. -->
   <section id="e-choix" hidden>
-    <button type="button" class="grp-b" data-g="roulant"><span class="gi">🚛</span><span class="gt"><b>Personnel roulant</b><span>les chauffeurs</span></span><span class="gn" id="n-roulant"></span></button>
-    <button type="button" class="grp-b" data-g="non"><span class="gi">🏢</span><span class="gt"><b>Personnel non roulant</b><span>bureau, atelier, entrepôt</span></span><span class="gn" id="n-non"></span></button>
-    <button type="button" class="grp-b anc" data-g="anciens" id="b-anciens" hidden><span class="gi">🗄️</span><span class="gt"><b>Anciens salariés</b><span>partis de l'entreprise, fiche et coffre fort archivés</span></span><span class="gn" id="n-anciens"></span></button>
-    <p class="mention">Le partage se fait d'après l'emploi écrit au registre du personnel : chauffeur, conducteur, livreur, routier, coursier, convoyeur ou ambulancier, c'est le personnel roulant. Le cariste et le grutier sont du personnel non roulant.</p>
-    <!-- le lien à envoyer aux salariés et le suivi des fiches reçues -->
-    <div id="fiches-recues"></div>
+    <details class="acc acc-ech" id="acc-ech" data-acc="ech">
+      <summary><span class="ai">⏰</span><span class="at"><b>Échéances</b><span id="ech-res"></span></span></summary>
+      <div class="acc-corps" id="ech-corps"></div>
+    </details>
+    <details class="acc" id="acc-dir" data-acc="dir">
+      <summary><span class="ai">👔</span><span class="at"><b>La direction</b><span id="dir-res"></span></span></summary>
+      <div class="acc-corps" id="dir-corps"></div>
+    </details>
+    <details class="acc" id="acc-sal" data-acc="sal">
+      <summary><span class="ai">👥</span><span class="at"><b id="sal-titre">Les salariés</b><span>roulants, non roulants, anciens</span></span></summary>
+      <div class="acc-corps">
+        <input type="search" class="cherche" id="acc-cherche" placeholder="Chercher un nom de famille" aria-label="Chercher un salarié" autocomplete="off">
+        <div id="acc-res"></div>
+        <div id="sal-corps"></div>
+      </div>
+    </details>
+    <details class="acc" id="acc-env" data-acc="env">
+      <summary><span class="ai">📲</span><span class="at"><b>Faire remplir une fiche</b><span>les liens à envoyer par WhatsApp, et les réponses</span></span></summary>
+      <div class="acc-corps">
+        <!-- le lien à envoyer aux salariés et le suivi des fiches reçues -->
+        <div id="fiches-recues"></div>
+      </div>
+    </details>
   </section>
 
   <!-- écran 1 : la liste -->
@@ -376,12 +435,139 @@
     if (!GROUPE) return PERSONNES;
     return PERSONNES.filter(function (p) { return GROUPE === "roulant" ? roulant(p) : !roulant(p); });
   }
-  function peindreChoix() {
-    $("n-roulant").textContent = PERSONNES.filter(roulant).length;
-    $("n-non").textContent = PERSONNES.filter(function (p) { return !roulant(p); }).length;
-    $("n-anciens").textContent = ANCIENS.length;
-    $("b-anciens").hidden = !ANCIENS.length;
+  /* L'ÉTAT DE LA FICHE D'UN SALARIÉ (29 novembre 2026) : validée, à valider
+     (reçue, complète, pas encore validée), à compléter (reçue, il manque une
+     information), pas remplie. */
+  function ficheDe(id) {
+    try { return (JSON.parse(localStorage.getItem("flotte-conducteurs") || "{}") || {})[id] || {}; } catch (e) { return {}; }
   }
+  function manques(p, f) {
+    var L = [];
+    if (!net(f.nais)) L.push("date de naissance");
+    if (!net(f.adresse)) L.push("adresse");
+    if (!net(f.nat)) L.push("nationalité");
+    if (!net(f.nir) && f.sansNir !== "oui") L.push("sécurité sociale");
+    if (roulant(p)) {
+      if (!net(f.permisNum)) L.push("numéro de permis");
+      if (!net(f.permisFin)) L.push("validité du permis");
+      if (!net(f.permisCat)) L.push("catégories du permis");
+    }
+    return L;
+  }
+  function etatDe(p) {
+    var f = ficheDe(p.id);
+    if (!f.recue) return { k: "r" };
+    if (f.validee && f.validee.id === f.recue.id) return { k: "v" };
+    var m = manques(p, f);
+    return m.length ? { k: "c", m: m } : { k: "a" };
+  }
+  var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["c", "Fiches à compléter"], ["r", "Fiches pas remplies"]];
+  /* Les volets ouverts restent ouverts au retour d'une page. */
+  var ACC = {};
+  try { ACC = JSON.parse(sessionStorage.getItem("salaries-volets") || "{}") || {}; } catch (e) { ACC = {}; }
+  function garderVolets() { try { sessionStorage.setItem("salaries-volets", JSON.stringify(ACC)); } catch (e) {} }
+  function sous(cle, titre, nombre, corps, puce) {
+    return '<details class="sous" data-acc="' + cle + '"' + (ACC[cle] ? " open" : "") + "><summary>" + (puce || "") +
+      '<span class="sn">' + titre + '</span><span class="sc">' + nombre + "</span></summary>" +
+      '<div class="sous-corps">' + corps + "</div></details>";
+  }
+  function ligneNom(p, sousTexte) {
+    return '<button type="button" class="nom-l" data-acc-id="' + ech(p.id) + '"><span class="t"><b>' + ech(p.nom) + "</b>" +
+      (sousTexte ? "<span>" + ech(sousTexte) + "</span>" : "") + '</span><span class="ch">&rsaquo;</span></button>';
+  }
+  function parNom(L) { return L.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, "fr"); }); }
+  function groupeHtml(cle, titre, L) {
+    var E = {}; ETATS.forEach(function (x) { E[x[0]] = []; });
+    parNom(L).forEach(function (p) { var e = etatDe(p); p._m = e.m; E[e.k].push(p); });
+    var corps = ETATS.map(function (x) {
+      var G = E[x[0]];
+      return sous(cle + "-" + x[0], x[1], G.length,
+        G.length ? G.map(function (p) { return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : ""); }).join("")
+          : '<p class="acc-rien">Aucune pour l\'instant.</p>', '<i class="dot ' + x[0] + '"></i>');
+    }).join("");
+    if (cle === "roulant") corps += '<button type="button" class="btn-acte b2" data-verif="1">Fichier pour Vérif Permis</button>' +
+      '<p class="mention" id="vp-dit2" hidden></p>';
+    return sous(cle, titre, L.length, corps);
+  }
+  function peindreChoix() {
+    var R = PERSONNES.filter(roulant), N = PERSONNES.filter(function (p) { return !roulant(p); });
+    $("sal-titre").textContent = "Les salariés (" + PERSONNES.length + ")";
+    $("sal-corps").innerHTML = (PERSONNES.length ? groupeHtml("roulant", "🚛 Roulants", R) + groupeHtml("non", "🏢 Non roulants", N)
+      : '<p class="acc-rien">Le registre du personnel est vide. <a href="registre.html">Ouvrir le registre</a> pour y porter vos salariés.</p>') +
+      (ANCIENS.length ? sous("anciens", "🗄️ Anciens", ANCIENS.length, ANCIENS.map(function (p) { return ligneNom(p, p.dit); }).join("")) : "") +
+      '<p class="mention">Le partage se fait d\'après l\'emploi écrit au registre du personnel, ou d\'après la réponse de la fiche.</p>';
+    /* Les échéances : en retard et dans les trente jours, la plus urgente d'abord. */
+    var E = [], adater = 0;
+    PERSONNES.forEach(function (p) {
+      p.mes.forEach(function (m) {
+        if (m.j === null) { adater++; return; }
+        if (m.j <= 30) E.push({ p: p, m: m });
+      });
+    });
+    E.sort(function (a, b) { return a.m.j - b.m.j; });
+    var retard = E.filter(function (x) { return x.m.j < 0; }).length, mois = E.length - retard;
+    $("ech-res").textContent = retard || mois ? (retard ? retard + " en retard" : "") + (retard && mois ? ", " : "") + (mois ? mois + " dans le mois" : "")
+      : "rien dans les trente jours";
+    $("ech-corps").innerHTML = (E.length ? E.map(function (x) {
+      var m = x.m, quand = m.j < 0 ? "en retard, depuis le " + jj(m.date) : (m.j === 0 ? "aujourd'hui" : "avant le " + jj(m.date));
+      return '<button type="button" class="nom-l" data-acc-id="' + ech(x.p.id) + '"><i class="dot ' + (m.feu === "r" ? "r" : m.feu === "o" ? "a" : "v") + '"></i>' +
+        '<span class="t"><b>' + ech(x.p.nom) + "</b><span>" + ech(m.quoi + ", " + quand) + '</span></span><span class="ch">&rsaquo;</span></button>';
+    }).join("") : '<p class="acc-rien">Aucune échéance en retard ni dans les trente jours.</p>') +
+      (adater ? '<p class="acc-rien">' + adater + " date" + (adater > 1 ? "s restent" : " reste") + " à saisir dans les pages des salariés.</p>" : "");
+    /* La direction : la fiche du gérant, rangée sous « Direction de l'entreprise ». */
+    var D = {};
+    try { D = JSON.parse(localStorage.getItem("direction-entreprise") || "{}") || {}; } catch (e) { D = {}; }
+    var g = D.gerant || null, pr = profil();
+    if (g && g.recue) {
+      var qui = ((g.prenom || "") + " " + (g.nom || "")).trim() || net(pr.responsableNom) || "Le gérant";
+      $("dir-res").textContent = "le gérant, fiche remplie le " + jj(g.recue.le);
+      var V = [["Fonction", g.fonction], ["Gestionnaire de transport", g.gestionnaire === "oui" ? "oui" : (g.gestionnaire === "non" ? "non" : "")],
+        ["Attestation de capacité", [g.attNum, g.attDate ? "du " + jj(g.attDate) : ""].filter(Boolean).join(" ")],
+        ["Carte entreprise", [g.carteEntNum, g.carteEntFin ? "jusqu'au " + jj(g.carteEntFin) : ""].filter(Boolean).join(" ")]];
+      $("dir-corps").innerHTML = '<p class="acc-rien"><b style="color:var(--texte)">' + ech(qui) + "</b></p>" +
+        V.filter(function (x) { return net(x[1]); }).map(function (x) {
+          return '<div class="val" style="padding:9px 6px"><span>' + ech(x[0]) + "</span><b>" + ech(x[1]) + "</b></div>";
+        }).join("") +
+        '<a class="btn-acte b2" href="mes-documents.html?r=direction">Ses pièces et sa fiche signée</a>';
+    } else {
+      $("dir-res").textContent = "le gérant, fiche pas remplie";
+      $("dir-corps").innerHTML = '<p class="acc-rien">' + (net(pr.responsableNom) ? ech(pr.responsableNom) + " n'a" : "Le gérant n'a") +
+        " pas encore rempli sa fiche. Son lien est dans « Faire remplir une fiche ».</p>";
+    }
+    /* Sans partage (hors du site du client), il n'y a pas de lien à envoyer. */
+    var partage = false;
+    try { partage = !!localStorage.getItem("synchro-cle"); } catch (e) {}
+    $("acc-env").hidden = !partage;
+    Array.prototype.forEach.call(document.querySelectorAll("#e-choix details[data-acc]"), function (d) {
+      var k = d.getAttribute("data-acc");
+      if (d.classList.contains("acc")) d.open = !!ACC[k];
+    });
+    chercherAcc();
+  }
+  function chercherAcc() {
+    var q = cle($("acc-cherche").value);
+    $("sal-corps").hidden = !!q;
+    if (!q) { $("acc-res").innerHTML = ""; return; }
+    var L = parNom(PERSONNES.concat(ANCIENS).filter(function (p) { return famille(p).indexOf(q) === 0; }));
+    if (!L.length && q.length >= 3) L = proches(q, 6);
+    $("acc-res").innerHTML = L.length ? L.map(function (p) {
+      return ligneNom(p, p.ancien ? p.dit : (roulant(p) ? "roulant" : "non roulant"));
+    }).join("") : '<p class="acc-rien">Aucun nom ne commence par « ' + ech($("acc-cherche").value.trim()) + " ».</p>";
+  }
+  var DEPUIS_ACC = false;
+  $("e-choix").addEventListener("toggle", function (e) {
+    var d = e.target, k = d && d.getAttribute && d.getAttribute("data-acc");
+    if (!k) return;
+    if (d.open) ACC[k] = 1; else delete ACC[k];
+    garderVolets();
+  }, true);
+  $("e-choix").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-acc-id]") : null;
+    if (b) { DEPUIS_ACC = true; montrer(b.getAttribute("data-acc-id")); return; }
+    var v = e.target.closest ? e.target.closest("[data-verif]") : null;
+    if (v) fichierVerif($("vp-dit2"));
+  });
+  $("acc-cherche").addEventListener("input", chercherAcc);
   function peindreListe() {
     var q = cle($("cherche").value), dit = $("ch-dit"), L;
     if (VOIX) {
@@ -667,7 +853,8 @@
     try { t = t.normalize("NFD").replace(/[̀-ͯ]/g, ""); } catch (e) {}
     return t.replace(/[;"\r\n\t]+/g, " ").replace(/[^\x20-\x7E]/g, "").replace(/\s+/g, " ").trim();
   }
-  $("b-verif").addEventListener("click", function () {
+  $("b-verif").addEventListener("click", function () { fichierVerif($("vp-dit")); });
+  function fichierVerif(cible) {
     var F = {};
     try { F = JSON.parse(localStorage.getItem("flotte-conducteurs") || "{}") || {}; } catch (e) { F = {}; }
     var lignes = ["Nom;Prenom;Date de naissance;Numero de permis"], n = 0, sansNum = 0, sansNais = 0, ecartes = [];
@@ -688,7 +875,7 @@
       (sansNum && sansNais ? ", " : "") + (sansNais ? sansNais + " sans date de naissance" : "") + ".";
     if (ecartes.length) dit += " Écarté" + (ecartes.length > 1 ? "s" : "") + ", permis délivré hors de France, que Vérif Permis ne vérifie pas : " + ecartes.join(", ") + ".";
     dit += " Avant de le déposer sur le site, comparez les colonnes au modèle de fichier de votre espace Vérif Permis.";
-    $("vp-dit").textContent = dit; $("vp-dit").hidden = false;
+    if (cible) { cible.textContent = dit; cible.hidden = false; }
     function enregistrer() {
       var u = URL.createObjectURL(new Blob([texte], { type: "text/csv" })), a = document.createElement("a");
       a.href = u; a.download = nomF; document.body.appendChild(a); a.click();
@@ -703,7 +890,7 @@
         if (!e || e.name !== "AbortError") enregistrer();
       });
     } else enregistrer();
-  });
+  }
   /* LA DICTÉE D'UN NOM. Chrome, Edge et Safari l'ont ; sur iPhone, seul
      Safari la donne aux pages. Sinon, le micro du clavier. */
   (function () {
@@ -726,7 +913,7 @@
   })();
   if (window.Barre && window.Barre.avant) window.Barre.avant(function () {
     if (DETAIL) { montrer(OUVERT, ""); return true; }
-    if (OUVERT) { montrer(null); return true; }
+    if (OUVERT) { if (DEPUIS_ACC) { GROUPE = null; DEPUIS_ACC = false; } montrer(null); return true; }
     if (GROUPE) { GROUPE = null; montrer(null); return true; }
     return false;
   });
