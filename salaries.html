@@ -128,7 +128,7 @@
   details.sous .sous-corps{padding:0 8px 8px}
   details.sous details.sous{margin:8px 0 0}
   .dot{flex:none;width:11px;height:11px;border-radius:50%}
-  .dot.v{background:#1e7b45}.dot.a{background:#d98e00}.dot.c{background:#e06c00}.dot.r{background:#b3261e}
+  .dot.v{background:#1e7b45}.dot.a{background:#d98e00}.dot.c{background:#e06c00}.dot.r{background:#b3261e}.dot.g{background:#b9c0c9}
   .nom-l{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #f0f1f3;
     padding:11px 6px;min-height:0;margin:0;font:400 15px/1.3 system-ui;color:var(--texte);cursor:pointer;border-radius:0}
   .nom-l:last-child{border-bottom:0}
@@ -496,24 +496,43 @@
       : '<p class="acc-rien">Le registre du personnel est vide. <a href="registre.html">Ouvrir le registre</a> pour y porter vos salariés.</p>') +
       (ANCIENS.length ? sous("anciens", "🗄️ Anciens", ANCIENS.length, ANCIENS.map(function (p) { return ligneNom(p, p.dit); }).join("")) : "") +
       '<p class="mention">Le partage se fait d\'après l\'emploi écrit au registre du personnel, ou d\'après la réponse de la fiche.</p>';
-    /* Les échéances : en retard et dans les trente jours, la plus urgente d'abord. */
-    var E = [], adater = 0;
+    /* LES ÉCHÉANCES PAR DEGRÉ D'URGENCE (29 novembre 2026) : toutes les
+       échéances datées des salariés, rangées en retard, aujourd'hui ou demain,
+       dans la semaine, dans le mois, pas d'urgence ; puis les dates à saisir.
+       Chaque groupe s'ouvre sur les noms, la plus proche d'abord. */
+    var T = { retard: [], jour: [], semaine: [], mois: [], plus: [], adater: [] };
     PERSONNES.forEach(function (p) {
       p.mes.forEach(function (m) {
-        if (m.j === null) { adater++; return; }
-        if (m.j <= 30) E.push({ p: p, m: m });
+        var x = { p: p, m: m };
+        if (m.j === null) T.adater.push(x);
+        else if (m.j < 0) T.retard.push(x);
+        else if (m.j <= 1) T.jour.push(x);
+        else if (m.j <= 7) T.semaine.push(x);
+        else if (m.j <= 30) T.mois.push(x);
+        else T.plus.push(x);
       });
     });
-    E.sort(function (a, b) { return a.m.j - b.m.j; });
-    var retard = E.filter(function (x) { return x.m.j < 0; }).length, mois = E.length - retard;
-    $("ech-res").textContent = retard || mois ? (retard ? retard + " en retard" : "") + (retard && mois ? ", " : "") + (mois ? mois + " dans le mois" : "")
-      : "rien dans les trente jours";
-    $("ech-corps").innerHTML = (E.length ? E.map(function (x) {
-      var m = x.m, quand = m.j < 0 ? "en retard, depuis le " + jj(m.date) : (m.j === 0 ? "aujourd'hui" : "avant le " + jj(m.date));
-      return '<button type="button" class="nom-l" data-acc-id="' + ech(x.p.id) + '"><i class="dot ' + (m.feu === "r" ? "r" : m.feu === "o" ? "a" : "v") + '"></i>' +
-        '<span class="t"><b>' + ech(x.p.nom) + "</b><span>" + ech(m.quoi + ", " + quand) + '</span></span><span class="ch">&rsaquo;</span></button>';
-    }).join("") : '<p class="acc-rien">Aucune échéance en retard ni dans les trente jours.</p>') +
-      (adater ? '<p class="acc-rien">' + adater + " date" + (adater > 1 ? "s restent" : " reste") + " à saisir dans les pages des salariés.</p>" : "");
+    Object.keys(T).forEach(function (k) {
+      T[k].sort(function (a, b) { return k === "adater" ? a.p.nom.localeCompare(b.p.nom, "fr") : a.m.j - b.m.j; });
+    });
+    var res = [];
+    if (T.retard.length) res.push(T.retard.length + " en retard");
+    if (T.jour.length) res.push(T.jour.length + " aujourd'hui ou demain");
+    if (T.semaine.length) res.push(T.semaine.length + " dans la semaine");
+    if (T.mois.length) res.push(T.mois.length + " dans le mois");
+    $("ech-res").textContent = res.length ? res.join(", ") : "rien dans le mois";
+    function ligneEch(x) {
+      var m = x.m, quand = m.j === null ? "date à saisir" : m.j < 0 ? "en retard, depuis le " + jj(m.date)
+        : (m.j === 0 ? "aujourd'hui" : m.j === 1 ? "demain" : "avant le " + jj(m.date));
+      return '<button type="button" class="nom-l" data-acc-id="' + ech(x.p.id) + '"><span class="t"><b>' + ech(x.p.nom) +
+        "</b><span>" + ech(m.quoi + ", " + quand) + '</span></span><span class="ch">&rsaquo;</span></button>';
+    }
+    $("ech-corps").innerHTML = [["retard", "En retard", "r"], ["jour", "Aujourd'hui ou demain", "r"], ["semaine", "Dans la semaine", "c"],
+      ["mois", "Dans le mois", "a"], ["plus", "Pas d'urgence, plus d'un mois", "v"], ["adater", "Dates à saisir", "g"]].map(function (g) {
+      var L = T[g[0]];
+      return sous("ech-" + g[0], g[1], L.length, L.length ? L.map(ligneEch).join("") : '<p class="acc-rien">Aucune.</p>',
+        '<i class="dot ' + g[2] + '"></i>');
+    }).join("");
     /* La direction : la fiche du gérant, rangée sous « Direction de l'entreprise ». */
     var D = {};
     try { D = JSON.parse(localStorage.getItem("direction-entreprise") || "{}") || {}; } catch (e) { D = {}; }
