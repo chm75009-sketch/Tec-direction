@@ -136,6 +136,18 @@
   .nom-l .ch{flex:none;color:#9aa2ad;font-size:20px}
   .nom-l:hover{background:var(--accent-clair);color:var(--texte)}
   .acc-rien{padding:10px 6px;color:var(--texte-2);font-size:14px}
+  .dir-tab .val{padding:9px 6px}
+  .dir-vide{color:#9aa2ad;font-style:italic}
+  .dir-st{margin:14px 6px 6px}
+  .dir-ph{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dir-v{display:block;background:#fff;border:1px solid var(--filet);border-radius:10px;padding:6px;min-height:0;margin:0;text-align:left;cursor:pointer;font:inherit;color:var(--texte)}
+  .dir-v img{display:block;width:100%;height:110px;object-fit:cover;border-radius:6px;background:#f3f4f6}
+  .dir-v span{display:block;font-size:12.5px;line-height:1.3;margin-top:5px;color:var(--texte-2)}
+  .dir-v.sig{grid-column:1 / -1}.dir-v.sig img{height:auto;object-fit:contain}
+  .grand{position:fixed;inset:0;z-index:60;background:#fff;display:flex;flex-direction:column}
+  .grand-t{flex:none;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--filet)}
+  .grand-t button{width:auto;min-height:0;padding:9px 14px;border-radius:12px;border:1px solid var(--filet);background:#fff;color:var(--texte);font:600 16px system-ui}
+  .grand-c{flex:1;overflow:auto;padding:12px}.grand-c img{display:block;width:100%;max-width:900px;margin:0 auto}
   /* La fiche du salarié, dessinée par flotte.js dans sa page. */
   #fiche-s .ech{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 16px}
   #fiche-s .actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 0}
@@ -533,26 +545,50 @@
       return sous("ech-" + g[0], g[1], L.length, L.length ? L.map(ligneEch).join("") : '<p class="acc-rien">Aucune.</p>',
         '<i class="dot ' + g[2] + '"></i>');
     }).join("");
-    /* La direction : la fiche du gérant, rangée sous « Direction de l'entreprise ». */
+    /* LA DIRECTION (29 novembre 2026) : la fiche du gérant en entier, ses
+       réponses, ses photos et sa signature, comme celle d'un salarié. Avant
+       qu'il la remplisse, les cases sont là, vides. */
     var D = {};
     try { D = JSON.parse(localStorage.getItem("direction-entreprise") || "{}") || {}; } catch (e) { D = {}; }
-    var g = D.gerant || null, pr = profil();
-    if (g && g.recue) {
-      var qui = ((g.prenom || "") + " " + (g.nom || "")).trim() || net(pr.responsableNom) || "Le gérant";
-      $("dir-res").textContent = "le gérant, fiche remplie le " + jj(g.recue.le);
-      var V = [["Fonction", g.fonction], ["Gestionnaire de transport", g.gestionnaire === "oui" ? "oui" : (g.gestionnaire === "non" ? "non" : "")],
-        ["Attestation de capacité", [g.attNum, g.attDate ? "du " + jj(g.attDate) : ""].filter(Boolean).join(" ")],
-        ["Carte entreprise", [g.carteEntNum, g.carteEntFin ? "jusqu'au " + jj(g.carteEntFin) : ""].filter(Boolean).join(" ")]];
-      $("dir-corps").innerHTML = '<p class="acc-rien"><b style="color:var(--texte)">' + ech(qui) + "</b></p>" +
-        V.filter(function (x) { return net(x[1]); }).map(function (x) {
-          return '<div class="val" style="padding:9px 6px"><span>' + ech(x[0]) + "</span><b>" + ech(x[1]) + "</b></div>";
-        }).join("") +
-        '<a class="btn-acte b2" href="mes-documents.html?r=direction">Ses pièces et sa fiche signée</a>';
-    } else {
-      $("dir-res").textContent = "le gérant, fiche pas remplie";
-      $("dir-corps").innerHTML = '<p class="acc-rien">' + (net(pr.responsableNom) ? ech(pr.responsableNom) + " n'a" : "Le gérant n'a") +
-        " pas encore rempli sa fiche. Son lien est dans « Faire remplir une fiche ».</p>";
+    var g = D.gerant || {}, pr = profil(), rempli = !!g.recue;
+    var qui = ((g.prenom || "") + " " + (g.nom || "")).trim() || net(pr.responsableNom);
+    $("dir-res").textContent = (qui ? qui + ", " : "le gérant, ") + (rempli ? "fiche remplie le " + jj(g.recue.le) : "fiche pas remplie");
+    function vu(v, k) {
+      if (!net(v)) return "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return jj(v);
+      if (k === "sexe") return v === "F" ? "Femme" : (v === "M" ? "Homme" : v);
+      if (v === "oui") return "Oui"; if (v === "non") return "Non";
+      return v;
     }
+    var CH = [["nom", "Nom"], ["prenom", "Prénom"], ["sexe", "Sexe"], ["nais", "Date de naissance"], ["naisLieu", "Lieu de naissance"],
+      ["nat", "Nationalité"], ["adresse", "Adresse"], ["tel", "Téléphone"], ["courriel", "Adresse e-mail"], ["fonction", "Fonction"],
+      ["gestionnaire", "Gestionnaire de transport"], ["attNum", "Attestation de capacité, numéro"], ["attDate", "Attestation délivrée le"],
+      ["carteEnt", "Carte entreprise"], ["carteEntNum", "Carte entreprise, numéro"], ["carteEntFin", "Carte entreprise, jusqu'au"]];
+    $("dir-corps").innerHTML = (rempli ? '<p class="acc-rien">Fiche remplie et signée le ' + ech(jj(g.recue.le)) + ".</p>"
+        : '<p class="acc-rien">Le gérant n\'a pas encore rempli sa fiche. Son lien est dans « Faire remplir une fiche ».</p>') +
+      '<div class="dir-tab">' + CH.filter(function (c) { return !(g.carteEnt === "non" && /^carteEnt.+/.test(c[0])); }).map(function (c) {
+        var v = vu(g[c[0]], c[0]);
+        return '<div class="val"><span>' + ech(c[1]) + "</span>" + (v ? "<b>" + ech(v) + "</b>" : '<i class="dir-vide">à remplir</i>') + "</div>";
+      }).join("") + "</div>" +
+      '<p class="fr-st dir-st">Ses photos et sa signature</p><div class="dir-ph" id="dir-ph"><p class="acc-rien">' +
+      (rempli ? "Recherche..." : "Aucune photo pour l'instant.") + "</p></div>" +
+      (rempli ? '<a class="btn-acte b2" href="mes-documents.html?r=direction">Son coffre fort</a>' : "");
+    if (rempli && window.Documents) window.Documents.liste("direction").then(function (L) {
+      L = L.filter(function (d) { return /^image\//.test(d.type || "") && String(d.nom || "").indexOf("remplacée") < 0; });
+      var h = $("dir-ph"); if (!h) return;
+      if (!L.length) { h.innerHTML = '<p class="acc-rien">Aucune photo trouvée sur cet appareil.</p>'; return; }
+      h.innerHTML = "";
+      L.forEach(function (d) {
+        window.Documents.lire(d.id).then(function (x) {
+          if (!x || !x.contenu) return;
+          var u = URL.createObjectURL(x.contenu), sig = /signée/.test(d.nom || "");
+          var bt = document.createElement("button");
+          bt.type = "button"; bt.className = "dir-v" + (sig ? " sig" : ""); bt.setAttribute("data-grand", u);
+          bt.innerHTML = '<img alt="" src="' + u + '"><span>' + ech(String(d.nom || "").replace(/\.(png|jpg)$/i, "").replace(/^[^,]*, /, "")) + "</span>";
+          if (sig) h.appendChild(bt); else h.insertBefore(bt, h.firstChild);
+        });
+      });
+    });
     /* Sans partage (hors du site du client), il n'y a pas de lien à envoyer. */
     var partage = false;
     try { partage = !!localStorage.getItem("synchro-cle"); } catch (e) {}
@@ -587,6 +623,17 @@
     if (v) fichierVerif($("vp-dit2"));
   });
   $("acc-cherche").addEventListener("input", chercherAcc);
+  /* Une photo de la direction en grand, « Fermer » en haut. */
+  var GRAND = null;
+  function fermerGrand() { if (GRAND) { GRAND.remove(); GRAND = null; document.documentElement.style.overflow = ""; } }
+  $("e-choix").addEventListener("click", function (e) {
+    var v = e.target.closest ? e.target.closest("[data-grand]") : null; if (!v) return;
+    fermerGrand();
+    GRAND = document.createElement("div"); GRAND.className = "grand";
+    GRAND.innerHTML = '<div class="grand-t"><button type="button">&larr; Fermer</button><b>' + ech(v.textContent) + '</b></div><div class="grand-c"><img alt="" src="' + v.getAttribute("data-grand") + '"></div>';
+    GRAND.querySelector("button").addEventListener("click", fermerGrand);
+    document.body.appendChild(GRAND); document.documentElement.style.overflow = "hidden";
+  });
   function peindreListe() {
     var q = cle($("cherche").value), dit = $("ch-dit"), L;
     if (VOIX) {
@@ -931,6 +978,7 @@
     });
   })();
   if (window.Barre && window.Barre.avant) window.Barre.avant(function () {
+    if (GRAND) { fermerGrand(); return true; }
     if (DETAIL) { montrer(OUVERT, ""); return true; }
     if (OUVERT) { if (DEPUIS_ACC) { GROUPE = null; DEPUIS_ACC = false; } montrer(null); return true; }
     if (GROUPE) { GROUPE = null; montrer(null); return true; }
