@@ -1669,6 +1669,18 @@
     }
     var maj = f.maj && f.maj.id === f.recue.id ? f.maj : null, h = '<div class="fp-av"><p><i class="fr-pt"></i><b>' +
       (maj ? "Mise à jour du " : "Nouvelle fiche du ") + ech(enFrancais(f.recue.le)) + "</b>, à vérifier.</p>";
+    /* LA FICHE RÉTABLIE (4 décembre 2026). Perdue au partage, elle a été
+       refaite d'après sa fiche signée, gardée dans ses documents : ses
+       réponses ont été relues sur l'image, et T.E.C les contrôle avant de
+       valider. Ce qui n'a pas pu être lu avec certitude est resté vide. */
+    var rl = f.relue && f.recue.reparee ? f.relue : null;
+    if (rl) {
+      h += "<p><b>" + (!rl.aRelire ? "Réponses relues sur la fiche signée du " + ech(enFrancais(rl.fiche || f.recue.le)) + ", à vérifier."
+        : "Fiche rétablie d'après la fiche signée du " + ech(enFrancais(rl.fiche || f.recue.le)) + " : ses réponses n'ont pas encore pu être relues.") + "</b></p>";
+      if (rl.douteux && rl.douteux.length) h += "<p>Laissé vide, lecture douteuse : " + rl.douteux.map(function (d) {
+        return ech(d.lib) + (d.lu ? " (lu « " + ech(d.lu) + " »)" : "");
+      }).join(", ") + ". Comparez avec la fiche signée ci-dessous.</p>";
+    }
     if (maj) {
       var L = (maj.changes || []).map(function (c) {
         return "<li>" + ech(libDe(c.k)) + " : " + ech(valLisible(c.k, c.avant)) + " → <b>" + ech(valLisible(c.k, c.apres)) + "</b></li>";

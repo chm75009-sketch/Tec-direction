@@ -512,23 +512,27 @@
     }).sort(function (a, b) { return b.n - a.n || a.nom.localeCompare(b.nom, "fr"); });
   }
   function blobDe(url) { return fetch(url).then(function (r) { return r.blob(); }); }
+  /* Les mesures du dessin de la fiche signée. La relecture (plus bas) s'en
+     sert pour savoir où se trouve chaque ligne : elles ne changent pas sans
+     elle. */
+  var DESSIN = { W: 1240, M: 80, X_VAL: 700, Y0: 240, PAS: 52, HAUT: 260, BAS: 420, COUPE: 40 };
   /* La fiche signée, mise en image : ses réponses, puis la signature. */
   function ficheImage(F) {
-    var c = F.champs || {}, W = 1240, M = 80, L = [];
+    var c = F.champs || {}, W = DESSIN.W, M = DESSIN.M, L = [];
     LIB.forEach(function (l) { var v = valeur(l[0], c[l[0]]); if (v !== "") L.push([l[1], v]); });
     var cv = document.createElement("canvas"), x = cv.getContext("2d");
-    cv.width = W; cv.height = 260 + L.length * 52 + 420;
+    cv.width = W; cv.height = DESSIN.HAUT + L.length * DESSIN.PAS + DESSIN.BAS;
     x.fillStyle = "#fff"; x.fillRect(0, 0, W, cv.height);
     x.fillStyle = "#1F3864"; x.font = "bold 44px system-ui, sans-serif";
     x.fillText(c.type === "gerant" ? "Fiche du gérant, T.E.C" : "Fiche chauffeur, T.E.C", M, 110);
     x.fillStyle = "#5f6874"; x.font = "28px system-ui, sans-serif";
     x.fillText("Remplie et signée par " + (c.type === "gerant" ? "le gérant" : "le salarié") + " le " + enFrancais(F.fait), M, 160);
-    var y = 240;
+    var y = DESSIN.Y0;
     L.forEach(function (l) {
       x.fillStyle = "#5f6874"; x.font = "28px system-ui, sans-serif"; x.fillText(l[0], M, y);
-      x.fillStyle = "#16181d"; x.font = "bold 28px system-ui, sans-serif"; x.fillText(String(l[1]).slice(0, 40), 700, y);
+      x.fillStyle = "#16181d"; x.font = "bold 28px system-ui, sans-serif"; x.fillText(String(l[1]).slice(0, DESSIN.COUPE), DESSIN.X_VAL, y);
       x.strokeStyle = "#dcdfe4"; x.beginPath(); x.moveTo(M, y + 16); x.lineTo(W - M, y + 16); x.stroke();
-      y += 52;
+      y += DESSIN.PAS;
     });
     y += 40;
     x.fillStyle = "#5f6874"; x.font = "28px system-ui, sans-serif";
@@ -690,6 +694,416 @@
       function () { ls.removeItem(CLE_VERROU); return n; });
   }
 
+  /* LES FICHES PERDUES, RÉTABLIES (4 décembre 2026).
+
+     L'incident. Le partage remplaçait « flotte-conducteurs » d'un bloc : un
+     appareil resté sur une copie ancienne a effacé des fiches rangées
+     ailleurs, et des réponses de fiches complètes (voir synchro.js, « les
+     fiches ne se remplacent plus en bloc »). Le serveur ne garde pas
+     d'historique et la fiche reçue y est supprimée après rangement. Ce qui
+     reste : la liste des fiches rangées (« fiches-rangees »), et surtout, dans
+     les documents du salarié, ses photos et l'image de sa fiche signée, qui
+     porte chacune de ses réponses écrite en clair, une ligne par question.
+
+     Ce que fait la réparation, sur un appareil de T.E.C ouvert, une fois le
+     partage de la page fait. Pour chaque salarié dont une fiche a été rangée
+     (liste des fiches rangées, ou fiche signée dans ses documents) et dont
+     la fiche n'a plus de fiche reçue :
+     - la marque de fiche reçue est refaite, avec sa date et, quand la liste
+       la connaît, son identifiant d'origine ;
+     - l'image de la fiche signée est relue par la reconnaissance de
+       caractères de l'application (ocr/, sur l'appareil, sans réseau), ligne
+       par ligne, aux places connues du dessin ; chaque réponse lue
+       avec certitude est remise dans sa case ; une case déjà remplie n'est
+       jamais remplacée ; une lecture douteuse (date ou numéro de sécurité
+       sociale mal formé, mot incertain, valeur peut-être coupée) laisse la
+       case vide et est signalée ;
+     - la fiche est « à valider » (ou « à compléter » s'il manque une
+       information), jamais validée, avec la note « réponses relues sur la
+       fiche signée du ..., à vérifier » sur la page du salarié.
+     Elle ne touche pas à une fiche présente, ne refait pas une fiche
+     supprimée volontairement (marques de suppression tenues par le
+     partage), et ne se fait qu'une fois : l'écriture passe par la fusion du
+     partage, comme toute autre. */
+  var MOIS_N = {};
+  MOIS.forEach(function (m, i) { MOIS_N[sansAccent(m)] = i + 1; });
+  var DATES = ["nais", "arrivee", "titreFin", "permisFin", "visiteTravail", "visitePermisFin", "fimo", "fco", "carteQualif",
+    "carteCond", "retraitLe", "retraitFin", "materniteDebut", "materniteFin", "attDate", "carteEntFin"];
+  var OUI_NON = ["roulant", "ue", "inter", "permisEchange", "suspendu", "code95", "livret", "aCarte", "sansNir",
+    "gestionnaire", "carteEnt"];
+  var CODES = ["permisNum", "carteNum", "titreNum", "attNum", "carteEntNum"];
+  var CATS_PERMIS = ["AM", "A1", "A2", "A", "B", "BE", "C1", "C1E", "C", "CE", "D1", "D1E", "D", "DE"];
+  function deux(n) { return ("0" + n).slice(-2); }
+  function isoDu(d) { return d.getFullYear() + "-" + deux(d.getMonth() + 1) + "-" + deux(d.getDate()); }
+  /* « 4 décembre 2026 », « 1er mars 1990 » : la date telle que valeur()
+     l'écrit. Toute autre forme est douteuse. Le jour qui finit par « er »
+     ne peut être que le premier (valeur() n'écrit « er » que là) : le
+     moteur lit parfois « 1er » en « ler », « îer » ou « er ». */
+  function dateLue(t) {
+    var m = /^([0-9lIiíî]?\s?er|\d{1,2})\s*([a-zA-ZÀ-ÿ]+)\s+(\d{4})$/.exec(String(t || "").trim());
+    if (!m) return null;
+    var j = /er$/i.test(m[1]) ? 1 : parseInt(m[1], 10), mo = MOIS_N[sansAccent(m[2])], a = parseInt(m[3], 10);
+    if (!mo || a < 1900 || a > 2100 || j < 1 || j > new Date(a, mo, 0).getDate()) return null;
+    return a + "-" + deux(mo) + "-" + deux(j);
+  }
+  /* Le numéro de sécurité sociale, comme le contrôle la fiche du salarié
+     (fiche-chauffeur.js) : treize chiffres et la clé. */
+  function nirBrut(v) { return String(v || "").toUpperCase().replace(/[^0-9AB]/g, ""); }
+  function nirValide(n) {
+    if (!/^[12378]\d{4}(\d{2}|2A|2B)\d{6}\d{2}$/.test(n)) return false;
+    var corps = n.slice(0, 13), cle = parseInt(n.slice(13), 10);
+    var num = corps.slice(0, 5) + corps.slice(5, 7).replace("2A", "19").replace("2B", "18") + corps.slice(7);
+    var reste = 0;
+    for (var k = 0; k < num.length; k++) reste = (reste * 10 + parseInt(num.charAt(k), 10)) % 97;
+    return 97 - reste === cle;
+  }
+  function formeNir(n) {
+    var parts = [1, 2, 2, 2, 3, 3, 2], out = [], i = 0;
+    parts.forEach(function (l) { if (i < n.length) { out.push(n.substr(i, l)); i += l; } });
+    return out.join(" ");
+  }
+  /* Une réponse lue : la valeur à ranger, ou null si la lecture est
+     douteuse. conf : la confiance du moteur, de 0 à 100. */
+  function lireValeur(k, texte, conf) {
+    var t = String(texte || "").replace(/[«»"“”|_]/g, " ").replace(/\s+/g, " ").trim();
+    if (!t) return null;
+    var n = sansAccent(t).replace(/-/g, " ");
+    if (DATES.indexOf(k) >= 0) { var d = dateLue(t); return d ? { v: d } : null; }
+    if (OUI_NON.indexOf(k) >= 0) return n === "oui" || n === "non" ? { v: n } : null;
+    if (k === "profil") return n === "poids lourd" ? { v: "pl" } : (n === "pas poids lourd" ? { v: "leger" } : null);
+    if (k === "permisOrigine") return n === "en france" ? { v: "fr" } : (n === "union europeenne ou eee" ? { v: "ue" } :
+      (n === "hors union europeenne" ? { v: "etr" } : null));
+    if (k === "sexe") return n === "femme" ? { v: "F" } : (n === "homme" ? { v: "M" } : null);
+    if (k === "nir") { var b = nirBrut(t); return nirValide(b) ? { v: formeNir(b) } : null; }
+    if (k === "tel") {
+      var c = t.replace(/[\s.\-()\/]/g, "");
+      if (/^0\d{9}$/.test(c)) return { v: c.replace(/(\d{2})(?=\d)/g, "$1 ") };
+      if (/^\+\d{8,15}$/.test(c)) return { v: c, faible: conf < 85 };
+      return null;
+    }
+    if (k === "points") return /^\d{1,2}$/.test(t) && +t <= 12 ? { v: String(+t) } : null;
+    if (k === "permisCat") {
+      var C = t.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+      return C.length && C.every(function (x) { return CATS_PERMIS.indexOf(x) >= 0; }) ? { v: C.join(", ") } : null;
+    }
+    if (k === "rgpdLu") {
+      var r = /^le (.+) à\s*(\d{1,2})\s*h\s*(\d{2})$/.exec(t), dr = r && dateLue(r[1]);
+      if (!dr || +r[2] > 23 || +r[3] > 59) return null;
+      return { v: dr + "T" + deux(+r[2]) + ":" + r[3] + ":00" };
+    }
+    /* Un courriel, un numéro, un texte : la forme suffit si le moteur est
+       sûr de lui ; sinon (« faible »), la ligne est relue autrement, et
+       seule une seconde lecture identique la fait accepter. */
+    if (k === "courriel") return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(t) ? { v: t, faible: conf < 85 } : null;
+    if (CODES.indexOf(k) >= 0) return /^[A-Z0-9][A-Z0-9 \-\/]*$/.test(t) ? { v: t, faible: conf < 85 } : null;
+    /* Le reste, du texte : sûr seulement si le moteur l'est, et entier. Le
+       dessin coupe une valeur à quarante signes : à cette longueur, elle est
+       peut-être coupée, et reste vide. */
+    if (t.length >= DESSIN.COUPE - 1) return null;
+    return { v: t, faible: conf < 85 };
+  }
+  function distance(a, b) {
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) d[i] = [i];
+    for (j = 0; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  function proximite(a, b) {
+    a = sansAccent(a); b = sansAccent(b);
+    if (!a || !b) return 0;
+    return 1 - distance(a, b) / Math.max(a.length, b.length);
+  }
+  /* Les lignes lues, rattachées aux questions : les questions sont dessinées
+     dans l'ordre de LIB, seules celles qui ont une réponse. On cherche donc
+     l'alignement le plus sûr, dans cet ordre, sans qu'une ligne prenne la
+     question d'une autre. */
+  function aligner(libelles) {
+    var n = libelles.length, m = LIB.length, D = [], i, j;
+    for (i = 0; i <= n; i++) { D[i] = []; for (j = 0; j <= m; j++) D[i][j] = 0; }
+    var S = libelles.map(function (t) { return LIB.map(function (l) { return proximite(t, l[1]); }); });
+    for (i = 1; i <= n; i++) for (j = 1; j <= m; j++) {
+      var s = S[i - 1][j - 1];
+      D[i][j] = Math.max(D[i - 1][j], D[i][j - 1], s >= 0.6 ? D[i - 1][j - 1] + s : -1);
+    }
+    var res = []; i = n; j = m;
+    while (i > 0 && j > 0) {
+      var s2 = S[i - 1][j - 1];
+      if (s2 >= 0.6 && D[i][j] === D[i - 1][j - 1] + s2) { res[i - 1] = j - 1; i--; j--; }
+      else if (D[i][j] === D[i - 1][j]) { res[i - 1] = -1; i--; }
+      else j--;
+    }
+    while (i > 0) { res[i - 1] = -1; i--; }
+    return res;
+  }
+
+  var MOTEUR = null;
+  function moteur() {
+    if (MOTEUR) return MOTEUR;
+    MOTEUR = (window.Tesseract ? Promise.resolve(window.Tesseract) : new Promise(function (ok, non) {
+      var s = document.createElement("script");
+      s.src = "ocr/tesseract.min.js";
+      s.onload = function () { if (window.Tesseract) ok(window.Tesseract); else non(new Error("moteur absent")); };
+      s.onerror = function () { non(new Error("moteur introuvable")); };
+      document.head.appendChild(s);
+    })).then(function (T) {
+      /* Tout vient du site : le moteur, son cœur et les données du
+         français. Rien n'est demandé ailleurs. */
+      return T.createWorker("fra", 1, { workerPath: "ocr/worker.min.js", corePath: "ocr/tesseract-core-simd.wasm.js",
+        langPath: "ocr", gzip: true });
+    }).then(function (w) {
+      return w.setParameters({ tessedit_pageseg_mode: "7", preserve_interword_spaces: "1" }).then(function () { return w; });
+    });
+    MOTEUR.catch(function () { MOTEUR = null; });
+    return MOTEUR;
+  }
+  function imageDe(blob) {
+    if (window.createImageBitmap) return window.createImageBitmap(blob);
+    return new Promise(function (ok, non) {
+      var u = URL.createObjectURL(blob), im = new Image();
+      im.onload = function () { ok(im); }; im.onerror = function () { non(new Error("image illisible")); };
+      im.src = u;
+    });
+  }
+  /* Un morceau de l'image, agrandi deux fois, sur fond blanc avec une marge :
+     le moteur lit mieux une ligne seule, bien détachée. */
+  function morceau(im, x, y, w, h, e) {
+    e = e || 2;
+    var p = 16, cv = document.createElement("canvas");
+    cv.width = w * e + 2 * p; cv.height = h * e + 2 * p;
+    var c = cv.getContext("2d");
+    c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height);
+    c.imageSmoothingQuality = "high";
+    c.drawImage(im, x, y, w, h, p, p, w * e, h * e);
+    return cv;
+  }
+  /* RELIRE UNE FICHE SIGNÉE. Rend les réponses lues avec certitude, et la
+     liste de celles qui ne l'ont pas été. */
+  function relire(blob, permis) {
+    return Promise.all([imageDe(blob), moteur()]).then(function (r) {
+      var im = r[0], w = r[1], D = DESSIN;
+      var n = Math.round((im.height - D.HAUT - D.BAS) / D.PAS);
+      if (im.width !== D.W || n < 1 || D.HAUT + n * D.PAS + D.BAS !== im.height) throw new Error("Ce n'est pas une fiche signée de l'application.");
+      /* Une réponse longue déborde de l'image à droite : elle y est coupée.
+         On le voit à l'encre au bord droit de sa ligne. */
+      var plein = document.createElement("canvas");
+      plein.width = im.width; plein.height = im.height;
+      var pc = plein.getContext("2d");
+      pc.drawImage(im, 0, 0);
+      function auBord(y) {
+        var px = pc.getImageData(D.W - 14, y - 30, 14, 38).data;
+        for (var q = 0; q < px.length; q += 4) if (px[q] * 0.3 + px[q + 1] * 0.59 + px[q + 2] * 0.11 < 150) return true;
+        return false;
+      }
+      var lignes = [], suite = Promise.resolve();
+      for (var i = 0; i < n; i++) (function (i) {
+        var y = D.Y0 + i * D.PAS;
+        suite = suite.then(function () {
+          return w.recognize(morceau(im, D.M - 6, y - 34, D.X_VAL - D.M - 4, 46));
+        }).then(function (a) {
+          lignes[i] = { lib: String(a.data.text || "").trim() };
+          return w.recognize(morceau(im, D.X_VAL - 6, y - 34, D.W - D.X_VAL + 6, 46));
+        }).then(function (b) {
+          lignes[i].val = String(b.data.text || "").replace(/\s+/g, " ").trim();
+          lignes[i].conf = b.data.confidence;
+          lignes[i].coupe = auBord(y);
+          lignes[i].y = y;
+        });
+      })(i);
+      return suite.then(function () {
+        var A = aligner(lignes.map(function (l) { return l.lib; }));
+        var champs = {}, douteux = [], vues = 0, suite2 = Promise.resolve();
+        lignes.forEach(function (l, i) {
+          if (A[i] < 0) { douteux.push({ k: "", lib: "ligne " + (i + 1) + " (question illisible)", lu: l.val }); return; }
+          var k = LIB[A[i]][0], lib = LIB[A[i]][1];
+          if (permis && permis.indexOf(k) < 0) return;
+          vues++;
+          var v = l.coupe ? null : lireValeur(k, l.val, l.conf);
+          var garder = function (v) {
+            if (v) champs[k] = v.v;
+            else douteux.push({ k: k, lib: lib, lu: l.val, coupe: !!l.coupe || String(l.val).length >= DESSIN.COUPE - 1 });
+          };
+          if (!v || !v.faible) { garder(v); return; }
+          /* Peu sûre : la ligne est relue plus grande, et la réponse n'est
+             gardée que si la seconde lecture rend exactement la même. */
+          suite2 = suite2.then(function () {
+            return w.recognize(morceau(im, D.X_VAL - 6, l.y - 34, D.W - D.X_VAL + 6, 46, 3)).then(function (c2) {
+              l.val2 = String(c2.data.text || "").replace(/\s+/g, " ").trim();
+              var v2 = lireValeur(k, l.val2, c2.data.confidence);
+              garder(v2 && v2.v === v.v ? v : null);
+            });
+          });
+        });
+        return suite2.then(function () {
+          return { champs: champs, douteux: douteux, lignes: n, vues: vues, brut: lignes };
+        });
+      });
+    });
+  }
+
+  /* Les fiches signées d'une rubrique, la plus récente d'abord, sans les
+     remplacées. */
+  function signees(rub) {
+    return window.Documents.liste(rub).then(function (L) {
+      return L.map(function (d) {
+        var m = /, fiche (?:chauffeur|du gérant) signée \(([^)]+)\)\.png$/.exec(String(d.nom || ""));
+        if (!m || String(d.nom).indexOf("remplacée") >= 0) return null;
+        var le = dateLue(m[1]);
+        return le ? { d: d, le: le, qui: String(d.nom).slice(0, m.index), quand: Date.parse(d.date || "") || 0 } : null;
+      }).filter(Boolean).sort(function (a, b) { return a.le < b.le ? 1 : (a.le > b.le ? -1 : b.quand - a.quand); });
+    }, function () { return []; });
+  }
+  /* Ce qu'il faut rétablir, salarié par salarié. */
+  function aRetablir() {
+    var R = lire(CLE_RANGEES, []) || [], par = {};
+    R.forEach(function (e) {
+      if (!e || !e.sid || !e.id) return;
+      var le = e.fait || e.le, x = par[e.sid];
+      if (!x || String(le) > String(x.le)) par[e.sid] = { sid: e.sid, le: le, id: e.id, nom: e.nom, quand: Date.parse(e.le || "") || 0 };
+    });
+    return window.Documents.rubriques().then(function (Rb) {
+      var rubs = Rb.filter(function (r) { return /^salarie-./.test(r) || r === "direction"; });
+      return rubs.reduce(function (pr, rub) {
+        return pr.then(function () {
+          return signees(rub).then(function (S) {
+            if (!S.length) return;
+            var sid = rub === "direction" ? "direction" : rub.slice(8), s = S[0], x = par[sid];
+            if (!x || s.le > String(x.le)) par[sid] = { sid: sid, le: s.le, id: "reparee-" + sid + "-" + s.le, nom: s.qui, quand: s.quand, doc: s.d };
+            else if (s.le === String(x.le)) { x.doc = s.d; x.quand = s.quand || x.quand; if (!x.nom) x.nom = s.qui; }
+          });
+        });
+      }, Promise.resolve());
+    }).then(function () { return Object.keys(par).map(function (k) { return par[k]; }); });
+  }
+  /* Une suppression volontaire est plus récente que la fiche : on n'y touche pas. */
+  function supprimeeExpres(cle, entree, c) {
+    var M = window.Synchro.retraits(cle) || {}, x = (M.x || {})[entree], f = (M.f || {})[entree] || {};
+    if (x && x >= c.quand) return true;
+    if (f[c.id]) return true;
+    return Object.keys(f).some(function (id) { return f[id] >= c.quand; });
+  }
+  function dire(texte) {
+    var b = document.getElementById("fr-reparation");
+    if (!texte) { if (b) b.remove(); return; }
+    if (!document.body) return;
+    if (!b) {
+      b = document.createElement("div"); b.id = "fr-reparation"; b.setAttribute("role", "status");
+      b.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:9998;max-width:640px;margin:0 auto;" +
+        "padding:12px 14px;border-radius:10px;background:#fff6e0;color:#6b4a00;border:1px solid #f0d79a;" +
+        "font:15px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.18)";
+      var x = document.createElement("button");
+      x.type = "button"; x.textContent = "Fermer";
+      x.style.cssText = "float:right;margin-left:12px;border:0;background:transparent;font:inherit;font-weight:600;color:inherit;text-decoration:underline";
+      x.onclick = function () { b.remove(); };
+      b.appendChild(x);
+      var s = document.createElement("span"); s.className = "t"; b.appendChild(s);
+      document.body.appendChild(b);
+    }
+    b.querySelector(".t").textContent = texte;
+  }
+  var VERROU_REP = "synchro-fiches-reparation";   /* local : ne voyage pas */
+  var EN_REPARATION = null;
+  function reparer() {
+    if (EN_REPARATION) return EN_REPARATION;
+    if (!window.Documents || !window.Documents.rubriques || !window.Synchro || !window.Synchro.retraits) return Promise.resolve([]);
+    if (role === "parc") return Promise.resolve([]);
+    var v = parseInt(ls.getItem(VERROU_REP) || "0", 10);
+    if (Date.now() - v < 120000) return Promise.resolve([]);
+    ls.setItem(VERROU_REP, String(Date.now()));
+    var faits = [], montre = false;
+    EN_REPARATION = aRetablir().then(function (L) {
+      var T0 = lire("flotte-conducteurs", {}) || {}, D0 = lire("direction-entreprise", {}) || {};
+      var aFaire = L.filter(function (c) {
+        var f = c.sid === "direction" ? D0.gerant : T0[c.sid];
+        var cle = c.sid === "direction" ? "direction-entreprise" : "flotte-conducteurs", entree = c.sid === "direction" ? "gerant" : c.sid;
+        if (f && f.recue) {
+          /* Déjà rétablie, mais pas encore relue (moteur indisponible la
+             fois d'avant) : on relit, pour la même fiche. */
+          return f.recue.reparee && f.relue && f.relue.aRelire && c.doc && f.recue.le === c.le;
+        }
+        return !supprimeeExpres(cle, entree, c);
+      });
+      return aFaire.reduce(function (pr, c, i) {
+        return pr.then(function () {
+          ls.setItem(VERROU_REP, String(Date.now()));
+          var qui = c.nom || c.sid;
+          if (c.doc) { montre = true; dire("Fiche perdue de " + qui + " : relecture de sa fiche signée (" + (i + 1) + " sur " + aFaire.length + ")."); }
+          var lecture = !c.doc ? Promise.resolve(null) : window.Documents.lire(c.doc.id).then(function (d) {
+            if (!d || !d.contenu) throw new Error("illisible");
+            var blob = d.contenu instanceof Blob ? d.contenu : new Blob([d.contenu], { type: "image/png" });
+            return relire(blob, c.sid === "direction" ? null : CHAMPS_FICHE);
+          }).catch(function () { return null; });
+          return lecture.then(function (lu) {
+            /* L'écriture relit la donnée à l'instant : rien de ce qui est
+               arrivé pendant la lecture ne se perd. */
+            var gerant = c.sid === "direction";
+            var T = gerant ? (lire("direction-entreprise", {}) || {}) : (lire("flotte-conducteurs", {}) || {});
+            var f = (gerant ? T.gerant : T[c.sid]) || {};
+            if (f.recue && !(f.recue.reparee && f.relue && f.relue.aRelire)) return;
+            /* Déjà rétablie et toujours pas lisible : rien de neuf à écrire. */
+            if (f.recue && !lu) return;
+            var lus = [];
+            /* UNE RÉPONSE COUPÉE PAR LE DESSIN. L'image ne garde que les
+               quarante premiers signes d'une réponse : une longue adresse y
+               est coupée. La fiche, en son temps, a rempli le registre du
+               personnel avec la réponse entière (versRegistre) : si le
+               registre commence exactement par ce qui a été lu, c'est elle. */
+            if (lu && !gerant) {
+              var sal = null;
+              registre().forEach(function (s) { if (!sal && sidDe(s) === c.sid) sal = s; });
+              var REG = { adresse: "adr", naisLieu: "naisLieu" };
+              /* Le courriel, de même, est parti dans la page des heures
+                 (versHeures) : une lecture peu sûre qui lui est identique est
+                 bonne. */
+              var cour = String(((lire("heures-reference", {}) || {})[c.sid] || {}).courriel || "").trim();
+              lu.douteux = lu.douteux.filter(function (dx) {
+                var rk = REG[dx.k], rv = sal && rk ? String(sal[rk] || "").trim() : "";
+                var a = sansAccent(dx.lu || "");
+                if (rv && dx.coupe && a.length >= 15 && sansAccent(rv).indexOf(a) === 0) { lu.champs[dx.k] = rv; return false; }
+                if (dx.k === "courriel" && cour && cour.toLowerCase() === String(dx.lu || "").trim().toLowerCase()) { lu.champs.courriel = cour; return false; }
+                return true;
+              });
+            }
+            if (lu) Object.keys(lu.champs).forEach(function (k) {
+              if (f[k] == null || String(f[k]).trim() === "") { f[k] = lu.champs[k]; lus.push(k); }
+            });
+            f.recue = { le: c.le, id: c.id, reparee: 1 };
+            if (f.validee && f.validee.id === c.id) delete f.validee;
+            if (f.maj) delete f.maj;
+            f.relue = { le: isoDu(new Date()), fiche: c.le, lus: lus, douteux: lu ? lu.douteux : [], aRelire: !lu };
+            if (gerant) { T.gerant = f; garder("direction-entreprise", T); } else { T[c.sid] = f; garder("flotte-conducteurs", T); }
+            faits.push({ sid: c.sid, nom: qui, lus: lus.length, douteux: lu ? lu.douteux.length : 0, relue: !!lu });
+          });
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      ls.removeItem(VERROU_REP);
+      EN_REPARATION = null;
+      if (faits.length) {
+        var t = "Fiches rétablies d'après leur fiche signée : " + faits.map(function (x) { return x.nom; }).join(", ") +
+          ". Leurs réponses sont à vérifier sur la page de chaque salarié.";
+        try { window.sessionStorage.setItem("fiches-retablies-dit", t); } catch (e) {}
+        dire(t);
+        /* La page se redessine avec les fiches rétablies, sauf si l'on écrit. */
+        var a = document.activeElement;
+        if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) window.setTimeout(function () { window.location.reload(); }, 1500);
+      } else if (montre) dire("");
+      return faits;
+    }, function (e) {
+      ls.removeItem(VERROU_REP);
+      EN_REPARATION = null;
+      if (montre) dire("");
+      return faits;
+    });
+    return EN_REPARATION;
+  }
+  window.FichesRecues.reparer = reparer;
+  window.FichesRecues.relire = relire;
+  window.FichesRecues.ficheImage = ficheImage;
+  /* Une page quittée pendant la réparation rend la main tout de suite. */
+  window.addEventListener("pagehide", function () { if (EN_REPARATION) { try { ls.removeItem(VERROU_REP); } catch (e) {} } });
+
   /* ─── les gestes ─── */
   if (hote) hote.addEventListener("click", function (ev) {
     var b = ev.target.closest ? ev.target.closest("[data-fr]") : null; if (!b) return;
@@ -781,6 +1195,15 @@
     }, function () { ETAT.msg = "La liste des fiches n'a pas pu être lue : vérifiez la connexion."; rendre(); });
   }
   charger();
+  /* La réparation des fiches perdues, une fois le partage de la page fait
+     (sur le site de T.E.C seulement : ailleurs, pas de partage). */
+  try {
+    var dit = window.sessionStorage.getItem("fiches-retablies-dit");
+    if (dit) { window.sessionStorage.removeItem("fiches-retablies-dit"); dire(dit); }
+  } catch (e) {}
+  if (window.Synchro && window.Synchro.pret) {
+    window.Synchro.pret().then(function () { window.setTimeout(reparer, 600); });
+  }
   /* EN DIRECT (26 novembre 2026) : tant que la page est ouverte et visible,
      on regarde toutes les 30 secondes si une fiche est arrivée. Seule la
      liste est demandée, quelques octets ; la fiche n'est téléchargée que si

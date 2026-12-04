@@ -25,6 +25,10 @@
    celle du téléphone de T.E.C l'emporte : c'est lui qui travaille au quotidien
    sur le site.
 
+   Sauf pour les fiches des salariés, depuis le 4 décembre 2026 : elles se
+   fusionnent salarié par salarié, voir plus bas « les fiches ne se remplacent
+   plus en bloc ».
+
    LES LIMITES, ET CE QUI S'AFFICHE
 
    L'espace gratuit de Cloudflare compte 1 Go et 1 000 enregistrements par jour.
@@ -101,12 +105,303 @@
     } catch (e) { return "tec"; }
   }
 
+  /* LES FICHES NE SE REMPLACENT PLUS EN BLOC (4 décembre 2026).
+
+     L'incident. Vers 13 h, des fiches rangées, à valider ou validées, sont
+     redevenues « pas remplies », et des fiches complètes ont perdu leurs
+     réponses (permis, visites, FIMO, FCO, cartes). « flotte-conducteurs »
+     tient toutes les fiches dans une seule donnée, et le partage la traitait
+     d'un bloc : la version qui portait l'heure la plus récente remplaçait
+     l'autre en entier. Or l'heure d'une donnée est celle de la dernière
+     écriture sur l'appareil, quelle que soit la version sur laquelle elle a
+     été faite : un appareil resté sur une copie ancienne, qui touche à une
+     seule fiche (une validation, un rangement, une case cochée), renvoyait
+     toute sa copie ancienne avec une heure neuve, et elle effaçait partout
+     les fiches rangées entre-temps ailleurs. Le serveur ne garde pas
+     d'historique, et une fiche rangée est retirée du serveur : rien ne la
+     rendait.
+
+     Ce qui change. Pour les données faites d'une entrée par salarié ou par
+     fiche (ci-dessous), chaque entrée porte sa propre heure, notée ici à
+     chaque écriture, et la fusion se fait entrée par entrée :
+     - une entrée présente d'un seul côté est gardée, sauf si elle a été
+       retirée volontairement (une marque de retrait datée, notée au moment
+       du retrait) ;
+     - pour une même entrée, une fiche reçue (« recue ») n'est jamais
+       remplacée par une version sans fiche, ou avec une fiche plus ancienne,
+       sauf si cette fiche a été supprimée volontairement (bouton
+       « Supprimer », remise à zéro) : la suppression est notée, datée, et
+       voyage avec la donnée ;
+     - une validation n'est pas perdue si elle porte sur la même fiche ;
+     - le reste suit la version la plus récente de l'entrée.
+     Ainsi, tant qu'un appareil garde une bonne fiche, elle revient chez
+     tous au partage suivant. */
+  var CLE_ENTREES = "synchro-entrees";   /* par donnée : e (heures), x (retraits), f (fiches retirées) */
+  var FUSION = {
+    "flotte-conducteurs": "fiches",
+    "direction-entreprise": "fiches",
+    "fiches-rangees": "liste",
+    "fiches-reportees": "objet",
+    "fiches-rattachees": "objet",
+    "heures-reference": "objet",
+  };
+  /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
+     CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue
+     la plus récente ; les autres, celles de T.E.C, la version la plus
+     récente. */
+  var CHAMPS_FICHE = ["recue", "maj", "validee", "relue",
+    "roulant", "adresse", "tel", "nir", "ue", "permisOrigine", "permisPays", "arrivee", "inter", "titreFin",
+    "permisNum", "permisCat", "permisFin", "suspendu", "visiteTravail", "visitePermisFin", "fco",
+    "carteQualif", "code95", "carteCond", "livret", "aCarte", "profil",
+    "sexe", "nais", "naisLieu", "nat", "courriel", "sansNir", "titreType", "titreNum", "permisEchange",
+    "points", "retraitLe", "retraitFin", "retraitMotif", "fimo", "carteNum", "rgpdLu",
+    "materniteDebut", "materniteFin"];
+  var GARDE_RETRAITS = 180 * 24 * 3600 * 1000;   /* une marque de retrait vit six mois */
+
+  function estObjet(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+  function copie(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
+  /* Une écriture stable, clés triées : deux versions égales s'écrivent pareil. */
+  function canon(v) {
+    if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]";
+    if (estObjet(v)) return "{" + Object.keys(v).sort().map(function (c) {
+      return JSON.stringify(c) + ":" + canon(v[c]);
+    }).join(",") + "}";
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  function analyser(s) {
+    if (s === null || s === undefined) return null;
+    try { return JSON.parse(s); } catch (e) { return undefined; }
+  }
+  /* Les entrées d'une donnée : { ordre, m }. null si la donnée n'a pas la
+     forme attendue : elle repart alors par l'ancien chemin, en bloc. */
+  function entreesDe(k, val) {
+    var g = FUSION[k], o = { ordre: [], m: {} };
+    if (val === undefined) return null;
+    if (val === null) return o;
+    if (g === "liste") {
+      if (!Array.isArray(val)) return null;
+      for (var i = 0; i < val.length; i++) {
+        var e = val[i];
+        if (!estObjet(e) || e.id === undefined || e.id === null) return null;
+        var id = String(e.id);
+        if (!(id in o.m)) { o.ordre.push(id); o.m[id] = e; }
+      }
+      return o;
+    }
+    if (!estObjet(val)) return null;
+    Object.keys(val).forEach(function (id) { o.ordre.push(id); o.m[id] = val[id]; });
+    return o;
+  }
+  function canonDonnee(k, val) {
+    var E = entreesDe(k, val);
+    if (!E) return canon(val);
+    var r = {};
+    E.ordre.forEach(function (id) { r[id] = E.m[id]; });
+    return canon(r);
+  }
+  function metaVide() { return { e: {}, x: {}, f: {} }; }
+  function lireMeta(k) {
+    var M = lireJ(CLE_ENTREES, {})[k];
+    if (!estObjet(M)) return metaVide();
+    return { e: estObjet(M.e) ? M.e : {}, x: estObjet(M.x) ? M.x : {}, f: estObjet(M.f) ? M.f : {} };
+  }
+  /* LES VERSIONS DÉJÀ VUES, PAR ENTRÉE (gardées ici seulement). Un appareil
+     resté sur l'ancien partage renvoie la donnée entière avec une heure
+     neuve, sans heure par entrée : on ne sait pas ce qu'il a changé. Une
+     entrée qu'il renvoie telle qu'on l'a déjà vue passer est une version
+     ancienne, pas une modification : elle ne l'emporte pas. Seule une
+     version jamais vue compte pour une modification faite sur cet appareil. */
+  var CLE_VUES = "synchro-vues";
+  function empreinte(v) {
+    var s = canon(v), h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ("0000000" + h.toString(16)).slice(-8);
+  }
+  function lireVues(k) { var V = lireJ(CLE_VUES, {}); return estObjet(V) && estObjet(V[k]) ? V[k] : {}; }
+  function noterVues(k, id, valeurs, V) {
+    var L = Array.isArray(V[id]) ? V[id] : [];
+    valeurs.forEach(function (v) {
+      if (v === undefined) return;
+      var h = empreinte(v), i = L.indexOf(h);
+      if (i >= 0) L.splice(i, 1);
+      L.push(h);
+    });
+    V[id] = L.slice(-12);
+  }
+  function ecrireVues(k, V) {
+    var T = lireJ(CLE_VUES, {});
+    if (!estObjet(T)) T = {};
+    T[k] = V;
+    ecrireJ(CLE_VUES, T);
+  }
+  function ecrireMeta(k, M) {
+    var T = lireJ(CLE_ENTREES, {});
+    if (!estObjet(T)) T = {};
+    T[k] = M;
+    ecrireJ(CLE_ENTREES, T);
+  }
+
+  /* Deux fiches reçues : la plus récente d'abord par sa date, puis la fiche
+     d'origine avant une fiche rétablie, puis l'identifiant (il commence par
+     l'heure du dépôt). */
+  function compRecue(a, b) {
+    var la = String((a && a.le) || ""), lb = String((b && b.le) || "");
+    if (la !== lb) return la > lb ? 1 : -1;
+    var ra = a && a.reparee ? 0 : 1, rb = b && b.reparee ? 0 : 1;
+    if (ra !== rb) return ra - rb;
+    var ia = String((a && a.id) || ""), ib = String((b && b.id) || "");
+    return ia === ib ? 0 : (ia > ib ? 1 : -1);
+  }
+
+  /* À chaque écriture d'ici : l'heure des entrées changées, la marque des
+     entrées retirées, et celle des fiches reçues qui disparaissent d'une
+     entrée sans être remplacées par une plus récente (suppression de la
+     fiche, remise à zéro). La disparition de toute la donnée n'est pas un
+     retrait : rien n'est marqué. */
+  function noterEntrees(k, avant, apres) {
+    if (apres === null) return;
+    var N = entreesDe(k, analyser(apres));
+    if (!N) return;
+    var A = entreesDe(k, analyser(avant)) || { ordre: [], m: {} };
+    var M = lireMeta(k), h = Date.now(), V = lireVues(k);
+    N.ordre.forEach(function (id) {
+      if (!(id in A.m) || canon(A.m[id]) !== canon(N.m[id])) { M.e[id] = h; delete M.x[id]; noterVues(k, id, [A.m[id], N.m[id]], V); }
+    });
+    ecrireVues(k, V);
+    A.ordre.forEach(function (id) {
+      if (!(id in N.m)) { M.x[id] = h; delete M.e[id]; }
+    });
+    if (FUSION[k] === "fiches") A.ordre.forEach(function (id) {
+      var r = estObjet(A.m[id]) && A.m[id].recue;
+      if (!estObjet(r) || !r.id) return;
+      var n = estObjet(N.m[id]) && N.m[id].recue;
+      if (estObjet(n) && (n.id === r.id || compRecue(n, r) > 0)) return;
+      if (!(id in N.m)) return;   /* l'entrée entière est retirée : sa marque suffit */
+      M.f[id] = estObjet(M.f[id]) ? M.f[id] : {};
+      M.f[id][r.id] = h;
+    });
+    ecrireMeta(k, M);
+  }
+
+  /* Le choix pour une entrée de fiche. W : les fiches retirées de l'entrée. */
+  function rangFiche(c, W) {
+    var r = estObjet(c.v) && c.v.recue;
+    if (!estObjet(r) || !r.id) return { n: 1 };
+    if (W[r.id]) return { n: 0 };
+    return { n: 2, r: r };
+  }
+  function plusRecent(a, b) {
+    if (a.t !== b.t) return a.t - b.t;
+    var ca = canon(a.v), cb = canon(b.v);
+    return ca === cb ? 0 : (ca > cb ? 1 : -1);
+  }
+  function vide(v) { return v === undefined || v === null || v === ""; }
+  function choisirFiche(k, cands, W) {
+    var F = cands.slice().sort(function (a, b) {
+      var ra = rangFiche(a, W), rb = rangFiche(b, W);
+      if (ra.n !== rb.n) return rb.n - ra.n;
+      if (ra.n === 2) { var c = compRecue(rb.r, ra.r); if (c) return c; }
+      return plusRecent(b, a);
+    })[0];
+    var R = cands.slice().sort(function (a, b) { return plusRecent(b, a); })[0];
+    if (!estObjet(F.v) || !estObjet(R.v)) return copie(R.v);
+    var res = copie(F.v);
+    var champFiche = function (c) { return k !== "flotte-conducteurs" || CHAMPS_FICHE.indexOf(c) >= 0; };
+    if (R !== F && k === "flotte-conducteurs") {
+      Object.keys(res).forEach(function (c) { if (!champFiche(c) && !(c in R.v)) delete res[c]; });
+      Object.keys(R.v).forEach(function (c) { if (!champFiche(c)) res[c] = copie(R.v[c]); });
+    }
+    if (estObjet(res.recue)) cands.forEach(function (c) {
+      if (!estObjet(c.v)) return;
+      /* La validation de la même fiche n'est pas perdue. */
+      var va = c.v.validee;
+      if (estObjet(va) && va.id === res.recue.id && !(estObjet(res.validee) && res.validee.id === res.recue.id)) {
+        res.validee = copie(va);
+        if (estObjet(res.maj) && res.maj.id === res.recue.id) delete res.maj;
+      }
+      /* Une version écrite par un appareil resté sur l'ancien partage n'a
+         pas d'heure par entrée : pour la même fiche, ses réponses complètent
+         les cases vides, sans rien remplacer. */
+      if (c !== F && (c.ancien || F.ancien) && estObjet(c.v.recue) && c.v.recue.id === res.recue.id) {
+        Object.keys(c.v).forEach(function (ch) {
+          if (champFiche(ch) && vide(res[ch]) && !vide(c.v[ch])) res[ch] = copie(c.v[ch]);
+        });
+      }
+    });
+    return res;
+  }
+
+  /* La fusion d'une donnée. L, S : entrées d'ici et du serveur ; mL, mS :
+     leurs heures et marques ; tL, tS : l'heure de la donnée entière, qui
+     sert aux entrées dont l'heure n'est pas connue. */
+  function fusionner(k, L, mL, tL, S, mS, tS, ancienS, V) {
+    var g = FUSION[k], h = Date.now();
+    V = V || {};
+    var X = {}, Fm = {}, e = {};
+    [mL.x, mS.x].forEach(function (x) {
+      Object.keys(x).forEach(function (id) { if (x[id] > h - GARDE_RETRAITS) X[id] = Math.max(X[id] || 0, x[id]); });
+    });
+    [mL.f, mS.f].forEach(function (f) {
+      Object.keys(f).forEach(function (id) {
+        if (!estObjet(f[id])) return;
+        Object.keys(f[id]).forEach(function (fid) {
+          if (!(f[id][fid] > h - GARDE_RETRAITS)) return;
+          Fm[id] = Fm[id] || {};
+          Fm[id][fid] = Math.max(Fm[id][fid] || 0, f[id][fid]);
+        });
+      });
+    });
+    var ids = L.ordre.concat(S.ordre.filter(function (id) { return !(id in L.m); }));
+    var m = {}, gardes = [];
+    ids.forEach(function (id) {
+      var C = [];
+      if (id in L.m) C.push({ v: L.m[id], t: typeof mL.e[id] === "number" ? mL.e[id] : tL });
+      if (id in S.m) {
+        var tSi = typeof mS.e[id] === "number" ? mS.e[id] : tS;
+        /* Écrite par l'ancien partage, et déjà vue ici : une version ancienne. */
+        if (ancienS && id in L.m && Array.isArray(V[id]) && canon(S.m[id]) !== canon(L.m[id]) &&
+            V[id].indexOf(empreinte(S.m[id])) >= 0) tSi = -1;
+        C.push({ v: S.m[id], t: tSi, ancien: ancienS });
+      }
+      var t = Math.max.apply(null, C.map(function (c) { return c.t; }));
+      if (X[id] && X[id] >= t) return;
+      delete X[id];
+      var v;
+      if (C.length === 1) v = C[0].v;
+      else if (g === "fiches") v = choisirFiche(k, C, Fm[id] || {});
+      else v = C.slice().sort(function (a, b) { return plusRecent(b, a); })[0].v;
+      m[id] = v; e[id] = t; gardes.push(id);
+    });
+    var val;
+    if (g === "liste") {
+      var memeQueIci = gardes.length === L.ordre.length && L.ordre.every(function (id) {
+        return id in m && canon(m[id]) === canon(L.m[id]);
+      });
+      if (memeQueIci) val = L.ordre.map(function (id) { return m[id]; });
+      else {
+        val = gardes.map(function (id) { return m[id]; }).sort(function (a, b) {
+          var x = String(a.le || "") + "|" + String(a.fait || "") + "|" + String(a.id);
+          var y = String(b.le || "") + "|" + String(b.fait || "") + "|" + String(b.id);
+          return x < y ? 1 : (x > y ? -1 : 0);
+        }).slice(0, 30);
+        var reste = {};
+        val.forEach(function (x) { reste[String(x.id)] = 1; });
+        Object.keys(e).forEach(function (id) { if (!reste[id]) delete e[id]; });
+      }
+    } else {
+      val = {};
+      gardes.forEach(function (id) { val[id] = m[id]; });
+    }
+    return { v: val, meta: { e: e, x: X, f: Fm } };
+  }
+
   /* QUAND ON APPLIQUE CE QUI VIENT D'AILLEURS, ON NE LE RENVOIE PAS. */
   var applique = false;
   var minuterie = null;
 
-  function noterSale(k) {
+  function noterSale(k, avant, apres) {
     if (applique || !partageable(k) || ls !== this) return;
+    if (FUSION[k]) { try { noterEntrees(k, avant, apres); } catch (e) {} }
     var t = lireJ(CLE_T, {});
     t[k] = Date.now();
     ecrireJ(CLE_T, t);
@@ -122,12 +417,12 @@
     Storage.prototype.setItem = function (k, v) {
       var avant = this.getItem(k);
       setOrig.call(this, k, v);
-      if (avant !== String(v)) noterSale.call(this, k);
+      if (avant !== String(v)) noterSale.call(this, k, avant, String(v));
     };
     Storage.prototype.removeItem = function (k) {
       var avant = this.getItem(k);
       removeOrig.call(this, k);
-      if (avant !== null) noterSale.call(this, k);
+      if (avant !== null) noterSale.call(this, k, avant, null);
     };
   } catch (e) {}
 
@@ -253,8 +548,16 @@
       if (partageable(k) && E.garde(k)) locales[k] = 1;
     }
     Object.keys(sales).forEach(function (k) { if (partageable(k) && E.garde(k)) locales[k] = 1; });
+    /* Les données fusionnées entrée par entrée ne passent pas par le chemin
+       en bloc, si les deux versions ont la forme attendue. */
+    var parEntree = {};
+    Object.keys(FUSION).forEach(function (k) {
+      var s = etat.cles[k];
+      if (entreesDe(k, analyser(ls.getItem(k))) && entreesDe(k, s ? analyser(s.v) : null)) parEntree[k] = 1;
+    });
     /* Ce qui part d'ici. */
     Object.keys(locales).forEach(function (k) {
+      if (parEntree[k]) return;
       var hl = heureLocale(k, t);
       var s = etat.cles[k];
       var v = ls.getItem(k);
@@ -270,7 +573,7 @@
       Object.keys(etat.cles).sort(function (a, b) {
         return (a === "parc-conducteurs-visibles" ? -1 : 0) - (b === "parc-conducteurs-visibles" ? -1 : 0);
       }).forEach(function (k) {
-        if (!partageable(k) || !E.garde(k)) return;
+        if (!partageable(k) || !E.garde(k) || parEntree[k]) return;
         var s = etat.cles[k];
         var hl = locales[k] ? heureLocale(k, t) : 0;
         if (s.t >= hl) {
@@ -282,6 +585,45 @@
           }
           t[k] = s.t;
         }
+      });
+      /* Les données fusionnées entrée par entrée. */
+      Object.keys(parEntree).forEach(function (k) {
+        if (!partageable(k) || !E.garde(k)) return;
+        var s = etat.cles[k], brut = ls.getItem(k);
+        if (!s && brut === null) return;
+        var L = entreesDe(k, analyser(brut)), S = entreesDe(k, s ? analyser(s.v) : null);
+        var mL = lireMeta(k);
+        var mS = s && estObjet(s.e) ? { e: s.e, x: estObjet(s.x) ? s.x : {}, f: estObjet(s.f) ? s.f : {} } : metaVide();
+        var ancienS = !!s && !estObjet(s.e);
+        var tS = s ? (Number(s.t) || 0) : 0;
+        /* L'heure des entrées d'ici dont l'heure n'est pas connue (première
+           fois sur cet appareil) : celle de la donnée si elle a changé ici
+           sans être encore partie, sinon aucune, puisqu'elle a déjà été
+           partagée telle quelle et que le serveur en sait au moins autant. */
+        var tL = brut === null ? 0 : (sales[k] || !s ? heureLocale(k, t) : 0);
+        var V = lireVues(k);
+        var r = fusionner(k, L, mL, tL, S, mS, tS, ancienS, V);
+        /* Les versions vues passer : celles d'ici, du serveur, et la fusionnée. */
+        Object.keys(r.meta.e).forEach(function (id) {
+          var fin = Array.isArray(r.v) ? r.v.filter(function (x) { return String(x.id) === id; })[0] : r.v[id];
+          noterVues(k, id, [L.m[id], S.m[id], fin], V);
+        });
+        ecrireVues(k, V);
+        var plein = r.v && (Array.isArray(r.v) ? r.v.length : Object.keys(r.v).length);
+        var cv = canonDonnee(k, r.v);
+        if (cv !== canonDonnee(k, analyser(brut)) && (brut !== null || plein)) {
+          ls.setItem(k, JSON.stringify(r.v));
+          venus.push(k);
+        }
+        var tf = Math.max(heureLocale(k, t), tS);
+        /* Une version fusionnée qui part prend l'heure du jour : un appareil
+           encore sur l'ancien partage la reprend alors en entier. */
+        if (!s || cv !== canonDonnee(k, analyser(s.v))) tf = Math.max(tf, Date.now());
+        if (!s || cv !== canonDonnee(k, analyser(s.v)) || canon(r.meta) !== canon(mS)) {
+          if (plein || s) { etat.cles[k] = { v: JSON.stringify(r.v), t: tf, e: r.meta.e, x: r.meta.x, f: r.meta.f }; change = true; }
+        }
+        ecrireMeta(k, r.meta);
+        t[k] = tf;
       });
       /* Fiches conducteur cachées : l'espace du parc n'en garde aucune copie,
          et l'appareil du chef de parc efface la sienne. La marque d'effacement
@@ -662,9 +1004,14 @@
     D.__synchro = true;
   }
 
+  /* Le premier partage de la page : la réparation des fiches (fiches-recues.js)
+     l'attend, pour travailler sur la version fusionnée. */
+  var premierFini = null;
+  var premier = new Promise(function (ok) { premierFini = ok; });
+
   function demarrer() {
     suivreDocuments();
-    synchroniser(true);
+    Promise.resolve(synchroniser(true)).then(premierFini, premierFini);
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) synchroniser(true);
     });
@@ -672,5 +1019,11 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);
   else demarrer();
 
-  window.Synchro = { maintenant: function () { return synchroniser(false); } };
+  window.Synchro = {
+    maintenant: function () { return synchroniser(false); },
+    pret: function () { return premier; },
+    /* Les marques de retrait d'une donnée fusionnée : entrées retirées (x)
+       et fiches supprimées (f), avec leur heure. */
+    retraits: function (k) { var M = lireMeta(k); return { x: copie(M.x), f: copie(M.f) }; },
+  };
 })(window, document);
