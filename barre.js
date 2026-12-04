@@ -47,6 +47,7 @@
     { page: "salaries.html", nom: "Salariés" },
     { page: "controle-urssaf.html", nom: "Contrôle URSSAF" },
     { page: "registre.html", nom: "Registre du personnel" },
+    { page: "lettres.html", nom: "Courriers reçus et réponses" },
     { page: "courriers.html", nom: "Courriers et e-mails" },
     { page: "notes-service.html", nom: "Notes de service" },
     { page: "contrats-transport.html", nom: "Contrats du transport" },

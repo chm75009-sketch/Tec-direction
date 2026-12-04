@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=6d62bb2a"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=950dcf6c"></script>
+<script src="verrou.js?v=abd13bfd"></script>
+<title>Courriers</title>
+<meta name="theme-color" content="#1c2126">
+
+<!--
+  LES COURRIERS REÇUS, ET LEURS RÉPONSES.
+
+  Demande du 4 décembre 2026 : une rubrique où ranger les lettres que reçoit
+  l'entreprise, classées par source (clients, prestataires, salariés, avocat,
+  Trésor public, autres), avec pour chacune son mode de réception
+  (recommandé, lettre simple, e-mail) et, rattachées dessous, ses réponses.
+  Une réponse préparée par le cabinet s'y range ; le gérant la télécharge,
+  l'envoie, et dit comment.
+
+  OÙ C'EST GARDÉ. Les fiches des lettres dans localStorage (« courriers-recus »),
+  les fichiers dans la base des documents (base-documents.js), une rubrique par
+  lettre et par réponse. Sur le site du client, le partage (synchro.js) porte
+  les deux chez le cabinet et chez T.E.C : une réponse déposée d'un côté
+  apparaît de l'autre. Les fichiers sont retrouvés par leur rubrique et non par
+  leur numéro, qui change d'un appareil à l'autre.
+
+  L'ÉTAT D'UNE LETTRE. Rouge : à répondre. Orange : une réponse est prête,
+  pas encore envoyée. Vert : une réponse est partie. Gris : rien à répondre.
+-->
+
+<link rel="stylesheet" href="style.css?v=f53b7146">
+<script src="base-documents.js?v=5415ac0e"></script>
+<script src="barre.js?v=99290320"></script>
+<script src="installer.js?v=9fa48eb1"></script>
+<style>
+  main.wrap{max-width:600px;padding-bottom:var(--e7)}
+  [hidden]{display:none !important}
+  .pq{font:600 13px/1.2 system-ui;letter-spacing:.07em;text-transform:uppercase;color:var(--texte-2);margin:20px 2px 10px}
+  .btn-acte{display:block;width:100%;box-sizing:border-box;border-radius:14px;padding:15px 12px;border:1px solid var(--accent);
+    background:var(--accent);color:#fff;font:600 16px/1.2 system-ui;margin:12px 0 0;text-align:center;text-decoration:none;cursor:pointer}
+  .btn-acte:hover{color:#fff;background:var(--accent-fonce)}
+  .btn-acte.b2{background:var(--surface);color:var(--accent)}
+  .btn-acte.b2:hover{background:var(--accent-clair);color:var(--accent)}
+  .btn-acte.danger{background:var(--surface);color:var(--rouge);border-color:var(--rouge)}
+  details.acc{background:var(--surface);border:1px solid var(--filet);border-radius:16px;margin:12px 0 0;overflow:hidden}
+  details.acc > summary{display:flex;align-items:center;gap:12px;padding:15px 16px;min-height:0;margin:0;list-style:none;color:var(--texte);cursor:pointer}
+  details.acc > summary::-webkit-details-marker{display:none}
+  details.acc > summary::marker{content:""}
+  details.acc > summary::before{content:none;display:none}
+  details.acc > summary::after{content:"";flex:none;width:9px;height:9px;border-right:2px solid #7b838d;border-bottom:2px solid #7b838d;
+    transform:rotate(45deg);margin:0 4px 4px 0;transition:transform .15s}
+  details.acc[open] > summary::after{transform:rotate(-135deg);margin:4px 4px 0 0}
+  details.acc .ai{font-size:24px;flex:none}
+  details.acc .at{flex:1;min-width:0}
+  details.acc .at b{display:block;font:700 17px/1.25 system-ui;color:var(--accent)}
+  details.acc .at > span{display:block;font:400 13.5px/1.35 system-ui;color:var(--texte-2);margin-top:2px}
+  details.acc .at > span.urg{color:var(--rouge);font-weight:600}
+  .acc-corps{border-top:1px solid #eef0f3;padding:6px 10px 10px;background:#fafbfc}
+  .acc-rien{padding:10px 6px;color:var(--texte-2);font-size:14px;margin:0}
+  .lig{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #f0f1f3;
+    padding:12px 6px;min-height:0;margin:0;font:400 15px/1.3 system-ui;color:var(--texte);cursor:pointer;border-radius:0}
+  .lig:last-child{border-bottom:0}
+  .lig:hover{background:var(--accent-clair);color:var(--texte)}
+  .lig .t{flex:1;min-width:0}.lig .t b{display:block;font-weight:600}
+  .lig .t span{display:block;font-size:13px;color:var(--texte-2);margin-top:2px}
+  .lig .ch{flex:none;color:#9aa2ad;font-size:20px}
+  .dot{flex:none;width:12px;height:12px;border-radius:50%}
+  .dot.r{background:#b3261e}.dot.o{background:#d98e00}.dot.v{background:#1e7b45}.dot.g{background:#b9c0c9}
+  .puce{display:inline-block;font:600 12px/1 system-ui;border-radius:999px;padding:6px 9px;white-space:nowrap}
+  .puce.r{background:#fbe9e7;color:#b3261e}.puce.o{background:#fdf3dc;color:#9a6400}.puce.v{background:var(--vert-clair);color:var(--vert)}
+  .puce.g{background:#eceef1;color:var(--texte-2)}.puce.n{background:#b3261e;color:#fff}
+  .carte{background:var(--surface);border:1px solid var(--filet);border-radius:16px;padding:14px 16px;margin:14px 0 0}
+  .carte h2{margin:0 0 6px;font:700 19px/1.25 system-ui;color:var(--texte)}
+  .val{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--filet);font-size:15px}
+  .val:last-child{border:0}.val span{color:var(--texte-2)}.val b{text-align:right;word-break:break-word}
+  .fic{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--filet)}
+  .fic:last-child{border:0}
+  .fic span{flex:1;min-width:0;word-break:break-word;font-size:15px}
+  .fic small{display:block;font-size:12.5px;color:var(--texte-2)}
+  .fic button{flex:none;width:auto;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--accent);
+    background:var(--accent);color:#fff;font:600 14px system-ui;cursor:pointer;margin:0}
+  .rep{border:1px solid var(--filet);border-radius:14px;padding:12px 14px;margin:10px 0 0;background:#fff}
+  .rep .rt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .rep .rt b{flex:1;min-width:0;font:600 16px/1.3 system-ui}
+  .rep .rs{font-size:13.5px;color:var(--texte-2);margin:4px 0 0}
+  form.f label{display:block;font:600 14.5px/1.3 system-ui;color:var(--texte);margin:14px 0 6px}
+  form.f input[type=text],form.f input[type=date],form.f select{width:100%;box-sizing:border-box;border:1px solid var(--filet);border-radius:12px;
+    padding:12px;font:400 16px/1.2 system-ui;background:var(--surface);color:var(--texte);min-height:0}
+  /* Le champ de fichier du navigateur parle sa langue (« Choose Files ») et se
+     voit mal au téléphone : il est caché, un bouton à nous le remplace. */
+  .fichier input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .fichier{display:block;margin:0}
+  .fichier .btn-acte{margin:0}
+  .fichier small{display:block;font-size:13.5px;color:var(--texte-2);margin:6px 2px 0;word-break:break-word}
+  .choix{display:flex;flex-wrap:wrap;gap:8px}
+  .choix label{display:flex;align-items:center;gap:6px;margin:0;font-weight:500;border:1px solid var(--filet);border-radius:999px;padding:9px 14px;
+    background:var(--surface);cursor:pointer}
+  .choix input{margin:0}
+  .aide{font-size:13.5px;color:var(--texte-2);margin:6px 2px 0}
+  .erreur{color:var(--rouge);font-size:14.5px;margin:10px 2px 0}
+  .grand{position:fixed;inset:0;z-index:60;background:#fff;display:flex;flex-direction:column}
+  .grand-t{flex:none;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--filet)}
+  .grand-t button{width:auto;min-height:0;padding:9px 14px;border-radius:12px;border:1px solid var(--filet);background:#fff;color:var(--texte);font:600 16px system-ui;margin:0}
+  .grand-c{flex:1;overflow:auto;padding:12px}.grand-c img{display:block;width:100%;max-width:900px;margin:0 auto}
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <p class="marque" id="titre-page">Courriers</p>
+    <div class="outils">
+      <a href="gerer.html">Gérer</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+
+  <!-- écran 1 : les sources -->
+  <section id="e-sources">
+    <button type="button" class="btn-acte" id="b-ajout">＋ Ajouter une lettre reçue</button>
+    <div id="sources"></div>
+  </section>
+
+  <!-- écran 2 : une lettre, ses fichiers et ses réponses -->
+  <section id="e-lettre" hidden>
+    <div id="lettre"></div>
+  </section>
+
+  <!-- écran 3 : ajouter une lettre reçue -->
+  <section id="e-ajout" hidden>
+    <h2 class="pq">Ajouter une lettre reçue</h2>
+    <form class="f" id="f-lettre" autocomplete="off">
+      <label for="l-source">Elle vient de</label>
+      <select id="l-source" required></select>
+      <label for="l-exp">Expéditeur</label>
+      <input type="text" id="l-exp" placeholder="Par exemple : GEODIS D&amp;E Val de Marne" required>
+      <label for="l-objet">Objet</label>
+      <input type="text" id="l-objet" placeholder="Par exemple : résiliation du contrat de sous-traitance" required>
+      <label for="l-date">Reçue le</label>
+      <input type="date" id="l-date" required>
+      <label>Reçue par</label>
+      <div class="choix" id="l-mode"></div>
+      <div id="l-num-bloc" hidden>
+        <label for="l-num">Numéro du recommandé</label>
+        <input type="text" id="l-num" placeholder="Par exemple : 1A 123 456 7890 1">
+      </div>
+      <label for="l-fic">La lettre (photo ou PDF)</label>
+      <label class="fichier"><span class="btn-acte b2">📷 Photographier ou choisir la lettre</span><input type="file" id="l-fic" accept="image/*,application/pdf" multiple><small id="l-fic-noms">Aucun fichier choisi.</small></label>
+      <p class="aide">Vous pouvez la photographier, page par page.</p>
+      <p class="erreur" id="l-err" hidden></p>
+      <button type="submit" class="btn-acte">Enregistrer la lettre</button>
+    </form>
+  </section>
+
+  <!-- écran 4 : ajouter une réponse -->
+  <section id="e-reponse" hidden>
+    <h2 class="pq">Ajouter une réponse</h2>
+    <p class="aide" id="r-pour"></p>
+    <form class="f" id="f-reponse" autocomplete="off">
+      <label for="r-objet">Objet de la réponse</label>
+      <input type="text" id="r-objet" required>
+      <label>Préparée par</label>
+      <div class="choix" id="r-auteur">
+        <label><input type="radio" name="r-auteur" value="cabinet" checked> Le cabinet</label>
+        <label><input type="radio" name="r-auteur" value="tec"> L'entreprise</label>
+      </div>
+      <label for="r-fic">La réponse (Word ou PDF)</label>
+      <label class="fichier"><span class="btn-acte b2">📄 Choisir le fichier de la réponse</span><input type="file" id="r-fic" accept=".doc,.docx,.pdf,.odt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,image/*"><small id="r-fic-noms">Aucun fichier choisi.</small></label>
+      <p class="erreur" id="r-err" hidden></p>
+      <button type="submit" class="btn-acte">Enregistrer la réponse</button>
+    </form>
+  </section>
+
+  <!-- écran 5 : dire qu'une réponse est partie -->
+  <section id="e-envoi" hidden>
+    <h2 class="pq">La réponse est partie</h2>
+    <p class="aide" id="v-pour"></p>
+    <form class="f" id="f-envoi" autocomplete="off">
+      <label for="v-date">Envoyée le</label>
+      <input type="date" id="v-date" required>
+      <label>Envoyée par</label>
+      <div class="choix" id="v-mode"></div>
+      <div id="v-num-bloc" hidden>
+        <label for="v-num">Numéro du recommandé</label>
+        <input type="text" id="v-num">
+      </div>
+      <label for="v-fic">La preuve de dépôt (facultatif)</label>
+      <label class="fichier"><span class="btn-acte b2">📷 Photographier ou choisir la preuve</span><input type="file" id="v-fic" accept="image/*,application/pdf"><small id="v-fic-noms">Aucun fichier choisi.</small></label>
+      <p class="erreur" id="v-err" hidden></p>
+      <button type="submit" class="btn-acte">Enregistrer l'envoi</button>
+    </form>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var CLE = "courriers-recus";
+  var SOURCES = [["clients", "🚛", "Clients"], ["prestataires", "🔧", "Prestataires"], ["salaries", "👥", "Salariés"],
+    ["avocat", "⚖️", "Avocat"], ["tresor", "🏛️", "Trésor public"], ["autres", "📁", "Autres"]];
+  var MODES = [["recommande", "Recommandé"], ["simple", "Lettre simple"], ["email", "E-mail"]];
+  var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  var D = window.Documents;
+
+  function $(i) { return document.getElementById(i); }
+  function ech(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function net(s) { return String(s == null ? "" : s).trim(); }
+  function jour(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); if (!m) return "";
+    var j = parseInt(m[3], 10);
+    return (j === 1 ? "1er" : j) + " " + MOIS[parseInt(m[2], 10) - 1] + " " + m[1];
+  }
+  function aujourdhui() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function nouvelId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function lire() {
+    try { var v = JSON.parse(localStorage.getItem(CLE) || "null"); return (v && v.lettres) ? v : { lettres: [] }; }
+    catch (e) { return { lettres: [] }; }
+  }
+  function garder(v) { try { localStorage.setItem(CLE, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  function nomMode(k) { for (var i = 0; i < MODES.length; i++) if (MODES[i][0] === k) return MODES[i][1]; return ""; }
+  function modeDit(mode, num) {
+    var m = nomMode(mode);
+    if (!m) return "";
+    return m.toLowerCase() + (mode === "recommande" && net(num) ? " n° " + net(num) : "");
+  }
+  function source(k) { for (var i = 0; i < SOURCES.length; i++) if (SOURCES[i][0] === k) return SOURCES[i]; return SOURCES[5]; }
+
+  /* L'état d'une lettre, d'après ses réponses. */
+  function etat(l) {
+    var R = l.reponses || [];
+    if (R.some(function (r) { return !!r.envoyeLe; })) return { k: "v", dit: "réponse envoyée" };
+    if (R.length) return { k: "o", dit: "réponse prête, pas encore envoyée" };
+    if (l.sansReponse) return { k: "g", dit: "pas de réponse à faire" };
+    return { k: "r", dit: "à répondre" };
+  }
+  function nonLues(l) {
+    return (l.reponses || []).filter(function (r) { return r.auteur === "cabinet" && !r.ouverte; }).length;
+  }
+
+  /* LES ÉCRANS. Le bouton « Retour » de la barre remonte d'un écran. */
+  var ECRAN = "sources", OUVERTE = null, REPONSE = null;
+  function montrer(e) {
+    ECRAN = e;
+    ["sources", "lettre", "ajout", "reponse", "envoi"].forEach(function (x) { $("e-" + x).hidden = x !== e; });
+    window.scrollTo(0, 0);
+  }
+  if (window.Barre && window.Barre.avant) window.Barre.avant(function () {
+    if (ECRAN === "reponse" || ECRAN === "envoi") { ouvrir(OUVERTE); return true; }
+    if (ECRAN === "lettre" || ECRAN === "ajout") { peindreSources(); montrer("sources"); return true; }
+    return false;
+  });
+
+  /* ÉCRAN 1 : UN VOLET PAR SOURCE. */
+  var OUVERTS = {};
+  try { OUVERTS = JSON.parse(sessionStorage.getItem("courriers-volets") || "{}") || {}; } catch (e) { OUVERTS = {}; }
+  function peindreSources() {
+    var L = lire().lettres;
+    $("sources").innerHTML = SOURCES.map(function (s) {
+      var M = L.filter(function (l) { return (l.source || "autres") === s[0]; })
+        .sort(function (a, b) { return (b.recuLe || "") < (a.recuLe || "") ? -1 : (b.recuLe || "") > (a.recuLe || "") ? 1 : 0; });
+      var arep = M.filter(function (l) { return etat(l).k === "r"; }).length;
+      var nl = M.reduce(function (n, l) { return n + nonLues(l); }, 0);
+      var res = !M.length ? "aucune lettre" : M.length + " lettre" + (M.length > 1 ? "s" : "") +
+        (arep ? ", " + arep + " à répondre" : "") + (nl ? ", " + nl + " réponse" + (nl > 1 ? "s" : "") + " du cabinet à lire" : "");
+      var corps = M.length ? M.map(function (l) {
+        var e = etat(l), n = nonLues(l);
+        return '<button type="button" class="lig" data-id="' + ech(l.id) + '"><i class="dot ' + e.k + '"></i><span class="t"><b>' +
+          ech(l.expediteur) + "</b><span>" + ech(l.objet) + "</span><span>Reçue le " + ech(jour(l.recuLe)) +
+          (l.mode ? " par " + ech(modeDit(l.mode, l.numero)) : "") + " · " + ech(e.dit) + "</span></span>" +
+          (n ? '<span class="puce n">nouveau</span>' : "") + '<span class="ch">&rsaquo;</span></button>';
+      }).join("") : '<p class="acc-rien">Aucune lettre pour l\'instant.</p>';
+      return '<details class="acc" data-src="' + s[0] + '"' + (OUVERTS[s[0]] ? " open" : "") + '><summary><span class="ai">' + s[1] +
+        '</span><span class="at"><b>' + ech(s[2]) + '</b><span' + (arep || nl ? ' class="urg"' : "") + ">" + ech(res) +
+        '</span></span></summary><div class="acc-corps">' + corps + "</div></details>";
+    }).join("");
+  }
+  $("sources").addEventListener("toggle", function (e) {
+    var d = e.target, k = d && d.getAttribute && d.getAttribute("data-src"); if (!k) return;
+    if (d.open) OUVERTS[k] = 1; else delete OUVERTS[k];
+    try { sessionStorage.setItem("courriers-volets", JSON.stringify(OUVERTS)); } catch (x) {}
+  }, true);
+  $("sources").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-id]") : null;
+    if (b) ouvrir(b.getAttribute("data-id"));
+  });
+
+  /* LES FICHIERS : rangés par rubrique, une par lettre et par réponse. */
+  function rubLettre(id) { return "courrier-" + id; }
+  function rubReponse(id, rid) { return "courrier-" + id + "-reponse-" + rid; }
+  function rubPreuve(id, rid) { return "courrier-" + id + "-preuve-" + rid; }
+  function deposer(rub, fichiers) {
+    if (!D) return Promise.resolve();
+    var F = Array.prototype.slice.call(fichiers || []);
+    return F.reduce(function (p, f) {
+      return p.then(function () { return D.enregistrer(rub, { nom: f.name, sorte: "depose", type: f.type, contenu: f }); });
+    }, Promise.resolve());
+  }
+  function fichiersHtml(rub, cible, siVide) {
+    var h = $(cible); if (!h) return;
+    if (!D) { h.innerHTML = '<p class="acc-rien">Ce navigateur ne garde pas les fichiers.</p>'; return; }
+    D.liste(rub).then(function (L) {
+      h.innerHTML = L.length ? L.map(function (d) {
+        return '<div class="fic"><span>' + ech(d.nom) + "<small>" + ech(D.poids ? D.poids(d.taille) : "") + "</small></span>" +
+          (/^image\//.test(d.type || "") ? '<button type="button" data-voir="' + d.id + '">Voir</button>' : "") +
+          '<button type="button" data-tele="' + d.id + '">Télécharger</button></div>';
+      }).join("") : (siVide === undefined ? '<p class="acc-rien">Aucun fichier sur cet appareil pour l\'instant.</p>' : siVide);
+    }).catch(function () { h.innerHTML = '<p class="acc-rien">Fichiers illisibles sur cet appareil.</p>'; });
+  }
+  function telecharger(id, apres) {
+    D.lire(id).then(function (x) {
+      if (!x || !x.contenu) return;
+      var u = URL.createObjectURL(x.contenu), a = document.createElement("a");
+      a.href = u; a.download = x.nom || "document"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+      if (apres) apres();
+    });
+  }
+  var GRAND = null;
+  function fermerGrand() { if (GRAND) { GRAND.remove(); GRAND = null; document.documentElement.style.overflow = ""; } }
+  function voir(id) {
+    D.lire(id).then(function (x) {
+      if (!x || !x.contenu) return;
+      fermerGrand();
+      var u = URL.createObjectURL(x.contenu);
+      GRAND = document.createElement("div"); GRAND.className = "grand";
+      GRAND.innerHTML = '<div class="grand-t"><button type="button">&larr; Fermer</button><b>' + ech(x.nom) + '</b></div><div class="grand-c"><img alt="" src="' + u + '"></div>';
+      GRAND.querySelector("button").addEventListener("click", fermerGrand);
+      document.body.appendChild(GRAND); document.documentElement.style.overflow = "hidden";
+    });
+  }
+
+  /* ÉCRAN 2 : UNE LETTRE. */
+  function trouver(id) { var v = lire(); for (var i = 0; i < v.lettres.length; i++) if (v.lettres[i].id === id) return v.lettres[i]; return null; }
+  function ouvrir(id) {
+    var l = trouver(id); if (!l) { peindreSources(); montrer("sources"); return; }
+    OUVERTE = id;
+    var e = etat(l), s = source(l.source);
+    var h = '<div class="carte"><h2>' + ech(l.objet) + '</h2><span class="puce ' + e.k + '">' + ech(e.dit) + "</span>" +
+      '<div style="margin-top:10px">' +
+      '<div class="val"><span>Source</span><b>' + ech(s[1] + " " + s[2]) + "</b></div>" +
+      '<div class="val"><span>Expéditeur</span><b>' + ech(l.expediteur) + "</b></div>" +
+      '<div class="val"><span>Reçue le</span><b>' + ech(jour(l.recuLe)) + "</b></div>" +
+      '<div class="val"><span>Reçue par</span><b>' + ech(nomMode(l.mode) || "non indiqué") + "</b></div>" +
+      (l.mode === "recommande" ? '<div class="val"><span>Numéro du recommandé</span><b>' + ech(net(l.numero) || "non indiqué") + "</b></div>" : "") +
+      "</div></div>" +
+      '<h2 class="pq">La lettre</h2><div class="carte" id="fic-lettre"></div>' +
+      '<label class="fichier" style="margin-top:10px"><span class="btn-acte b2">📷 Ajouter une page à la lettre</span><input type="file" id="plus-page" accept="image/*,application/pdf" multiple></label>' +
+      '<h2 class="pq">Les réponses</h2><div id="reponses"></div>' +
+      '<button type="button" class="btn-acte" id="b-rep">＋ Ajouter une réponse</button>' +
+      (!(l.reponses || []).length ? '<button type="button" class="btn-acte b2" id="b-sans">' +
+        (l.sansReponse ? "Finalement, il faut y répondre" : "Pas de réponse à faire") + "</button>" : "") +
+      '<button type="button" class="btn-acte danger" id="b-suppr" style="margin-top:28px">Supprimer cette lettre</button>';
+    $("lettre").innerHTML = h;
+    fichiersHtml(rubLettre(l.id), "fic-lettre");
+    $("reponses").innerHTML = (l.reponses || []).length ? l.reponses.map(function (r) {
+      var nouveau = r.auteur === "cabinet" && !r.ouverte;
+      return '<div class="rep"><div class="rt"><b>' + ech(r.objet) + "</b>" + (nouveau ? '<span class="puce n">nouveau</span>' : "") +
+        '<span class="puce ' + (r.envoyeLe ? "v" : "o") + '">' + (r.envoyeLe ? "envoyée" : "pas encore envoyée") + "</span></div>" +
+        '<p class="rs">Préparée par ' + (r.auteur === "cabinet" ? "le cabinet" : "l'entreprise") + ", le " + ech(jour(r.creeLe)) + "</p>" +
+        (r.envoyeLe ? '<p class="rs">Envoyée le ' + ech(jour(r.envoyeLe)) + " par " + ech(modeDit(r.mode, r.numero)) + "</p>" : "") +
+        '<div id="fic-r-' + ech(r.id) + '" data-rep="' + ech(r.id) + '"></div>' +
+        (r.envoyeLe ? '<div id="fic-p-' + ech(r.id) + '"></div>' : '<button type="button" class="btn-acte b2" data-envoi="' + ech(r.id) + '">Je l\'ai envoyée</button>') +
+        "</div>";
+    }).join("") : '<p class="acc-rien">Aucune réponse pour l\'instant.</p>';
+    (l.reponses || []).forEach(function (r) {
+      fichiersHtml(rubReponse(l.id, r.id), "fic-r-" + r.id);
+      if (r.envoyeLe) fichiersHtml(rubPreuve(l.id, r.id), "fic-p-" + r.id, "");
+    });
+    $("b-rep").addEventListener("click", function () { nouvelleReponse(l); });
+    if ($("b-sans")) $("b-sans").addEventListener("click", function () {
+      var v = lire(); v.lettres.forEach(function (x) { if (x.id === l.id) x.sansReponse = !x.sansReponse; }); garder(v); ouvrir(l.id);
+    });
+    $("b-suppr").addEventListener("click", function () {
+      if (!window.confirm("Supprimer la lettre « " + l.objet + " » et ses réponses ? Elle disparaîtra aussi chez le cabinet.")) return;
+      var v = lire(); v.lettres = v.lettres.filter(function (x) { return x.id !== l.id; }); garder(v);
+      if (D) {
+        var R = [rubLettre(l.id)];
+        (l.reponses || []).forEach(function (r) { R.push(rubReponse(l.id, r.id), rubPreuve(l.id, r.id)); });
+        R.forEach(function (x) { D.vider(x).catch(function () {}); });
+      }
+      peindreSources(); montrer("sources");
+    });
+    $("plus-page").addEventListener("change", function () {
+      deposer(rubLettre(l.id), this.files).then(function () { ouvrir(l.id); });
+    });
+    montrer("lettre");
+  }
+  $("lettre").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target.closest("[data-tele],[data-voir],[data-envoi]") : null; if (!t) return;
+    if (t.hasAttribute("data-voir")) { voir(t.getAttribute("data-voir")); return; }
+    if (t.hasAttribute("data-envoi")) { direEnvoi(t.getAttribute("data-envoi")); return; }
+    var bloc = t.closest("[data-rep]");
+    telecharger(t.getAttribute("data-tele"), bloc ? function () { marquerOuverte(bloc.getAttribute("data-rep")); } : null);
+  });
+  /* Le gérant a téléchargé une réponse du cabinet : elle n'est plus nouvelle. */
+  function marquerOuverte(rid) {
+    var v = lire(), change = false;
+    v.lettres.forEach(function (l) { if (l.id === OUVERTE) (l.reponses || []).forEach(function (r) { if (r.id === rid && !r.ouverte) { r.ouverte = new Date().toISOString(); change = true; } }); });
+    if (change) { garder(v); ouvrir(OUVERTE); }
+  }
+
+  /* LES CHOIX DE MODE, avec le numéro du recommandé quand il le faut. */
+  function choixModes(hote, nom, bloc) {
+    $(hote).innerHTML = MODES.map(function (m, i) {
+      return '<label><input type="radio" name="' + nom + '" value="' + m[0] + '"' + (i === 0 ? " checked" : "") + "> " + m[1] + "</label>";
+    }).join("");
+    function suivre() { var c = document.querySelector('input[name="' + nom + '"]:checked'); $(bloc).hidden = !c || c.value !== "recommande"; }
+    $(hote).addEventListener("change", suivre); suivre();
+  }
+  function modeChoisi(nom) { var c = document.querySelector('input[name="' + nom + '"]:checked'); return c ? c.value : ""; }
+
+  /* ÉCRAN 3 : AJOUTER UNE LETTRE. */
+  $("l-source").innerHTML = SOURCES.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + " " + s[2] + "</option>"; }).join("");
+  choixModes("l-mode", "l-mode", "l-num-bloc");
+  $("b-ajout").addEventListener("click", function () {
+    $("f-lettre").reset(); remettreNoms(); $("l-date").value = aujourdhui(); $("l-err").hidden = true;
+    choixModes("l-mode", "l-mode", "l-num-bloc");
+    var ouvertes = Object.keys(OUVERTS); if (ouvertes.length === 1) $("l-source").value = ouvertes[0];
+    montrer("ajout");
+  });
+  $("f-lettre").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var l = { id: nouvelId(), source: $("l-source").value, expediteur: net($("l-exp").value), objet: net($("l-objet").value),
+      recuLe: $("l-date").value, mode: modeChoisi("l-mode"), numero: net($("l-num").value), creeLe: new Date().toISOString(), reponses: [] };
+    if (l.mode !== "recommande") l.numero = "";
+    var v = lire(); v.lettres.push(l);
+    if (!garder(v)) { $("l-err").textContent = "La lettre n'a pas pu être enregistrée sur cet appareil."; $("l-err").hidden = false; return; }
+    deposer(rubLettre(l.id), $("l-fic").files).then(function () { OUVERTS[l.source] = 1; ouvrir(l.id); })
+      .catch(function () { ouvrir(l.id); });
+  });
+
+  /* ÉCRAN 4 : AJOUTER UNE RÉPONSE. */
+  function nouvelleReponse(l) {
+    $("f-reponse").reset(); remettreNoms(); $("r-err").hidden = true;
+    $("r-pour").textContent = "En réponse à : " + l.expediteur + ", " + l.objet + ".";
+    $("r-objet").value = "Réponse à " + l.expediteur;
+    montrer("reponse");
+  }
+  $("f-reponse").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var a = document.querySelector('input[name="r-auteur"]:checked');
+    var r = { id: nouvelId(), objet: net($("r-objet").value), auteur: a ? a.value : "cabinet", creeLe: aujourdhui() };
+    if (!$("r-fic").files.length) { $("r-err").textContent = "Joignez le fichier de la réponse."; $("r-err").hidden = false; return; }
+    var v = lire(); v.lettres.forEach(function (l) { if (l.id === OUVERTE) { (l.reponses = l.reponses || []).push(r); l.sansReponse = false; } });
+    garder(v);
+    deposer(rubReponse(OUVERTE, r.id), $("r-fic").files).then(function () { ouvrir(OUVERTE); }).catch(function () { ouvrir(OUVERTE); });
+  });
+
+  /* ÉCRAN 5 : LA RÉPONSE EST PARTIE. */
+  function direEnvoi(rid) {
+    REPONSE = rid;
+    $("f-envoi").reset(); remettreNoms(); $("v-err").hidden = true; $("v-date").value = aujourdhui();
+    choixModes("v-mode", "v-mode", "v-num-bloc");
+    var l = trouver(OUVERTE), r = l && (l.reponses || []).filter(function (x) { return x.id === rid; })[0];
+    $("v-pour").textContent = r ? r.objet + "." : "";
+    montrer("envoi");
+  }
+  $("f-envoi").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var mode = modeChoisi("v-mode"), num = mode === "recommande" ? net($("v-num").value) : "";
+    var v = lire();
+    v.lettres.forEach(function (l) { if (l.id === OUVERTE) (l.reponses || []).forEach(function (r) {
+      if (r.id === REPONSE) { r.envoyeLe = $("v-date").value; r.mode = mode; r.numero = num; }
+    }); });
+    garder(v);
+    deposer(rubPreuve(OUVERTE, REPONSE), $("v-fic").files).then(function () { ouvrir(OUVERTE); }).catch(function () { ouvrir(OUVERTE); });
+  });
+
+  ["l-fic", "r-fic", "v-fic"].forEach(function (i) {
+    $(i).addEventListener("change", function () {
+      var N = Array.prototype.map.call(this.files || [], function (f) { return f.name; });
+      $(i + "-noms").textContent = N.length ? N.join(", ") : "Aucun fichier choisi.";
+    });
+  });
+  function remettreNoms() { ["l-fic", "r-fic", "v-fic"].forEach(function (i) { $(i + "-noms").textContent = "Aucun fichier choisi."; }); }
+  /* Une adresse « lettres.html?l=… » ouvre la lettre directement. */
+  peindreSources();
+  var q = /[?&]l=([^&]+)/.exec(location.search);
+  if (q && trouver(decodeURIComponent(q[1]))) ouvrir(decodeURIComponent(q[1]));
+  /* Le partage peut apporter une lettre après l'ouverture de la page. */
+  window.addEventListener("storage", function (e) {
+    if (e.key !== CLE) return;
+    if (ECRAN === "sources") peindreSources(); else if (ECRAN === "lettre") ouvrir(OUVERTE);
+  });
+})();
+</script>
+</body>
+</html>

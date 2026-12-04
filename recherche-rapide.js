@@ -123,6 +123,8 @@
       mots: "tableau bord parc synthese chef parc vue ensemble" },
     { nom: "Paramètres du parc", ou: "Listes et réglages du parc", page: "parc-parametres.html",
       mots: "parametres reglages parc listes types depenses entreprises garages" },
+    { nom: "Courriers reçus et réponses", ou: "Courriers", page: "lettres.html",
+      mots: "courrier courriers lettre lettres recue recues recommande reponse reponses client prestataire tresor public avocat" },
     { nom: "Fiches des salariés", ou: "Salariés", page: "salaries.html",
       mots: "salaries fiche salarie dossier personnel coordonnees" },
     { nom: "Parcours guidés", ou: "Pas à pas", page: "parcours.html",

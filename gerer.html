@@ -50,7 +50,7 @@
 -->
 
 <link rel="stylesheet" href="style.css?v=f53b7146">
-<script src="barre.js?v=00798ea1"></script>
+<script src="barre.js?v=99290320"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
   body{font-size:18px;line-height:1.45}
@@ -95,6 +95,9 @@
   .trois a:hover,.trois button:hover{border-color:var(--accent);background:var(--accent-clair)}
   .trois svg{width:34px;height:34px;stroke:var(--accent);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .trois small{font:400 12px/1.25 system-ui;color:var(--texte-2)}
+  /* Cinq tuiles depuis le 4 décembre 2026 (les courriers) : la dernière, seule
+     sur sa rangée, prend toute la largeur. */
+  .trois > :last-child:nth-child(odd){grid-column:1 / -1}
   .pli-actes{margin:18px 0 0;border:1px solid var(--filet);border-radius:14px;background:var(--surface);padding:0 14px}
   .pli-actes>summary{cursor:pointer;padding:15px 0;font:600 16px/1.3 system-ui;color:var(--accent)}
   .pli-actes[open]>summary{border-bottom:1px solid var(--filet);margin-bottom:12px}
@@ -270,7 +273,9 @@
          liste entière reste dessous, repliée, sous « Tous les actes ». -->
     <div id="pour-qui">
       <h2 class="pq">Pour qui, pour quoi ?</h2>
-      <!-- Quatre tuiles depuis le 22 novembre 2026. « L'entreprise » ne disait
+      <!-- Les courriers reçus et leurs réponses, cinquième tuile depuis le
+           4 décembre 2026 : demande du même jour.
+           Quatre tuiles depuis le 22 novembre 2026. « L'entreprise » ne disait
            rien : un salarié et un camion en font partie aussi. Elle est
            remplacée par ce qu'elle contenait, les documents types et les
            relations collectives. -->
@@ -278,6 +283,7 @@
         <a href="salaries.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>Les salariés<small>roulants et non roulants</small></a>
         <a href="flotte.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h11v9H2zM13 10h4l4 3v3h-8z"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Un camion<small>la flotte</small></a>
         <button type="button" data-pour="types"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Documents types<small>notes de service, courriers</small></button>
+        <a href="lettres.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Courriers<small>lettres reçues et réponses</small></a>
         <button type="button" data-pour="collectif"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M2 20a6 6 0 0112 0M14.5 20a4.5 4.5 0 017.5-3.3"/></svg>Relations collectives<small>représentants du personnel</small></button>
       </div>
       <h2 class="pq">Ou dites-le</h2>
@@ -6472,6 +6478,6 @@
   $("btn-maj").addEventListener("click", function () { location.reload(); });
 })();
 </script>
-<script src="recherche-rapide.js?v=f9e67d65" defer></script>
+<script src="recherche-rapide.js?v=b940c229" defer></script>
 </body>
 </html>
