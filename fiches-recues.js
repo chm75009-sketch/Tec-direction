@@ -1035,7 +1035,10 @@
              lecture manquée, ou rétablie sur un autre appareil dont la
              lecture a échoué) : on relit, pour la même fiche, trois fois au
              plus sur cet appareil. */
-          return f.recue.reparee && rienLu(f) && c.doc && f.recue.le === c.le && essais(c) < 3;
+          if (!(f.recue.reparee && rienLu(f) && f.recue.le === c.le)) return false;
+          /* Sans fiche signée sur cet appareil, il reste le registre et le
+             suivi tachygraphe : on y reprend ce qui s'y trouve. */
+          return c.doc ? essais(c) < 3 : true;
         }
         return !supprimeeExpres(cle, entree, c);
       });
@@ -1091,6 +1094,16 @@
               }
               var cr0 = String(((lire("heures-reference", {}) || {})[c.sid] || {}).courriel || "").trim();
               if (cr0) depuis.courriel = cr0;
+              /* Le suivi tachygraphe : ce que T.E.C y a saisi pour lui (numéro
+                 et validité de sa carte conducteur, dates de ses papiers). */
+              var su = (((lire("conformite-transport", {}) || {}).suivi) || {})[c.sid] || {};
+              var iso = function (v) { v = String(v || "").trim(); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ""; };
+              if (su.carte && String(su.carte.numero || "").trim()) depuis.carteNum = String(su.carte.numero).trim();
+              if (su.carte && iso(su.carte.expiration)) depuis.carteCond = iso(su.carte.expiration);
+              var de = su.docsEch || {};
+              [["permis", "permisFin"], ["qualif", "carteQualif"], ["carte", "carteCond"], ["medical", "visitePermisFin"]].forEach(function (x) {
+                if (!depuis[x[1]] && iso(de[x[0]])) depuis[x[1]] = iso(de[x[0]]);
+              });
               Object.keys(depuis).forEach(function (k) {
                 if (f[k] == null || String(f[k]).trim() === "") { f[k] = depuis[k]; repris.push(k); }
               });
