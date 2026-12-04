@@ -1676,8 +1676,8 @@
     var rl = f.relue && f.recue.reparee ? f.relue : null;
     if (rl) {
       h += "<p><b>" + (!rl.aRelire ? "Réponses relues sur la fiche signée du " + ech(enFrancais(rl.fiche || f.recue.le)) + ", à vérifier."
-        : "Fiche rétablie d'après la fiche signée du " + ech(enFrancais(rl.fiche || f.recue.le)) + " : ses réponses n'ont pas encore pu être relues" +
-          (rl.echec ? " (" + ech(rl.echec) + ")" : "") + ".") + "</b></p>";
+        : "Fiche du " + ech(enFrancais(rl.fiche || f.recue.le)) + " rétablie après sa perte : ses réponses n'ont pas pu être relues" +
+          (rl.echec ? " (" + ech(rl.echec) + ")" : ", sa fiche signée n'étant pas sur cet appareil") + ".") + "</b></p>";
       if (rl.repris && rl.repris.length) h += "<p>" + rl.repris.length + " réponse" + (rl.repris.length > 1 ? "s reprises" : " reprise") +
         " du registre du personnel et de la page des heures, à vérifier.</p>";
       if (rl.douteux && rl.douteux.length) h += "<p>Laissé vide, lecture douteuse : " + rl.douteux.map(function (d) {

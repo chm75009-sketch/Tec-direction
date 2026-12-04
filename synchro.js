@@ -683,7 +683,7 @@
   function tousLesDocs() {
     return base().then(function (b) {
       return req(b.transaction(MAGASIN, "readonly").objectStore(MAGASIN).getAll());
-    }).catch(function () { return []; });
+    }).catch(function () { return null; });
   }
   function uidDe(d) {
     var s = [d.rubrique, d.sorte, d.nom, d.taille].join("|");
@@ -829,6 +829,12 @@
     var connus = lireJ(E.cleDocs, {});
     var change = false, recus = 0;
     return tousLesDocs().then(function (locaux) {
+      /* LA BASE ILLISIBLE N'EST PAS UNE BASE VIDE (4 décembre 2026). Quand
+         la base des documents de l'appareil ne s'ouvre pas, on ne sait pas
+         ce qu'elle contient : on ne touche à aucun document, ni ici ni sur
+         le serveur. Avant, elle passait pour vide, et chaque document déjà
+         partagé passait pour retiré ici, donc retiré pour tous. */
+      if (!locaux) throw { baseIllisible: true };
       return Promise.all(locaux.filter(E.gardeDoc).map(function (d) {
         return uidDe(d).then(function (u) { return { uid: u, d: d }; });
       }));
@@ -887,6 +893,9 @@
     }).then(function () {
       ecrireJ(E.cleDocs, connus);
       return { change: change, recus: recus };
+    }, function (e) {
+      if (e && e.baseIllisible) return { change: false, recus: 0 };
+      throw e;
     });
   }
 
