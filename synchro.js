@@ -165,7 +165,10 @@
   function preparer() {
     if (ESPACES) return Promise.resolve(ESPACES.length > 0);
     var parc = role() === "parc";
-    var b64 = ls.getItem(parc ? CLE_CLE_PARC : CLE_CLE);
+    /* La clé ne vit que dans la séance (4 décembre 2026), jamais dans
+       localStorage : voir entrer.js. */
+    var b64 = null;
+    try { b64 = window.sessionStorage.getItem(parc ? CLE_CLE_PARC : CLE_CLE); } catch (e) {}
     if (!b64) { ESPACES = []; return Promise.resolve(false); }
     var brut;
     try { brut = deBase64(b64); } catch (e) { ESPACES = []; return Promise.resolve(false); }
@@ -341,8 +344,93 @@
       f.readAsArrayBuffer(contenu);
     });
   }
+
+  /* LES DOCUMENTS CHIFFRÉS SUR L'APPAREIL (4 décembre 2026).
+
+     La base des documents garde leur contenu chiffré (voir base-documents.js,
+     « le contenu chiffré sur l'appareil »). Le partage lit donc le contenu EN
+     CLAIR avant de le chiffrer de nouveau, comme avant, pour le serveur ; et ce
+     qu'il reçoit s'écrit chiffré, à la manière de la base.
+
+     Sur les pages qui chargent base-documents.js, ce sont ses propres
+     fonctions qui servent (Documents.auRepos). Les autres pages (le tableau du
+     parc, par exemple) n'ont pas la base : la copie ci-dessous fait le même
+     travail, au même format, avec la même clé. Elle doit rester identique à
+     celle de base-documents.js : même information, même sel, même découpage
+     « vecteur de douze octets, puis chiffré ». L'empreinte d'un document
+     (rubrique, sorte, nom, taille du contenu en clair) ne change pas. */
+  var REPOS_INFO = "documents-au-repos";
+  var REPOS_SEL = "jurisprudence-documents|au-repos|2026-12-04";
+  var reposMemo = { b64: null, cle: null };
+  function auRepos() { return (window.Documents && window.Documents.auRepos) || null; }
+  function cleRepos() {
+    var b64 = null;
+    try { b64 = window.sessionStorage.getItem(role() === "parc" ? CLE_CLE_PARC : CLE_CLE); } catch (e) {}
+    if (!b64) return Promise.resolve(null);
+    if (reposMemo.b64 === b64 && reposMemo.cle) return reposMemo.cle;
+    reposMemo.b64 = b64;
+    reposMemo.cle = Promise.resolve().then(function () {
+      return window.crypto.subtle.importKey("raw", deBase64(b64), { name: "HKDF" }, false, ["deriveKey"]);
+    }).then(function (b) {
+      var enc = new TextEncoder();
+      return window.crypto.subtle.deriveKey(
+        { name: "HKDF", hash: "SHA-256", salt: enc.encode(REPOS_SEL), info: enc.encode(REPOS_INFO) },
+        b, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    }).catch(function () { reposMemo.b64 = null; reposMemo.cle = null; return null; });
+    return reposMemo.cle;
+  }
+  function illisible(d) {
+    var e = new Error("Le document « " + (d && d.nom) + " » est chiffré sur cet appareil avec une autre clé : il n'est pas partagé.");
+    e.code = "illisible";
+    return e;
+  }
+  /* Le contenu d'une ligne de la base, en clair, en octets. */
+  function contenuClair(d) {
+    if (!d.chiffre) return octetsDe(d.contenu);
+    var R = auRepos();
+    if (R) {
+      return R.ouvrir(d).then(function (o) {
+        if (!o || o.illisible) throw illisible(d);
+        return octetsDe(o.contenu);
+      });
+    }
+    return cleRepos().then(function (k) {
+      if (!k || !d.contenu || typeof d.contenu.size !== "number") throw illisible(d);
+      return octetsDe(d.contenu).then(function (o) {
+        var t = o.octets;
+        return window.crypto.subtle.decrypt({ name: "AES-GCM", iv: t.slice(0, 12) }, k, t.slice(12));
+      }).then(function (c) {
+        return { octets: new Uint8Array(c), texte: d.genre === "texte" };
+      }, function () { throw illisible(d); });
+    });
+  }
+  /* La ligne reçue, telle qu'elle s'écrit dans la base : contenu chiffré si
+     la séance porte la clé. Un échec l'écrit en clair ; la base la chiffrera
+     à la page suivante. */
+  function ligneAuRepos(l) {
+    var R = auRepos();
+    var p = R ? R.sceller(l) : cleRepos().then(function (k) {
+      if (!k) return l;
+      return octetsDe(l.contenu).then(function (o) {
+        var iv = window.crypto.getRandomValues(new Uint8Array(12));
+        return window.crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, k, o.octets).then(function (c) {
+          var tout = new Uint8Array(12 + c.byteLength);
+          tout.set(iv); tout.set(new Uint8Array(c), 12);
+          var n = {};
+          Object.keys(l).forEach(function (x) { n[x] = l[x]; });
+          n.contenu = new Blob([tout], { type: "application/octet-stream" });
+          n.chiffre = 1;
+          n.genre = o.texte ? "texte" : "blob";
+          if (!o.texte) n.typeContenu = String((l.contenu && l.contenu.type) || "");
+          return n;
+        });
+      });
+    });
+    return p.catch(function () { return l; });
+  }
+
   function envoyerDoc(E, uid, d) {
-    return octetsDe(d.contenu).then(function (o) {
+    return contenuClair(d).then(function (o) {
       if (o.octets.length > TAILLE_MAX_DOC) {
         var e = new Error("Le document « " + d.nom + " » dépasse 24 Mo : il reste sur cet appareil.");
         e.code = "trop-gros"; throw e;
@@ -363,11 +451,13 @@
         var meta = JSON.parse(new TextDecoder().decode(t.slice(4, 4 + n)));
         var corps = t.slice(4 + n);
         var contenu = meta.texte ? new TextDecoder().decode(corps) : new Blob([corps], { type: info.type || "" });
-        return base().then(function (b) {
-          return req(b.transaction(MAGASIN, "readwrite").objectStore(MAGASIN).add({
-            rubrique: info.rubrique, sorte: info.sorte, nom: info.nom, type: info.type,
-            taille: info.taille, date: info.date, note: info.note || "", contenu: contenu,
-          }));
+        return ligneAuRepos({
+          rubrique: info.rubrique, sorte: info.sorte, nom: info.nom, type: info.type,
+          taille: info.taille, date: info.date, note: info.note || "", contenu: contenu,
+        }).then(function (ligne) {
+          return base().then(function (b) {
+            return req(b.transaction(MAGASIN, "readwrite").objectStore(MAGASIN).add(ligne));
+          });
         }).then(function () { return true; });
       });
     });
@@ -407,6 +497,11 @@
               etat.docs[u] = { t: Date.now(), rubrique: d.rubrique, sorte: d.sorte, nom: d.nom,
                 type: d.type, taille: d.taille, date: d.date, note: d.note || "", poids: n };
               connus[u] = 1; change = true;
+            }, function (e) {
+              /* Un document que cette séance ne sait pas déchiffrer reste ici
+                 sans bloquer les autres. */
+              if (e && e.code === "illisible") return;
+              throw e;
             });
           });
         } else {

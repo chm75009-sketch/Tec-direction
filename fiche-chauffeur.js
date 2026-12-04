@@ -446,8 +446,15 @@
      ne menait nulle part. Sur l'appareil de T.E.C ou du cabinet (le dossier y
      est), le retour ramène à l'accueil ; pour un salarié, il revient à la
      page précédente quand il y en a une. */
+  /* La clé du dossier ne vit plus que dans la séance (4 décembre 2026) : la
+     fiche, ouverte depuis WhatsApp dans un onglet neuf, ne la voit pas. On
+     reconnaît donc aussi le poste à la marque laissée par la porte, qui dit
+     qui a ouvert le dossier ici (« tec » ou « lea »), sans rien de secret. */
   var poste = false;
-  try { poste = !!window.localStorage.getItem("synchro-cle"); } catch (e) {}
+  try {
+    poste = !!window.sessionStorage.getItem("synchro-cle") ||
+      /^(tec|lea)$/.test(window.localStorage.getItem("journal-qui") || "");
+  } catch (e) {}
   if (poste) $("vers-appli").hidden = false;
   /* LE GESTE RETOUR DU TÉLÉPHONE (27 novembre 2026). Le bouton de la page
      prévient avant de tout perdre, mais le geste retour du système, ou la

@@ -6,7 +6,7 @@
    du chauffeur.
 
    Ce module ne s'allume que sur le site de T.E.C, là où le dossier partagé
-   existe (clé « synchro-cle ») et où le serveur sait recevoir les fiches
+   existe (clé « synchro-cle » de la séance) et où le serveur sait recevoir les fiches
    (/fiches/...). Ailleurs, il ne fait rien.
 
    LE CHIFFREMENT. À l'activation, l'application crée une paire de clés
@@ -31,7 +31,10 @@
     var role = (window.sessionStorage && window.sessionStorage.getItem("seance-role")) || ls.getItem("seance-role");
     if (role === "parc" && ls.getItem("parc-conducteurs-visibles") !== "oui") hote = null;
   } catch (e) {}
-  var brut64 = ls.getItem("synchro-cle");
+  /* La clé du dossier ne vit que le temps de la séance, dans sessionStorage
+     (4 décembre 2026). */
+  var brut64 = null;
+  try { brut64 = window.sessionStorage.getItem("synchro-cle"); } catch (e) {}
   if (!brut64) return;
 
   var CLE_PRIV = "fiches-cle-privee", CLE_CODE = "fiches-code", CLE_FAITES = "fiches-reportees",

@@ -37,18 +37,32 @@
      aussi à chiffrer ce que synchro.js envoie dans l'espace commun. Le mot de
      passe de T.E.C la dérive, celui du cabinet l'ouvre dans sa petite boite :
      c'est la même clé des deux côtés, donc les deux appareils lisent ce que
-     l'autre a envoyé. Elle est gardée sur l'appareil, comme les données qu'elle
-     protège déjà. Le chef de parc ne la reçoit jamais. */
+     l'autre a envoyé. Le chef de parc ne la reçoit jamais.
+
+     ELLE NE VIT QUE LE TEMPS DE LA SÉANCE (4 décembre 2026). Elle était écrite
+     en clair dans localStorage : qui tenait le téléphone déverrouillé la
+     lisait avec les outils du navigateur, et avec elle tout ce qu'elle
+     chiffre. Elle va maintenant dans sessionStorage, qui se vide quand
+     l'onglet ou l'application se ferme ; le mot de passe la refait à chaque
+     ouverture. Une copie laissée dans localStorage par une version précédente
+     est retirée ici, à l'ouverture de la séance. */
   function enBase64(octets) {
     var t = new Uint8Array(octets), s = "";
     for (var i = 0; i < t.length; i++) s += String.fromCharCode(t[i]);
     return window.btoa(s);
   }
+  function oublierCopiesLocales() {
+    try {
+      window.localStorage.removeItem("synchro-cle");
+      window.localStorage.removeItem("synchro-cle-parc");
+    } catch (e) {}
+  }
   function garderClePartage(brut) {
     try {
-      if (brut) window.localStorage.setItem("synchro-cle", enBase64(brut));
-      else window.localStorage.removeItem("synchro-cle");
+      if (brut) window.sessionStorage.setItem("synchro-cle", enBase64(brut));
+      else window.sessionStorage.removeItem("synchro-cle");
     } catch (e) {}
+    oublierCopiesLocales();
   }
 
   function dechiffrer(k, p) {
@@ -116,9 +130,10 @@
          2026. Un accès plus ancien ne la porte pas : le parc ne se partage
          alors pas, jusqu'à ce que T.E.C refasse le code. */
       try {
-        if (d.cleParc) window.localStorage.setItem("synchro-cle-parc", d.cleParc);
-        else window.localStorage.removeItem("synchro-cle-parc");
+        if (d.cleParc) window.sessionStorage.setItem("synchro-cle-parc", d.cleParc);
+        else window.sessionStorage.removeItem("synchro-cle-parc");
       } catch (e) {}
+      oublierCopiesLocales();
       delete d.cleParc;
       return { dossier: d, qui: "parc", role: "parc" };
     });

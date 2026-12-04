@@ -34,7 +34,40 @@
      Documents.vider(rubrique)
 
    « sorte » vaut « depose » ou « produit » : ce que le client a remis, ou ce
-   que l'application a écrit. Les deux ne se confondent jamais.               */
+   que l'application a écrit. Les deux ne se confondent jamais.
+
+   LE CONTENU CHIFFRÉ SUR L'APPAREIL (4 décembre 2026)
+
+   Sur le site du client, la base garde des pièces d'identité, des copies de
+   permis, des photos. Elles étaient écrites en clair : qui tenait le
+   téléphone déverrouillé les lisait avec les outils du navigateur, sans le
+   mot de passe. Le verrou ne cache que les écrans.
+
+   Quand une séance ouverte par le mot de passe porte la clé du dossier
+   (sessionStorage « synchro-cle », ou « synchro-cle-parc » pour le chef de
+   parc), le contenu de chaque document est chiffré en AES-GCM avant d'être
+   écrit. La clé de chiffrement se tire de celle du dossier par HKDF-SHA256,
+   avec l'information « documents-au-repos » et le sel fixe SEL_REPOS
+   ci-dessous : un sel public et constant suffit ici, la clé du dossier étant
+   déjà aléatoire et secrète ; il ne sert qu'à séparer cet usage des autres.
+   Chaque document reçoit son propre vecteur de douze octets, tiré au hasard.
+
+   La ligne garde en clair ce que la liste affiche : nom, type, taille (celle
+   du contenu EN CLAIR, pour que l'empreinte du partage ne bouge pas), date,
+   note. Le contenu devient un Blob « vecteur puis chiffré », et la ligne porte
+   « chiffre: 1 ». lire() et dernier() rendent le contenu déchiffré, sous sa
+   forme d'origine : une chaîne reste une chaîne, un fichier reste un fichier
+   de même type.
+
+   Sans clé (l'application du cabinet, qui n'a ni séance ni clé), rien ne
+   change : les documents s'écrivent et se lisent en clair, comme avant. Un
+   document chiffré lu sans clé revient sans contenu, avec le champ « erreur »
+   qui dit pourquoi.
+
+   Les documents encore en clair (ceux d'avant cette mise à jour) sont
+   chiffrés sur place à la première page ouverte avec la clé. L'original n'est
+   remplacé qu'une fois la version chiffrée vérifiée ; un échec le laisse en
+   clair, et la page suivante réessaie.                                       */
 
 (function (window) {
   "use strict";
@@ -74,8 +107,167 @@
     });
   }
 
-  /* Le contenu est gardé tel quel : une chaîne pour un texte, un Blob pour un
-     fichier. Rien n'est converti, donc rien n'est abîmé. */
+  /* LE CHIFFREMENT AU REPOS. */
+
+  var CLE_SEANCE = "synchro-cle";
+  var CLE_SEANCE_PARC = "synchro-cle-parc";
+  var INFO_REPOS = "documents-au-repos";
+  /* Le sel de HKDF : fixe, public, écrit ici une fois pour toutes. Le changer
+     rendrait illisibles tous les documents déjà chiffrés. */
+  var SEL_REPOS = "jurisprudence-documents|au-repos|2026-12-04";
+  var MARQUES = ["chiffre", "genre", "typeContenu", "nomFichier", "modifie"];
+  var ILLISIBLE = "Ce document est chiffré sur cet appareil. Il ne se lit que " +
+    "dans une séance ouverte par le mot de passe du dossier.";
+
+  function subtil() { return window.crypto && window.crypto.subtle ? window.crypto.subtle : null; }
+
+  /* La clé de la séance : celle du dossier, ou celle du parc pour le chef de
+     parc. Elle n'est jamais lue dans localStorage. */
+  function cleDeSeance() {
+    try {
+      var ss = window.sessionStorage;
+      if (!ss) return null;
+      var role = ss.getItem("seance-role");
+      if (!role) { try { role = window.localStorage.getItem("seance-role"); } catch (e) { role = null; } }
+      return ss.getItem(role === "parc" ? CLE_SEANCE_PARC : CLE_SEANCE) || null;
+    } catch (e) { return null; }
+  }
+
+  function deBase64(s) {
+    var b = window.atob(s), t = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) t[i] = b.charCodeAt(i);
+    return t;
+  }
+
+  /* La clé de chiffrement des documents, tirée une fois par page et par clé. */
+  var memo = { b64: null, cle: null };
+  function cleRepos() {
+    var b64 = cleDeSeance();
+    var S = subtil();
+    if (!b64 || !S) return Promise.resolve(null);
+    if (memo.b64 === b64 && memo.cle) return memo.cle;
+    memo.b64 = b64;
+    memo.cle = Promise.resolve().then(function () {
+      return S.importKey("raw", deBase64(b64), { name: "HKDF" }, false, ["deriveKey"]);
+    }).then(function (base) {
+      var enc = new TextEncoder();
+      return S.deriveKey(
+        { name: "HKDF", hash: "SHA-256", salt: enc.encode(SEL_REPOS), info: enc.encode(INFO_REPOS) },
+        base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    }).catch(function () { memo.b64 = null; memo.cle = null; return null; });
+    return memo.cle;
+  }
+
+  function estBlob(c) { return !!c && typeof c === "object" && typeof c.size === "number" && typeof c.arrayBuffer === "function"; }
+  function blobEnOctets(b) {
+    if (typeof b.arrayBuffer === "function") return b.arrayBuffer().then(function (a) { return new Uint8Array(a); });
+    return new Promise(function (ok, non) {
+      var f = new FileReader();
+      f.onload = function () { ok(new Uint8Array(f.result)); };
+      f.onerror = function () { non(f.error); };
+      f.readAsArrayBuffer(b);
+    });
+  }
+  function memesOctets(a, b) {
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  /* Le contenu d'une ligne en octets, avec ce qu'il faut pour le rendre sous
+     sa forme d'origine. Ce qui n'est ni une chaîne ni un fichier n'est pas
+     touché : la base n'en reçoit pas aujourd'hui. */
+  function decrire(contenu) {
+    if (typeof contenu === "string") {
+      return Promise.resolve({ octets: new TextEncoder().encode(contenu), genre: "texte" });
+    }
+    if (!estBlob(contenu)) return Promise.resolve(null);
+    var fichier = typeof window.File === "function" && contenu instanceof window.File;
+    return blobEnOctets(contenu).then(function (o) {
+      var r = { octets: o, genre: fichier ? "fichier" : "blob", typeContenu: String(contenu.type || "") };
+      if (fichier) { r.nomFichier = String(contenu.name || ""); r.modifie = Number(contenu.lastModified) || 0; }
+      return r;
+    });
+  }
+  function rebatir(octets, l) {
+    if (l.genre === "texte") return new TextDecoder().decode(octets);
+    var type = String(l.typeContenu || "");
+    if (l.genre === "fichier" && typeof window.File === "function") {
+      try { return new window.File([octets], l.nomFichier || l.nom || "document", { type: type, lastModified: l.modifie || Date.now() }); }
+      catch (e) {}
+    }
+    return new Blob([octets], { type: type });
+  }
+
+  function copie(l) {
+    var o = {};
+    Object.keys(l).forEach(function (k) { o[k] = l[k]; });
+    return o;
+  }
+
+  /* SCELLER : la ligne telle qu'elle s'écrit, contenu chiffré. Sans clé, ou
+     pour un contenu qu'on ne sait pas chiffrer, elle part telle quelle. Avec
+     « verifier », la version chiffrée est déchiffrée et comparée avant d'être
+     rendue : c'est ce que fait la migration, qui remplace un original. */
+  function sceller(ligne, verifier) {
+    if (!ligne || ligne.chiffre) return Promise.resolve(ligne);
+    return cleRepos().then(function (k) {
+      if (!k) return ligne;
+      return decrire(ligne.contenu).then(function (dsc) {
+        if (!dsc) return ligne;
+        var S = subtil();
+        var iv = window.crypto.getRandomValues(new Uint8Array(12));
+        return S.encrypt({ name: "AES-GCM", iv: iv }, k, dsc.octets).then(function (c) {
+          var tout = new Uint8Array(12 + c.byteLength);
+          tout.set(iv); tout.set(new Uint8Array(c), 12);
+          var verif = !verifier ? Promise.resolve(true)
+            : S.decrypt({ name: "AES-GCM", iv: iv }, k, new Uint8Array(c)).then(function (r) {
+                return memesOctets(new Uint8Array(r), dsc.octets);
+              });
+          return verif.then(function (bon) {
+            if (!bon) throw new Error("Vérification du chiffrement en échec.");
+            var l = copie(ligne);
+            l.contenu = new Blob([tout], { type: "application/octet-stream" });
+            l.chiffre = 1;
+            l.genre = dsc.genre;
+            if (dsc.genre !== "texte") l.typeContenu = dsc.typeContenu;
+            if (dsc.genre === "fichier") { l.nomFichier = dsc.nomFichier; l.modifie = dsc.modifie; }
+            return l;
+          });
+        });
+      });
+    });
+  }
+
+  /* OUVRIR : la ligne lue, contenu déchiffré, sans les marques du
+     chiffrement. Une ligne en clair revient telle quelle. Sans la bonne clé,
+     elle revient sans contenu, avec « erreur ». */
+  function ouvrirLigne(ligne) {
+    if (!ligne || !ligne.chiffre) return Promise.resolve(ligne);
+    var nette = copie(ligne);
+    MARQUES.forEach(function (k) { delete nette[k]; });
+    var echec = function () {
+      nette.contenu = null;
+      nette.illisible = true;
+      nette.erreur = ILLISIBLE;
+      try { console.error(ILLISIBLE + " (" + (ligne.nom || "document") + ")"); } catch (e) {}
+      return nette;
+    };
+    return cleRepos().then(function (k) {
+      if (!k || !estBlob(ligne.contenu)) return echec();
+      return blobEnOctets(ligne.contenu).then(function (t) {
+        if (t.length < 13) throw new Error("trop court");
+        return subtil().decrypt({ name: "AES-GCM", iv: t.slice(0, 12) }, k, t.slice(12));
+      }).then(function (clair) {
+        nette.contenu = rebatir(new Uint8Array(clair), ligne);
+        return nette;
+      }, echec);
+    }, echec);
+  }
+
+  /* Le contenu est gardé sous sa forme : une chaîne pour un texte, un Blob
+     pour un fichier. Rien n'est converti, donc rien n'est abîmé ; sur le site
+     du client, il est en plus chiffré (voir en tête). */
   function enregistrer(rubrique, doc) {
     var d = doc || {};
     var contenu = d.contenu;
@@ -92,9 +284,65 @@
       note: String(d.note || ""),
       contenu: contenu,
     };
-    return transaction("readwrite").then(function (m) {
-      return promesse(m.add(ligne));
+    /* Un chiffrement qui échoue ne fait pas perdre le document : il s'écrit
+       en clair, et la migration le reprendra à la page suivante. */
+    return sceller(ligne).catch(function () { return ligne; }).then(function (aEcrire) {
+      return transaction("readwrite").then(function (m) {
+        return promesse(m.add(aEcrire));
+      });
     }).then(function (id) { ligne.id = id; return ligne; });
+  }
+
+  /* LA MIGRATION DES DOCUMENTS EN CLAIR.
+
+     Une fois par page ouverte avec la clé. Chaque ligne en clair est chiffrée
+     hors de la base, vérifiée, puis réécrite à la même place dans une
+     transaction qui relit la ligne d'abord : si elle a été retirée, ou
+     changée entre-temps, ou déjà chiffrée par un autre onglet, on n'y touche
+     pas. La réécriture remplace l'original d'un seul coup : jusqu'à ce
+     qu'elle réussisse, c'est l'original en clair qui reste. */
+  var migration = null;
+  function migrer() {
+    if (migration) return migration;
+    migration = cleRepos().then(function (k) {
+      if (!k) return 0;
+      return transaction("readonly").then(function (m) {
+        return promesse(m.getAll());
+      }).then(function (L) {
+        var aFaire = (L || []).filter(function (l) {
+          return l && !l.chiffre && (typeof l.contenu === "string" || estBlob(l.contenu));
+        });
+        var faits = 0;
+        return aFaire.reduce(function (avant, l) {
+          return avant.then(function () {
+            return sceller(l, true).then(function (s) {
+              if (!s || !s.chiffre) return;
+              return transaction("readwrite").then(function (m) {
+                return new Promise(function (ok) {
+                  var g = m.get(l.id);
+                  g.onerror = function () { ok(); };
+                  g.onsuccess = function () {
+                    var r = g.result;
+                    if (!r || r.chiffre || r.date !== l.date || r.taille !== l.taille) { ok(); return; }
+                    var n = copie(r);
+                    ["contenu"].concat(MARQUES).forEach(function (c) {
+                      if (s[c] !== undefined) n[c] = s[c];
+                    });
+                    var p = m.put(n);
+                    p.onerror = function () { ok(); };
+                    p.onsuccess = function () { faits++; ok(); };
+                  };
+                });
+              });
+            }).catch(function () { /* laissé en clair, repris à la page suivante */ });
+          });
+        }, Promise.resolve()).then(function () { return faits; });
+      });
+    }).catch(function () { return 0; }).then(function (n) {
+      migration = null;
+      return n;
+    });
+    return migration;
   }
 
   function sansContenu(l) {
@@ -112,8 +360,12 @@
     });
   }
 
-  function lire(id) {
+  /* La ligne telle qu'elle est dans la base, contenu chiffré compris. */
+  function lireBrut(id) {
     return transaction("readonly").then(function (m) { return promesse(m.get(Number(id))); });
+  }
+  function lire(id) {
+    return lireBrut(id).then(ouvrirLigne);
   }
 
   /* TOUTES LES RUBRIQUES QUI PORTENT QUELQUE CHOSE.
@@ -148,7 +400,7 @@
     }).then(function (r) {
       var L = (r || []).filter(function (x) { return !sorte || x.sorte === sorte; });
       L.sort(function (a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
-      return L[0] || null;
+      return ouvrirLigne(L[0] || null);
     });
   }
 
@@ -233,7 +485,7 @@
 
   function supprimer(id) {
     /* Le nom se lit avant la suppression : après, il n'y a plus rien à lire. */
-    return lire(id).then(function (d) {
+    return lireBrut(id).then(function (d) {
       if (d && d.nom) noterRetire(d.nom);
     }).catch(function () {}).then(function () {
       return transaction("readwrite").then(function (m) { return promesse(m.delete(Number(id))); });
@@ -331,6 +583,12 @@
     document.addEventListener("DOMContentLoaded", accrocher);
   else accrocher();
 
+  /* Les documents encore en clair se chiffrent, quand la séance porte la
+     clé : après l'affichage, pour ne pas retarder la page. */
+  if (cleDeSeance() && window.indexedDB) {
+    window.setTimeout(function () { migrer(); }, 300);
+  }
+
   window.Documents = {
     enregistrer: enregistrer, liste: liste, lire: lire, dernier: dernier,
     supprimer: supprimer, vider: vider, rubriques: rubriques, renommer: renommer,
@@ -340,5 +598,10 @@
     enFrancais: enFrancais, poids: poids,
     disponible: function () { return !!window.indexedDB; },
     rubriqueDeLaPage: rubriqueDeLaPage,
+    /* Le chiffrement au repos, pour le partage (synchro.js), qui lit et écrit
+       les lignes lui-même : « ouvrir » rend une ligne lue avec son contenu en
+       clair, « sceller » rend la ligne à écrire, contenu chiffré si la séance
+       porte la clé. « migrer » chiffre les documents encore en clair. */
+    auRepos: { ouvrir: ouvrirLigne, sceller: sceller, migrer: migrer, actif: function () { return !!cleDeSeance(); } },
   };
 })(window);

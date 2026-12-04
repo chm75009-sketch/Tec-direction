@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=6d62bb2a"></script>
+<script src="synchro.js?v=8a5ab9c0"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=950dcf6c"></script>
-<script src="verrou.js?v=abd13bfd"></script>
+<script src="verrou.js?v=7432a11c"></script>
 <title>Salariés</title>
 <meta name="theme-color" content="#1c2126">
 
@@ -39,12 +39,12 @@
 <link rel="stylesheet" href="fiche-salarie.css?v=ae8a05c1">
 <script src="droits.js?v=9e3215c6"></script>
 <script src="flotte.js?v=629a4a8c"></script>
-<script src="base-documents.js?v=5415ac0e"></script>
-<script src="fiches-recues.js?v=f4ec9ec6" defer></script>
+<script src="base-documents.js?v=b1f7a781"></script>
+<script src="fiches-recues.js?v=66e1173b" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=ef84888a"></script>
 <script src="echeances-salaries.js?v=b1495182"></script>
-<script src="barre.js?v=99290320"></script>
+<script src="barre.js?v=f598a7b2"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
   main.wrap{max-width:560px;padding-bottom:var(--e7)}
@@ -591,7 +591,7 @@
     });
     /* Sans partage (hors du site du client), il n'y a pas de lien à envoyer. */
     var partage = false;
-    try { partage = !!localStorage.getItem("synchro-cle"); } catch (e) {}
+    try { partage = !!sessionStorage.getItem("synchro-cle"); } catch (e) {}
     $("acc-env").hidden = !partage;
     Array.prototype.forEach.call(document.querySelectorAll("#e-choix details[data-acc]"), function (d) {
       var k = d.getAttribute("data-acc");

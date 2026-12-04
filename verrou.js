@@ -44,7 +44,18 @@
 
    Il ne protège pas les données déjà écrites dans le navigateur : qui a la
    main sur l'appareil et sait où regarder les retrouve. Le verrou tient la
-   porte de l'application, il ne chiffre pas ce qu'il y a derrière.        */
+   porte de l'application, il ne chiffre pas ce qu'il y a derrière.
+
+   LA CLÉ DU DOSSIER, DANS LA SÉANCE SEULEMENT (4 décembre 2026)
+
+   La clé que le mot de passe dérive vit dans sessionStorage (« synchro-cle »,
+   ou « synchro-cle-parc » pour le chef de parc), et plus dans localStorage :
+   les documents de la base sont chiffrés avec elle, et le partage aussi. Le
+   battement ne la transmet pas : un onglet qui adopte la séance sans l'avoir
+   n'a rien à lire, il renvoie donc à la porte, qui la refait avec le mot de
+   passe. Une copie laissée dans localStorage par la version précédente est
+   rangée dans la séance de l'onglet, puis retirée de localStorage ; sans
+   séance, elle est seulement retirée, le mot de passe la refera.          */
 
 "use strict";
 (function (window, document) {
@@ -96,6 +107,39 @@
     return false;
   }
 
+  /* LA CLÉ DE LA SÉANCE. Celle du parc pour le chef de parc, celle du dossier
+     pour les autres. */
+  var CLES_DOSSIER = ["synchro-cle", "synchro-cle-parc"];
+  function aLaCle() {
+    try {
+      return !!window.sessionStorage.getItem(roleParc() ? "synchro-cle-parc" : "synchro-cle");
+    } catch (e) { return false; }
+  }
+  /* Une copie restée dans localStorage passe dans la séance de cet onglet,
+     puis quitte localStorage. Elle n'en est retirée qu'une fois rangée. */
+  function rapatrier() {
+    CLES_DOSSIER.forEach(function (k) {
+      try {
+        var v = window.localStorage.getItem(k);
+        if (v === null) return;
+        if (!window.sessionStorage.getItem(k)) window.sessionStorage.setItem(k, v);
+        window.localStorage.removeItem(k);
+      } catch (e) {}
+    });
+  }
+  function oublierCopies() {
+    CLES_DOSSIER.forEach(function (k) {
+      try { window.localStorage.removeItem(k); } catch (e) {}
+    });
+  }
+  function versLaPorte() {
+    /* La page est cachée avant d'être remplacée : sans cela, la fiche de
+       l'entreprise paraît une fraction de seconde avant le renvoi. */
+    try { document.documentElement.style.visibility = "hidden"; } catch (e) {}
+    var vers = page + window.location.search + window.location.hash;
+    window.location.replace(PORTE + "?vers=" + encodeURIComponent(vers));
+  }
+
   /* Le battement : tant qu'une page vit avec une séance ouverte, elle écrit
      l'heure. C'est ce que lit l'onglet suivant. */
   function battre() {
@@ -114,24 +158,35 @@
   var ouverte;
   try { ouverte = window.sessionStorage.getItem(CLE) === "oui"; }
   catch (e) { return; }
-  if (ouverte) { if (confiner()) return; tenirLeBattement(); return; }
+  if (ouverte) {
+    rapatrier();
+    /* Une séance de T.E.C ou du cabinet sans clé ne lit plus rien : la porte
+       la refait. Le chef de parc dont l'accès est antérieur au 25 novembre
+       2026 n'a jamais eu de clé : sa séance continue comme avant. */
+    if (!roleParc() && !aLaCle()) { versLaPorte(); return; }
+    if (confiner()) return;
+    tenirLeBattement();
+    return;
+  }
 
   /* Pas de séance dans cet onglet : un autre en a-t-il une, ouverte à l'instant ? */
   var battement = 0;
   try { battement = Number(window.localStorage.getItem(CLE_BATTEMENT)) || 0; }
   catch (e) { battement = 0; }
   if (battement && Date.now() - battement < FENETRE) {
+    rapatrier();
+    /* Adopter la séance sans la clé, c'est ouvrir des pages qui ne lisent
+       rien : on repasse par la porte. */
+    if (!aLaCle()) { versLaPorte(); return; }
     try { window.sessionStorage.setItem(CLE, "oui"); } catch (e) {}
     if (confiner()) return;
     tenirLeBattement();
     return;
   }
 
-  /* La page est cachée avant d'être remplacée : sans cela, la fiche de
-     l'entreprise paraît une fraction de seconde avant le renvoi. */
-  try { document.documentElement.style.visibility = "hidden"; } catch (e) {}
-
-  var vers = page + window.location.search + window.location.hash;
-  window.location.replace(PORTE + "?vers=" + encodeURIComponent(vers));
+  /* Ni séance, ni onglet ouvert : la copie de la clé qui traînerait encore
+     dans localStorage n'a plus rien à faire là. */
+  oublierCopies();
+  versLaPorte();
 
 })(window, document);

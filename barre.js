@@ -233,6 +233,12 @@
      là où il est demandé. */
   function quitter() {
     try { window.sessionStorage.removeItem("seance-ouverte"); } catch (e) {}
+    /* La clé du dossier part avec la séance (4 décembre 2026) : elle ne vit
+       que dans sessionStorage, et n'existe pas dans l'application elle-même. */
+    try {
+      window.sessionStorage.removeItem("synchro-cle");
+      window.sessionStorage.removeItem("synchro-cle-parc");
+    } catch (e) {}
     /* LE BATTEMENT DE LA SÉANCE PARTAGÉE S'ARRÊTE AUSSI.
 
        Sur le site du client, la séance se partage entre onglets par une marque
