@@ -835,6 +835,12 @@
          le serveur. Avant, elle passait pour vide, et chaque document déjà
          partagé passait pour retiré ici, donc retiré pour tous. */
       if (!locaux) throw { baseIllisible: true };
+      /* Une base qui s'ouvre vide alors que des documents ont déjà été
+         partagés d'ici n'est pas une base vidée par l'utilisatrice : c'est
+         une base perdue ou mal rouverte (le téléphone la ferme parfois quand
+         l'application passe en arrière-plan). On n'en tire aucun retrait : elle
+         est traitée comme celle d'un appareil neuf, qui reçoit tout. */
+      if (!locaux.filter(E.gardeDoc).length) Object.keys(connus).forEach(function (u) { delete connus[u]; });
       return Promise.all(locaux.filter(E.gardeDoc).map(function (d) {
         return uidDe(d).then(function (u) { return { uid: u, d: d }; });
       }));
@@ -871,7 +877,11 @@
           connus[u] = 1;
         }
       });
-      /* Ce qui est ailleurs. */
+      /* Ce qui est ailleurs. Plus de vingt documents qui manquent d'un coup
+         ici, c'est la base de l'appareil qui a perdu des lignes, pas une
+         suppression voulue : rien n'est retiré du serveur, ils reviennent. */
+      var manquants = Object.keys(etat.docs).filter(function (u) { var s = etat.docs[u]; return !s.supprime && !ici[u] && connus[u]; });
+      if (manquants.length > 20) manquants.forEach(function (u) { delete connus[u]; });
       Object.keys(etat.docs).forEach(function (u) {
         var s = etat.docs[u];
         if (s.supprime || ici[u]) return;
