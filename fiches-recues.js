@@ -1003,6 +1003,19 @@
     b.querySelector(".t").textContent = texte;
   }
   var VERROU_REP = "synchro-fiches-reparation";   /* local : ne voyage pas */
+  var CLE_ESSAIS = "synchro-fiches-relectures";   /* local aussi */
+  /* Rien n'a été relu de la fiche rétablie : ni réponse lue, ni réponse reprise. */
+  function rienLu(f) {
+    var r = f.relue;
+    if (!r) return true;
+    return !!r.aRelire || !(Array.isArray(r.lus) && r.lus.length);
+  }
+  function essais(c) { var E = lire(CLE_ESSAIS, {}) || {}; return E[c.sid + "|" + c.le] || 0; }
+  function noterEssai(c) {
+    var E = lire(CLE_ESSAIS, {}) || {}, k = c.sid + "|" + c.le;
+    E[k] = (E[k] || 0) + 1;
+    try { ls.setItem(CLE_ESSAIS, JSON.stringify(E)); } catch (e) {}
+  }
   var EN_REPARATION = null;
   function reparer() {
     if (EN_REPARATION) return EN_REPARATION;
@@ -1018,9 +1031,11 @@
         var f = c.sid === "direction" ? D0.gerant : T0[c.sid];
         var cle = c.sid === "direction" ? "direction-entreprise" : "flotte-conducteurs", entree = c.sid === "direction" ? "gerant" : c.sid;
         if (f && f.recue) {
-          /* Déjà rétablie, mais pas encore relue (moteur indisponible la
-             fois d'avant) : on relit, pour la même fiche. */
-          return f.recue.reparee && f.relue && f.relue.aRelire && c.doc && f.recue.le === c.le;
+          /* Déjà rétablie, mais rien n'en a été relu (moteur indisponible,
+             lecture manquée, ou rétablie sur un autre appareil dont la
+             lecture a échoué) : on relit, pour la même fiche, trois fois au
+             plus sur cet appareil. */
+          return f.recue.reparee && rienLu(f) && c.doc && f.recue.le === c.le && essais(c) < 3;
         }
         return !supprimeeExpres(cle, entree, c);
       });
@@ -1029,21 +1044,59 @@
           ls.setItem(VERROU_REP, String(Date.now()));
           var qui = c.nom || c.sid;
           if (c.doc) { montre = true; dire("Fiche perdue de " + qui + " : relecture de sa fiche signée (" + (i + 1) + " sur " + aFaire.length + ")."); }
+          var echec = "";
+          if (c.doc) noterEssai(c);
           var lecture = !c.doc ? Promise.resolve(null) : window.Documents.lire(c.doc.id).then(function (d) {
-            if (!d || !d.contenu) throw new Error("illisible");
+            if (!d || !d.contenu) throw new Error((d && d.erreur) || "fiche signée illisible sur cet appareil");
             var blob = d.contenu instanceof Blob ? d.contenu : new Blob([d.contenu], { type: "image/png" });
             return relire(blob, c.sid === "direction" ? null : CHAMPS_FICHE);
-          }).catch(function () { return null; });
+          }).catch(function (e) {
+            echec = String((e && e.message) || e || "erreur").slice(0, 120);
+            try { console.error("Relecture de la fiche signée de " + qui + " : " + echec); } catch (x) {}
+            return null;
+          });
           return lecture.then(function (lu) {
             /* L'écriture relit la donnée à l'instant : rien de ce qui est
                arrivé pendant la lecture ne se perd. */
             var gerant = c.sid === "direction";
             var T = gerant ? (lire("direction-entreprise", {}) || {}) : (lire("flotte-conducteurs", {}) || {});
             var f = (gerant ? T.gerant : T[c.sid]) || {};
-            if (f.recue && !(f.recue.reparee && f.relue && f.relue.aRelire)) return;
-            /* Déjà rétablie et toujours pas lisible : rien de neuf à écrire. */
-            if (f.recue && !lu) return;
-            var lus = [];
+            if (f.recue && !(f.recue.reparee && rienLu(f))) return;
+            var lus = [], repris = [];
+            /* CE QUE L'APPLICATION GARDE AILLEURS (4 décembre 2026, au soir).
+               En son temps, la fiche a aussi rempli le registre du personnel
+               (versRegistre) et la page des heures (versHeures), que
+               l'incident n'a pas touchés. Ces réponses-là reviennent sans
+               lecture d'image : elles complètent les cases vides, jamais plus. */
+            if (!gerant) {
+              var sal0 = null;
+              registre().forEach(function (s) { if (!sal0 && sidDe(s) === c.sid) sal0 = s; });
+              var depuis = {};
+              if (sal0) {
+                var sx = String(sal0.sexe || "").toLowerCase();
+                if (sx.indexOf("f") === 0) depuis.sexe = "F"; else if (sx.indexOf("m") === 0) depuis.sexe = "M";
+                if (/^\d{4}-\d{2}-\d{2}$/.test(String(sal0.nais || ""))) depuis.nais = sal0.nais;
+                if (String(sal0.naisLieu || "").trim()) depuis.naisLieu = String(sal0.naisLieu).trim();
+                var nt = String(sal0.nat || "").trim();
+                if (nt) depuis.nat = nt.charAt(0).toUpperCase() + nt.slice(1);
+                if (String(sal0.adr || "").trim()) depuis.adresse = String(sal0.adr).trim();
+                var nr = nirBrut(sal0.nir || sal0.secu);
+                if (nirValide(nr)) depuis.nir = formeNir(nr);
+                if (sal0.etr === "oui") {
+                  depuis.ue = "non";
+                  if (String(sal0.titT || "").trim()) depuis.titreType = String(sal0.titT).trim();
+                  if (String(sal0.titN || "").trim()) depuis.titreNum = String(sal0.titN).trim();
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(String(sal0.titFin || ""))) depuis.titreFin = sal0.titFin;
+                } else if (sal0.etr === "non") depuis.ue = "oui";
+              }
+              var cr0 = String(((lire("heures-reference", {}) || {})[c.sid] || {}).courriel || "").trim();
+              if (cr0) depuis.courriel = cr0;
+              Object.keys(depuis).forEach(function (k) {
+                if (f[k] == null || String(f[k]).trim() === "") { f[k] = depuis[k]; repris.push(k); }
+              });
+            }
+            /* Déjà rétablie, rien de lu et rien de repris : rien de neuf à écrire. */
+            if (f.recue && !lu && !repris.length) return;
             /* UNE RÉPONSE COUPÉE PAR LE DESSIN. L'image ne garde que les
                quarante premiers signes d'une réponse : une longue adresse y
                est coupée. La fiche, en son temps, a rempli le registre du
@@ -1071,9 +1124,13 @@
             f.recue = { le: c.le, id: c.id, reparee: 1 };
             if (f.validee && f.validee.id === c.id) delete f.validee;
             if (f.maj) delete f.maj;
-            f.relue = { le: isoDu(new Date()), fiche: c.le, lus: lus, douteux: lu ? lu.douteux : [], aRelire: !lu };
+            var avant = f.relue || {};
+            var uniques = function (T) { return T.filter(function (k, i) { return T.indexOf(k) === i; }); };
+            f.relue = { le: isoDu(new Date()), fiche: c.le, lus: uniques((avant.lus || []).concat(lus)),
+              repris: uniques((avant.repris || []).concat(repris)), douteux: lu ? lu.douteux : (avant.douteux || []), aRelire: !lu };
+            if (!lu && echec) f.relue.echec = echec;
             if (gerant) { T.gerant = f; garder("direction-entreprise", T); } else { T[c.sid] = f; garder("flotte-conducteurs", T); }
-            faits.push({ sid: c.sid, nom: qui, lus: lus.length, douteux: lu ? lu.douteux.length : 0, relue: !!lu });
+            faits.push({ sid: c.sid, nom: qui, lus: lus.length + repris.length, douteux: lu ? lu.douteux.length : 0, relue: !!lu, echec: echec, doc: !!c.doc });
           });
         });
       }, Promise.resolve());
@@ -1083,6 +1140,10 @@
       if (faits.length) {
         var t = "Fiches rétablies d'après leur fiche signée : " + faits.map(function (x) { return x.nom; }).join(", ") +
           ". Leurs réponses sont à vérifier sur la page de chaque salarié.";
+        var rates = faits.filter(function (x) { return !x.relue; });
+        if (rates.length) t += " Fiche signée non relue sur cet appareil pour " + rates.map(function (x) {
+          return x.nom + " (" + (x.doc ? (x.echec || "lecture impossible") : "fiche signée absente de cet appareil") + ")";
+        }).join(", ") + ".";
         try { window.sessionStorage.setItem("fiches-retablies-dit", t); } catch (e) {}
         dire(t);
         /* La page se redessine avec les fiches rétablies, sauf si l'on écrit. */

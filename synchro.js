@@ -327,6 +327,21 @@
           if (champFiche(ch) && vide(res[ch]) && !vide(c.v[ch])) res[ch] = copie(c.v[ch]);
         });
       }
+      /* UNE FICHE RÉTABLIE (4 décembre 2026, au soir). Deux appareils peuvent
+         rétablir la même fiche : l'un a relu les réponses, l'autre non (sa
+         lecture a échoué). La version la plus récente ne doit pas effacer ce
+         que l'autre a lu : pour la même fiche rétablie, les réponses de l'une
+         complètent les cases vides de l'autre, et la relecture qui a lu
+         quelque chose l'emporte sur celle qui n'a rien lu. */
+      var rr = res.recue, cr = c.v.recue;
+      if (c !== F && rr.reparee && estObjet(cr) && cr.reparee && (cr.id === rr.id || String(cr.le) === String(rr.le))) {
+        Object.keys(c.v).forEach(function (ch) {
+          if (["recue", "maj", "validee", "relue"].indexOf(ch) >= 0) return;
+          if (champFiche(ch) && vide(res[ch]) && !vide(c.v[ch])) res[ch] = copie(c.v[ch]);
+        });
+        var lusDe = function (r) { return estObjet(r) && !r.aRelire && Array.isArray(r.lus) ? r.lus.length : 0; };
+        if (lusDe(c.v.relue) > lusDe(res.relue)) res.relue = copie(c.v.relue);
+      }
     });
     return res;
   }
