@@ -250,7 +250,7 @@
   window.FichesRecues = { retirer: retirer };
 
   /* ─── l'affichage ─── */
-  var ETAT = { liste: [], resumes: {}, ouvertes: {}, fiches: {}, msg: "" };
+  var ETAT = { liste: [], resumes: {}, ouvertes: {}, fiches: {}, msg: "", coches: {} };
 
   function rendre() {
     if (!hote) return;
@@ -287,15 +287,24 @@
       } else {
         var horsRegistre = attente.filter(function (it) { var r = ETAT.resumes[it.id] || {}; return !faites[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id); });
         h += '<p class="fr-st">Reçues, pas encore rangées</p>' +
-          (horsRegistre.length ? '<button type="button" class="fr-b" data-fr="inscrire-tous">Inscrire au registre ' +
-            (horsRegistre.length > 1 ? "ces " + horsRegistre.length + " salariés et ranger leur fiche" : "ce salarié et ranger sa fiche") + "</button>" +
-            '<p class="fr-doux">Leur ligne sera en rouge au registre : la date d\'entrée, l\'emploi et le contrat restent à compléter.</p>' : "") +
+          (horsRegistre.length ? (function () {
+            /* CHOISIR QUI INSCRIRE (5 décembre 2026) : une case devant chaque
+               salarié absent du registre, puis la sélection ou tous. */
+            var n = horsRegistre.filter(function (it) { return ETAT.coches[it.id]; }).length;
+            return '<p class="fr-doux">Pas au registre : ' + horsRegistre.length + (horsRegistre.length > 1 ? " salariés" : " salarié") +
+              ". Cochez ceux à inscrire, ou inscrivez-les tous. Leur ligne sera en rouge au registre : la date d\'entrée, l\'emploi et le contrat restent à compléter.</p>" +
+              '<div class="fr-2"><button type="button" class="fr-b" data-fr="inscrire-coches"' + (n ? "" : " disabled") + ">Inscrire la sélection" + (n ? " (" + n + ")" : "") + "</button>" +
+              '<button type="button" class="fr-b second" data-fr="inscrire-tous">Tout inscrire (' + horsRegistre.length + ")</button></div>";
+          })() : "") +
           attente.map(function (it) {
           var r = ETAT.resumes[it.id] || {};
           var nom = r.nom ? (r.nom + " " + (r.prenom || "")) : "Fiche reçue";
           var sous = [r.profil === "pl" ? "poids lourd" : (r.profil === "leger" ? "pas poids lourd" : ""),
             "reçue le " + enFrancais(it.quand), faites[it.id] ? "déjà reportée" : (r.nom && !salarieDe(r, it.id) ? "à rattacher à un salarié du registre" : "en cours de rangement")].filter(Boolean).join(" · ");
-          return '<div class="fr-it' + (faites[it.id] ? " fait" : "") + '">' +
+          var cochable = !faites[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id);
+          return '<div class="fr-it' + (faites[it.id] ? " fait" : "") + (cochable ? " fr-cochable" : "") + '">' +
+            (cochable ? '<label class="fr-coche"><input type="checkbox" data-coche="' + ech(it.id) + '"' + (ETAT.coches[it.id] ? " checked" : "") +
+              ' aria-label="Inscrire ' + ech(nom) + ' au registre"></label>' : "") +
             '<button type="button" class="fr-ligne" data-fr="voir" data-id="' + ech(it.id) + '">' +
             '<span class="fr-n">' + ech(nom) + '<small>' + ech(sous) + "</small></span><span class=\"fr-fl\">" +
             (ETAT.ouvertes[it.id] ? "&#8963;" : "&#8964;") + "</span></button>" +
@@ -1287,6 +1296,12 @@
   window.addEventListener("pagehide", function () { if (EN_REPARATION) { try { ls.removeItem(VERROU_REP); } catch (e) {} } });
 
   /* ─── les gestes ─── */
+  if (hote) hote.addEventListener("change", function (ev) {
+    var c = ev.target; if (!c || !c.getAttribute || !c.getAttribute("data-coche")) return;
+    var cid = c.getAttribute("data-coche");
+    if (c.checked) ETAT.coches[cid] = 1; else delete ETAT.coches[cid];
+    rendre();
+  });
   if (hote) hote.addEventListener("click", function (ev) {
     var b = ev.target.closest ? ev.target.closest("[data-fr]") : null; if (!b) return;
     var q = b.getAttribute("data-fr"), id = b.getAttribute("data-id");
@@ -1330,11 +1345,13 @@
       var t = "Fiche chauffeur pas encore remplie :\n" + nonRemplis().map(function (p) { return "- " + p.nom; }).join("\n");
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = "Liste copiée"; },
         function () { window.prompt("Copiez la liste :", t); });
-    } else if (q === "inscrire" || q === "inscrire-tous") {
+    } else if (q === "inscrire" || q === "inscrire-tous" || q === "inscrire-coches") {
       var ids = q === "inscrire" ? [id] : ETAT.liste.filter(function (it) {
         var r = ETAT.resumes[it.id] || {}, fa = lire(CLE_FAITES, {});
-        return !fa[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id);
+        return !fa[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id) && (q === "inscrire-tous" || ETAT.coches[it.id]);
       }).map(function (it) { return it.id; });
+      if (!ids.length) return;
+      ids.forEach(function (x) { delete ETAT.coches[x]; });
       b.disabled = true; b.textContent = "Inscription au registre...";
       var faits = [];
       ids.reduce(function (pr, x) {
