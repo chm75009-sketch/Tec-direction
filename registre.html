@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=8f703516"></script>
+<script src="synchro.js?v=02c12be3"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=950dcf6c"></script>
@@ -59,6 +59,10 @@
   .q-titre{font:600 22px/1.3 system-ui;margin:18px 0 6px;color:var(--encre)}
   .q-sous{font-size:var(--t2);color:var(--texte-2);margin:0 0 4px}
   .sal.exemple{border-style:dashed;background:var(--creux)}
+  /* Inscrit d'après sa fiche, il manque l'entrée, l'emploi ou le contrat (5 décembre 2026). */
+  .sal.a-completer{border-color:var(--rouge);border-left:5px solid var(--rouge);background:var(--rouge-clair)}
+  .sal.a-completer .tete b{color:var(--rouge)}
+  .sal .a-faire{margin:4px 0 0;color:var(--rouge);font-size:13.5px;font-weight:600}
   .sal.exemple .tete b::after{content:" · exemple";color:var(--texte-3);font-weight:400}
   .sal .bouge input,.sal .bouge select,.sal .bouge input.rempli,.sal .bouge select.rempli{border-color:var(--rouge);color:var(--rouge);background:var(--rouge-clair)}
   .sal .bouge .nom,.sal .bouge b{color:var(--rouge)}
@@ -1128,9 +1132,23 @@ DURAND&#9;Sophie&#9;05/02/2026&#9;Comptable&#9;Niveau 4&#9;CDD"></textarea>
     var resume = [s.emp, vide(s.ent) ? "" : "entré le " + s.ent.split("-").reverse().join("/"),
       vide(s.sor) ? "" : "sorti le " + s.sor.split("-").reverse().join("/")]
       .filter(function (x) { return String(x || "").trim(); }).join(" · ");
+    var af = aCompleter(s);
     return "<b>" + (vide(s.ent) ? "Sans date d'entrée" : "N° " + num) + " · " + ech(nomDe(s)) + "</b>" +
       '<span class="jauge ' + et.cls + '">' + ech(et.txt) + "</span>" +
-      (resume ? '<p class="resume">' + ech(resume) + "</p>" : "");
+      (resume ? '<p class="resume">' + ech(resume) + "</p>" : "") +
+      (af.length ? '<p class="a-faire">Inscrit d\'après sa fiche' + (s.depuisFiche ? " du " + ech(String(s.depuisFiche).split("-").reverse().join("/")) : "") +
+        " : " + ech(af.join(", ")) + " à compléter.</p>" : "");
+  }
+  /* UN SALARIÉ INSCRIT D'APRÈS SA FICHE (5 décembre 2026). La fiche ne dit ni
+     la date d'entrée, ni l'emploi, ni le contrat : sa ligne reste en rouge
+     tant qu'ils manquent. */
+  function aCompleter(s) {
+    if (!s || !s.depuisFiche) return [];
+    var L = [];
+    if (vide(s.ent)) L.push("date d'entrée");
+    if (vide(s.emp)) L.push("emploi");
+    if (vide(s.nature)) L.push("type de contrat");
+    return L;
   }
 
   /* Le compte et la synthèse, eux aussi à part, pour la même raison. */
@@ -1456,7 +1474,7 @@ DURAND&#9;Sophie&#9;05/02/2026&#9;Comptable&#9;Niveau 4&#9;CDD"></textarea>
     var h = "";
     L.forEach(function (s, i) {
       var ouvert = !!ouverts[s.id];
-      h += '<div class="sal' + (s.ex ? " exemple" : "") + (deplie[s.id] ? " ouverte" : "") +
+      h += '<div class="sal' + (s.ex ? " exemple" : "") + (aCompleter(s).length ? " a-completer" : "") + (deplie[s.id] ? " ouverte" : "") +
         '" data-sal="' + ech(s.id) + '" data-num="' + (i + 1) + '">' +
         '<div class="tete" data-ouvrir="' + ech(s.id) + '">' + teteHtml(s, i + 1) + "</div>" +
         '<div class="corps">' +

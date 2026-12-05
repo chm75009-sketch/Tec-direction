@@ -285,7 +285,12 @@
       if (!attente.length) {
         h += "";
       } else {
-        h += '<p class="fr-st">Reçues, pas encore rangées</p>' + attente.map(function (it) {
+        var horsRegistre = attente.filter(function (it) { var r = ETAT.resumes[it.id] || {}; return !faites[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id); });
+        h += '<p class="fr-st">Reçues, pas encore rangées</p>' +
+          (horsRegistre.length ? '<button type="button" class="fr-b" data-fr="inscrire-tous">Inscrire au registre ' +
+            (horsRegistre.length > 1 ? "ces " + horsRegistre.length + " salariés et ranger leur fiche" : "ce salarié et ranger sa fiche") + "</button>" +
+            '<p class="fr-doux">Leur ligne sera en rouge au registre : la date d\'entrée, l\'emploi et le contrat restent à compléter.</p>' : "") +
+          attente.map(function (it) {
           var r = ETAT.resumes[it.id] || {};
           var nom = r.nom ? (r.nom + " " + (r.prenom || "")) : "Fiche reçue";
           var sous = [r.profil === "pl" ? "poids lourd" : (r.profil === "leger" ? "pas poids lourd" : ""),
@@ -388,7 +393,8 @@
           '<select class="fr-sel" data-sel="' + ech(id) + '"><option value="">- choisir le salarié -</option>' +
           choixSalaries(c).map(function (x) { return '<option value="' + ech(x.sid) + '">' + ech(x.nom) + "</option>"; }).join("") +
           "</select>" +
-          '<button type="button" class="fr-b" data-fr="rattacher" data-id="' + ech(id) + '">Ranger chez ce salarié</button>') +
+          '<button type="button" class="fr-b" data-fr="rattacher" data-id="' + ech(id) + '">Ranger chez ce salarié</button>' +
+          '<button type="button" class="fr-b second" data-fr="inscrire" data-id="' + ech(id) + '">Pas au registre : l\'y inscrire et ranger sa fiche</button>') +
       '<button type="button" class="fr-b second" data-fr="supprimer" data-id="' + ech(id) + '">Supprimer cette fiche reçue</button></div>';
   }
 
@@ -456,6 +462,31 @@
     if (String(r.courriel || "").trim()) return;
     r.courriel = c.courriel; H[sid] = r; garder("heures-reference", H);
   }
+  /* INSCRIRE AU REGISTRE D'APRÈS LA FICHE (5 décembre 2026). Un salarié qui
+     a rempli sa fiche sans être au registre y est inscrit avec ce que sa fiche
+     donne ; la date d'entrée, l'emploi et le contrat restent à compléter, et
+     sa ligne reste en rouge tant qu'ils manquent (registre.html). */
+  function inscrire(F) {
+    var c = (F && F.champs) || {};
+    var R0 = lire("registre-personnel", null) || { salaries: [] };
+    if (!R0.salaries) R0.salaries = [];
+    var deja = salarieDe(c, null);
+    if (deja) return deja;
+    var nt = String(c.nat || "").trim();
+    var s = { id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      nom: String(c.nom || "").trim().toUpperCase(), pre: String(c.prenom || "").trim(),
+      nat: nt ? nt.charAt(0).toLowerCase() + nt.slice(1) : "", nais: c.nais || "", naisLieu: c.naisLieu || "",
+      sexe: c.sexe === "F" ? "Féminin" : (c.sexe === "M" ? "Masculin" : ""), emp: "", qua: "", ent: "", sor: "",
+      nature: "", natAutre: "", part: "", aut: "", autD: "", autDem: "",
+      etr: c.ue === "non" ? "oui" : (c.ue === "oui" ? "non" : ""), titT: c.ue === "non" ? (c.titreType || "") : "",
+      titN: c.ue === "non" ? (c.titreNum || "") : "", titFin: c.ue === "non" ? (c.titreFin || "") : "", titCop: "",
+      ettN: "", ettA: "", gpeN: "", gpeA: "", insc: "", adr: c.adresse || "", nir: c.nir || "", secu: c.nir || "",
+      depuisFiche: F.fait || "" };
+    R0.salaries.push(s);
+    garder("registre-personnel", R0);
+    return s;
+  }
+
   /* RETROUVER LE SALARIÉ AU REGISTRE (26 novembre 2026). Le nom tapé par
      le salarié diffère souvent du registre : prénom composé, deuxième prénom,
      ordre inversé, tiret. On cherche d'abord le nom exact ; sinon le salarié
@@ -1299,6 +1330,27 @@
       var t = "Fiche chauffeur pas encore remplie :\n" + nonRemplis().map(function (p) { return "- " + p.nom; }).join("\n");
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = "Liste copiée"; },
         function () { window.prompt("Copiez la liste :", t); });
+    } else if (q === "inscrire" || q === "inscrire-tous") {
+      var ids = q === "inscrire" ? [id] : ETAT.liste.filter(function (it) {
+        var r = ETAT.resumes[it.id] || {}, fa = lire(CLE_FAITES, {});
+        return !fa[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id);
+      }).map(function (it) { return it.id; });
+      b.disabled = true; b.textContent = "Inscription au registre...";
+      var faits = [];
+      ids.reduce(function (pr, x) {
+        return pr.then(function () {
+          return chargerFiche(x).then(function (F) {
+            if (F.champs && F.champs.type === "gerant") return;
+            inscrire(F);
+            return ranger(x, F).then(function (ok) { if (ok) faits.push(((F.champs.nom || "") + " " + (F.champs.prenom || "")).trim()); });
+          }, function () {});
+        });
+      }, Promise.resolve()).then(function () {
+        ETAT.msg = faits.length ? "Inscrits au registre et fiche rangée : " + faits.join(", ") + ". Au registre, leur ligne est en rouge : date d'entrée, emploi et contrat à compléter." : "Aucune fiche n'a pu être rangée : rouvrez la page.";
+        if (faits.length && window.Flotte && window.Flotte.rendre) window.Flotte.rendre();
+        charger();
+      });
+      return;
     } else if (q === "rattacher") {
       var sel = hote.querySelector('[data-sel="' + id + '"]');
       if (!sel || !sel.value) { ETAT.msg = "Choisissez d'abord le salarié dans la liste."; rendre(); return; }
