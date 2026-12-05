@@ -1082,6 +1082,9 @@
           return U.reduce(function (pr, u) {
             return pr.then(function () {
               return appel(E, "GET", "doc/" + u).then(function (buf) {
+                /* Retiré depuis le 5 décembre : il est peut-être à la corbeille. */
+                return buf || appel(E, "GET", "corbeille:doc:" + u).catch(function () { return null; });
+              }).then(function (buf) {
                 if (!buf) return;
                 return dechiffrer(E, buf).then(function (c) {
                   var t = new Uint8Array(c), n = new DataView(t.buffer).getUint32(0);

@@ -253,6 +253,46 @@ function refusCloudflare(e) {
   return erreurSynchro(502, "kv", "enregistrement impossible (" + m.slice(0, 120) + ")");
 }
 
+/* LES SAUVEGARDES ET LA CORBEILLE (5 décembre 2026).
+
+   Le 4 décembre 2026, des fiches de salariés et 193 documents ont été
+   effacés pour tous, et rien ne permettait de revenir en arrière : le
+   serveur ne gardait que la dernière version. Désormais :
+   - l'état commun est copié avant d'être remplacé, une fois par jour (gardé
+     trente jours) et une fois par heure (gardé deux jours) ;
+   - un document retiré, ou une fiche de salarié rangée, passe d'abord à la
+     corbeille, où il reste trente jours.
+   Tout reste chiffré : le serveur garde des copies qu'il ne sait pas lire. */
+const JOUR = 24 * 3600;
+function heureParis(d) {
+  /* AAAA-MM-JJTHH, à l'heure de Paris. */
+  const f = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+  const p = {}; f.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+  return p.year + "-" + p.month + "-" + p.day + "T" + p.hour;
+}
+async function sauverEtat(env, prefixe, cle) {
+  try {
+    const h = heureParis(new Date()), jour = h.slice(0, 10);
+    const cj = prefixe + "sauvegarde:etat:" + jour, ch = prefixe + "sauvegarde:etat:" + h;
+    const dejaJour = await env.JOURNAL.get(cj, { type: "stream" });
+    const dejaHeure = await env.JOURNAL.get(ch, { type: "stream" });
+    if (dejaJour) await dejaJour.cancel();
+    if (dejaHeure) await dejaHeure.cancel();
+    if (dejaJour && dejaHeure) return;
+    const avant = await env.JOURNAL.get(cle, { type: "arrayBuffer" });
+    if (!avant) return;
+    const md = { taille: avant.byteLength, quand: new Date().toISOString() };
+    if (!dejaJour) await env.JOURNAL.put(cj, avant, { expirationTtl: 31 * JOUR, metadata: md });
+    if (!dejaHeure) await env.JOURNAL.put(ch, avant, { expirationTtl: 2 * JOUR, metadata: md });
+  } catch (e) { /* une sauvegarde manquée n'empêche pas l'enregistrement */ }
+}
+async function mettreALaCorbeille(env, cle, vers) {
+  try {
+    const v = await env.JOURNAL.get(cle, { type: "arrayBuffer" });
+    if (v) await env.JOURNAL.put(vers, v, { expirationTtl: 30 * JOUR, metadata: { taille: v.byteLength, retire: new Date().toISOString() } });
+  } catch (e) { /* idem */ }
+}
+
 async function synchro(request, env, chemin) {
   if (!env.JOURNAL) return erreurSynchro(503, "absent", "l'espace de partage n'est pas configuré");
   const origine = request.headers.get("Origin") || "";
@@ -279,6 +319,24 @@ async function synchro(request, env, chemin) {
     return erreurSynchro(403, "jeton", "accès refusé");
   }
 
+  /* LES SAUVEGARDES (5 décembre 2026). Lecture seule, avec le même jeton. */
+  if (chemin === "sauvegardes" && request.method === "GET") {
+    try {
+      const S = await env.JOURNAL.list({ prefix: prefixe + "sauvegarde:" });
+      const C = await env.JOURNAL.list({ prefix: prefixe + "corbeille:" });
+      const liste = S.keys.concat(C.keys).map(function (k) { return { nom: k.name.slice(prefixe.length), info: k.metadata || {} }; });
+      return new Response(JSON.stringify(liste), { headers: JSONH });
+    } catch (e) { return refusCloudflare(e); }
+  }
+  const ms = /^(sauvegarde:etat:[0-9T:-]+|corbeille:doc:[0-9a-f]{32})$/.exec(chemin);
+  if (ms && request.method === "GET") {
+    try {
+      const v = await env.JOURNAL.get(prefixe + ms[1], { type: "arrayBuffer" });
+      if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+      return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
+    } catch (e) { return refusCloudflare(e); }
+  }
+
   let cle;
   if (chemin === "etat") cle = prefixe + "etat";
   else {
@@ -297,10 +355,16 @@ async function synchro(request, env, chemin) {
     if (methode === "PUT") {
       const corps = await request.arrayBuffer();
       if (corps.byteLength > 25 * 1024 * 1024) return erreurSynchro(413, "plein", "fichier trop lourd pour l'espace de partage (25 Mo au plus)");
+      /* LA SAUVEGARDE DE L'ÉTAT (5 décembre 2026). Avant d'être remplacé,
+         l'état est gardé : une copie par jour, trente jours, et une copie par
+         heure, deux jours. Une perte peut ainsi être annulée. */
+      if (/etat$/.test(cle)) await sauverEtat(env, prefixe, cle);
       await env.JOURNAL.put(cle, corps, { metadata: { taille: corps.byteLength, quand: new Date().toISOString() } });
       return new Response(null, { status: 204 });
     }
     if (methode === "DELETE" && !/etat$/.test(cle)) {
+      /* Un document retiré passe d'abord à la corbeille, trente jours. */
+      await mettreALaCorbeille(env, cle, prefixe + "corbeille:" + cle.slice(prefixe.length));
       await env.JOURNAL.delete(cle);
       return new Response(null, { status: 204 });
     }
@@ -379,6 +443,16 @@ async function fiches(request, env, chemin) {
         return { id: k.name.slice(13), quand: md.quand || "", taille: md.taille || 0, resume: md.resume || "" };
       })), { headers: JSONH });
     }
+    if (chemin === "corbeille" && methode === "GET") {
+      const L = await env.JOURNAL.list({ prefix: "fiches:corbeille:" });
+      return new Response(JSON.stringify(L.keys.map(function (k) { return { id: k.name.slice(17), info: k.metadata || {} }; })), { headers: JSONH });
+    }
+    const mc = /^corbeille\/([0-9a-z]+-[0-9a-f]{12})$/.exec(chemin);
+    if (mc && methode === "GET") {
+      const v = await env.JOURNAL.get("fiches:corbeille:" + mc[1], { type: "arrayBuffer" });
+      if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+      return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
+    }
     const m = /^depot\/([0-9a-z]+-[0-9a-f]{12})$/.exec(chemin);
     if (m && methode === "GET") {
       const v = await env.JOURNAL.get("fiches:depot:" + m[1], { type: "arrayBuffer" });
@@ -386,6 +460,7 @@ async function fiches(request, env, chemin) {
       return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
     }
     if (m && methode === "DELETE") {
+      await mettreALaCorbeille(env, "fiches:depot:" + m[1], "fiches:corbeille:" + m[1]);
       await env.JOURNAL.delete("fiches:depot:" + m[1]);
       return new Response(null, { status: 204 });
     }
