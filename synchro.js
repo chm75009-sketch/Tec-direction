@@ -825,6 +825,7 @@
     }).catch(function () {});
   }
 
+  var RETRAITS_DOUTEUX = [Date.parse("2026-12-04T11:00:00Z"), Date.parse("2026-12-05T02:00:00Z")];
   function reconcilierDocs(E, etat) {
     var connus = lireJ(E.cleDocs, {});
     var change = false, recus = 0;
@@ -856,6 +857,12 @@
            26 novembre 2026, quand une photo reprend son nom après
            l'annulation d'une mise à jour. On compare les dates. */
         if (s && s.supprime && Date.parse(d.date || "") > (s.t || 0)) s = null;
+        /* LES RETRAITS DU 4 DÉCEMBRE 2026. Ce jour-là, à partir de la mise à
+           jour de 13 h, des documents ont été retirés pour tous sans que
+           personne ne les supprime (pièces et fiches signées des salariés).
+           Un appareil qui les garde encore ne les efface pas sur la foi de
+           ces retraits : il les renvoie, et tous les retrouvent. */
+        if (s && s.supprime && s.t >= RETRAITS_DOUTEUX[0] && s.t <= RETRAITS_DOUTEUX[1]) s = null;
         if (s && s.supprime) {
           /* Retiré ailleurs : on le retire ici aussi. */
           suite = suite.then(function () { delete connus[u]; return effacerLocal(d.id); });
