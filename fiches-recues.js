@@ -646,6 +646,10 @@
          valeur, l'ancienne gardée dans la trace. Case laissée vide par le
          salarié : rien n'est effacé. */
       var changes = [], ajouts = [];
+      /* Une fiche rétablie le 4 décembre que l'on range de nouveau d'après
+         l'envoi d'origine retrouvé : c'est la fiche elle-même, pas une mise
+         à jour. */
+      if (f.recue && f.recue.reparee) { delete f.relue; delete f.recue; }
       if (f.recue) {
         CHAMPS_FICHE.forEach(function (k) {
           var v = c[k]; if (v == null || v === "") return;
@@ -1158,6 +1162,7 @@
           return x.nom + " (" + (x.doc ? (x.echec || "lecture impossible") : "fiche signée absente de cet appareil") + ")";
         }).join(", ") + ".";
         try { window.sessionStorage.setItem("fiches-retablies-dit", t); } catch (e) {}
+        try { var f0 = window.sessionStorage.getItem("fiches-fouille-dit"); if (f0) t = f0 + " " + t; } catch (e) {}
         dire(t);
         /* La page se redessine avec les fiches rétablies, sauf si l'on écrit. */
         var a = document.activeElement;
@@ -1172,6 +1177,78 @@
     });
     return EN_REPARATION;
   }
+  /* LA FOUILLE DU SERVEUR (5 décembre 2026). Une fois par appareil de T.E.C :
+     - les fiches envoyées par les salariés encore gardées par le serveur,
+       que l'application croyait rangées : rangées de nouveau, entières, avec
+       photos et signature ;
+     - les documents retirés le 4 décembre dont le serveur garde encore le
+       contenu : une fiche signée est rendue à son salarié (nom relu sur
+       l'image), le reste va dans « Pièces retrouvées le 5 décembre », à
+       trier. Le résultat est dit à l'écran, même quand il n'y a rien. */
+  var CLE_FOUILLE = "synchro-fouille-5-decembre";   /* local */
+  function fouiller() {
+    if (role === "parc" || ls.getItem(CLE_FOUILLE)) return Promise.resolve(null);
+    if (!window.Synchro || !window.Synchro.fouillerRetraits || !window.Documents) return Promise.resolve(null);
+    var bilan = { fiches: [], docs: 0, retires: 0, signees: [] };
+    var R = lire(CLE_RANGEES, []) || [], parId = {};
+    R.forEach(function (e) { if (e && e.id) parId[e.id] = e; });
+    dire("Recherche sur le serveur des fiches et documents perdus...");
+    var T0 = lire("flotte-conducteurs", {}) || {};
+    var vide = function (sid) { var f = T0[sid] || {}; return !f.recue || (f.recue.reparee && rienLu(f)); };
+    return appel("GET", "liste").then(function (r) { return r.ok ? r.json() : []; }, function () { return []; }).then(function (L) {
+      var aRanger = (L || []).filter(function (it) { var e = parId[it.id]; return e && e.sid !== "direction" && vide(e.sid); });
+      return aRanger.reduce(function (pr, it) {
+        return pr.then(function () {
+          return chargerFiche(it.id).then(function (F) { return ranger(it.id, F); }).then(function (ok) {
+            if (ok) bilan.fiches.push(parId[it.id].nom);
+          }, function () {});
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      return window.Synchro.fouillerRetraits();
+    }).then(function (res) {
+      if (!res || !res.trouves) return;
+      bilan.retires = res.retires;
+      return res.trouves.reduce(function (pr, x, i) {
+        return pr.then(function () {
+          var o = x.octets, png = o[0] === 0x89 && o[1] === 0x50, jpg = o[0] === 0xff && o[1] === 0xd8;
+          var type = png ? "image/png" : (jpg ? "image/jpeg" : (x.texte ? "text/plain" : "application/octet-stream"));
+          var blob = x.texte ? new TextDecoder().decode(o) : new Blob([o], { type: type });
+          var ext = png ? ".png" : (jpg ? ".jpg" : "");
+          var mettre = function (rub, nom) {
+            return window.Documents.enregistrer(rub, { nom: nom, sorte: "depose", type: type, contenu: blob }).then(function () { bilan.docs++; });
+          };
+          var autre = function () { return mettre("pieces-retrouvees", "Pièce retrouvée le 5 décembre 2026, n° " + (i + 1) + ext); };
+          if (!png) return autre();
+          /* Une fiche signée ? On relit son nom et son prénom. */
+          return relire(blob, ["nom", "prenom"]).then(function (lu) {
+            var c = { nom: lu.champs.nom || "", prenom: lu.champs.prenom || "" }, sal = c.nom ? salarieDe(c, null) : null;
+            if (!sal) return autre();
+            var sid = sidDe(sal), qui = ((sal.nom || "").trim() + " " + (sal.pre || "").trim()).trim();
+            var e = R.filter(function (z) { return z.sid === sid; })[0];
+            var quand = enFrancais((e && (e.fait || e.le)) || isoDu(new Date()));
+            bilan.signees.push(qui);
+            return window.Documents.enregistrer("salarie-" + sid, { nom: qui + ", fiche chauffeur signée (" + quand + ").png", sorte: "produit", type: "image/png", contenu: blob })
+              .then(function () { bilan.docs++; });
+          }, autre);
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      try { ls.setItem(CLE_FOUILLE, new Date().toISOString()); } catch (e) {}
+      var t = "Recherche sur le serveur terminée. ";
+      if (bilan.fiches.length) t += "Fiches retrouvées entières : " + bilan.fiches.join(", ") + ". ";
+      if (bilan.docs) t += bilan.docs + " document" + (bilan.docs > 1 ? "s retrouvés" : " retrouvé") +
+        (bilan.signees.length ? ", dont les fiches signées de " + bilan.signees.join(", ") : "") + ". ";
+      if (!bilan.fiches.length && !bilan.docs) t += "Le serveur ne garde plus rien des fiches perdues (" + bilan.retires + " documents retirés le 4 décembre, aucun contenu restant).";
+      try { window.sessionStorage.setItem("fiches-fouille-dit", t); } catch (e) {}
+      dire(t);
+      return bilan;
+    }, function (e) {
+      dire("La recherche sur le serveur n'a pas pu se faire (" + String((e && e.message) || e).slice(0, 80) + "). Rouvrez la page.");
+      return null;
+    });
+  }
+  window.FichesRecues.fouiller = fouiller;
   window.FichesRecues.reparer = reparer;
   window.FichesRecues.relire = relire;
   window.FichesRecues.ficheImage = ficheImage;
@@ -1272,11 +1349,15 @@
   /* La réparation des fiches perdues, une fois le partage de la page fait
      (sur le site de T.E.C seulement : ailleurs, pas de partage). */
   try {
-    var dit = window.sessionStorage.getItem("fiches-retablies-dit");
-    if (dit) { window.sessionStorage.removeItem("fiches-retablies-dit"); dire(dit); }
+    var dit = window.sessionStorage.getItem("fiches-retablies-dit"), fou = window.sessionStorage.getItem("fiches-fouille-dit");
+    if (dit) window.sessionStorage.removeItem("fiches-retablies-dit");
+    if (fou) window.sessionStorage.removeItem("fiches-fouille-dit");
+    if (dit || fou) dire([fou, dit].filter(Boolean).join(" "));
   } catch (e) {}
   if (window.Synchro && window.Synchro.pret) {
-    window.Synchro.pret().then(function () { window.setTimeout(reparer, 600); });
+    window.Synchro.pret().then(function () {
+      window.setTimeout(function () { fouiller().then(function (b) { if (b && (b.docs || b.fiches.length)) window.Synchro.maintenant(); return reparer(); }); }, 600);
+    });
   }
   /* EN DIRECT (26 novembre 2026) : tant que la page est ouverte et visible,
      on regarde toutes les 30 secondes si une fiche est arrivée. Seule la

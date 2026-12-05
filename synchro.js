@@ -1066,5 +1066,33 @@
     /* Les marques de retrait d'une donnée fusionnée : entrées retirées (x)
        et fiches supprimées (f), avec leur heure. */
     retraits: function (k) { var M = lireMeta(k); return { x: copie(M.x), f: copie(M.f) }; },
+    /* LA FOUILLE DU SERVEUR (5 décembre 2026). Les documents retirés le
+       4 décembre : pour chacun, ce que le serveur garde encore de son contenu,
+       déchiffré. Rien n'est écrit ni retiré ici. */
+    fouillerRetraits: function () {
+      return preparer().then(function (pret) {
+        if (!pret) return [];
+        var E = ESPACES.filter(function (x) { return x.nom === "commun"; })[0];
+        if (!E) return [];
+        return lireEtat(E).then(function (etat) {
+          var U = Object.keys(etat.docs).filter(function (u) {
+            var s = etat.docs[u]; return s && s.supprime && s.t >= RETRAITS_DOUTEUX[0] && s.t <= RETRAITS_DOUTEUX[1];
+          });
+          var trouves = [];
+          return U.reduce(function (pr, u) {
+            return pr.then(function () {
+              return appel(E, "GET", "doc/" + u).then(function (buf) {
+                if (!buf) return;
+                return dechiffrer(E, buf).then(function (c) {
+                  var t = new Uint8Array(c), n = new DataView(t.buffer).getUint32(0);
+                  var meta = JSON.parse(new TextDecoder().decode(t.slice(4, 4 + n)));
+                  trouves.push({ uid: u, t: etat.docs[u].t, texte: !!meta.texte, octets: t.slice(4 + n) });
+                });
+              }).catch(function () {});
+            });
+          }, Promise.resolve()).then(function () { return { retires: U.length, trouves: trouves }; });
+        });
+      });
+    },
   };
 })(window, document);
