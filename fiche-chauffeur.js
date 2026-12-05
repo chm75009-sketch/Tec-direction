@@ -28,6 +28,14 @@
   var MATERNITE = false;
   try { MATERNITE = /(?:^|[#&])m=1(?:&|$)/.test(location.hash); } catch (e) {}
   $("bloc-maternite").hidden = !MATERNITE;
+  /* LE LIEN NOMINATIF (5 décembre 2026). Le lien envoyé à un salarié précis
+     porte son nom et son prénom (« n= » et « p= ») : ils sont déjà écrits sur
+     sa fiche, et sa fiche se range d'elle-même dans sa page. */
+  try {
+    var mn = /(?:^|[#&])n=([^&]*)/.exec(location.hash), mp = /(?:^|[#&])p=([^&]*)/.exec(location.hash);
+    if (mn && $("nom")) $("nom").value = decodeURIComponent(mn[1]);
+    if (mp && $("prenom")) $("prenom").value = decodeURIComponent(mp[1]);
+  } catch (e) {}
 
   /* La date du jour, en toutes lettres. */
   var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
