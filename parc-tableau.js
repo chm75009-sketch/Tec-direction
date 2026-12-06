@@ -54,8 +54,8 @@
     return a + " an" + (a > 1 ? "s" : "") + " " + m + " mois";
   }
 
-  var GENRES = { vl: "Voiture", vul: "Utilitaire léger", pl: "Poids lourd", tracteur: "Tracteur",
-    remorque: "Remorque", public10: "Transport de personnes", commun: "Transport en commun", autre: "Autre" };
+  var GENRES = { vl: "Voiture", vul: "Utilitaire léger", pl: "Poids lourd", n2: "Camion de 3,5 à 12 t",
+    n3: "Camion de plus de 12 t", tracteur: "Tracteur", remorque: "Remorque", semi: "Semi-remorque", rem: "Remorque", public10: "Transport de personnes", commun: "Transport en commun", autre: "Autre" };
   /* Une palette stable et lisible, la même en clair et en sombre. */
   var COULEURS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#9c755f"];
 
@@ -167,7 +167,7 @@
     var kmMoyen = kms.length ? kms.reduce(function (s, k) { return s + k; }, 0) / kms.length : 0;
     var ages = V.map(function (v) { return moisDepuis(v.mec || v.dateAchat); }).filter(function (m) { return m != null; });
     var ageMoyen = ages.length ? ages.reduce(function (s, m) { return s + m; }, 0) / ages.length : null;
-    var sansKm = V.filter(function (v) { return !net(v.km) && v.genre !== "remorque"; }).length;
+    var sansKm = V.filter(function (v) { return !net(v.km) && !/^(remorque|semi|rem)$/.test(v.genre || ""); }).length;
     /* Le chef de parc sans autorisation ne voit rien des conducteurs
        (27 novembre 2026) : ni leur nombre ici, ni leurs permis, cartes et
        visites sous la surveillance, que Flotte.echeances ne lui rend plus. */
@@ -188,7 +188,7 @@
 
     /* Affectation : un véhicule porte un chauffeur attitré, ou il est libre.
        Les remorques, qui ne se conduisent pas seules, sont mises à part. */
-    var roulants = V.filter(function (v) { return v.genre !== "remorque"; });
+    var roulants = V.filter(function (v) { return !/^(remorque|semi|rem)$/.test(v.genre || ""); });
     var affectes = roulants.filter(function (v) { return net(v.conducteur); }).length;
     var libres = roulants.length - affectes;
     $("affectation").innerHTML = '<div class="tiles">' +

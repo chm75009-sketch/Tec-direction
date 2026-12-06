@@ -137,18 +137,63 @@
 
   /* ─────────────────────────── les deux fichiers ────────────────────────── */
 
+  /* LA CATÉGORIE DU VÉHICULE, MARCHANDISES SEULEMENT (6 décembre 2026).
+     T.E.C ne transporte que des marchandises : le transport de personnes sort
+     de la liste. Les camions se rangent comme le règlement (UE) 2018/858,
+     art. 4 : N1 jusqu'à 3,5 t, N2 de 3,5 à 12 t, N3 au-delà. Les anciens
+     codes (pl, remorque, autre, public10, commun) restent lisibles : un
+     véhicule déjà saisi garde sa catégorie, qui ne paraît dans la liste que
+     sur sa propre fiche. */
   var GENRES = [
-    ["vl", "Voiture particulière"],
-    ["vul", "Véhicule utilitaire léger, jusqu'à 3,5 t"],
-    ["pl", "Poids lourd, plus de 3,5 t"],
+    ["vl", "Voiture de service"],
+    ["vul", "Utilitaire de 3,5 t ou moins"],
+    ["n2", "Camion de plus de 3,5 t, jusqu'à 12 t"],
+    ["n3", "Camion de plus de 12 t"],
     ["tracteur", "Tracteur routier"],
+    ["semi", "Semi-remorque"],
+    ["rem", "Remorque"],
+  ];
+  var GENRES_ANCIENS = [
+    ["pl", "Poids lourd, plus de 3,5 t"],
     ["remorque", "Remorque ou semi-remorque"],
     ["public10", "Transport public de personnes, moins de 10 places"],
     ["commun", "Transport en commun de personnes"],
     ["autre", "Autre"],
   ];
   var GENRE_LIB = {};
-  GENRES.forEach(function (g) { GENRE_LIB[g[0]] = g[1]; });
+  GENRES.concat(GENRES_ANCIENS).forEach(function (g) { GENRE_LIB[g[0]] = g[1]; });
+  /* La liste d'une fiche : les catégories du jour, plus l'ancienne si c'est
+     celle du véhicule. */
+  function optsGenre(v) {
+    var L = [["", "- à préciser -"]].concat(GENRES);
+    GENRES_ANCIENS.forEach(function (g) { if (g[0] === v.genre) L.push(g); });
+    return L;
+  }
+  function estRemorque(v) { return v.genre === "remorque" || v.genre === "semi" || v.genre === "rem"; }
+
+  /* LA CARROSSERIE, selon la catégorie (6 décembre 2026). */
+  var CARRO_UTIL = ["Fourgonnette", "Fourgon", "Fourgon grand volume (20 m³)", "Plancher cabine avec caisse",
+    "Plateau", "Benne", "Frigorifique", "Pick-up"];
+  var CARRO_CAMION = ["Fourgon (caisse)", "Bâché ou savoyarde", "Rideaux coulissants (tautliner)", "Plateau",
+    "Benne", "Frigorifique", "Citerne", "Porte-conteneur", "Porte-voitures", "Ampliroll (polybenne)", "Avec grue"];
+  var CARRO_REM = ["Rideaux coulissants", "Fourgon", "Frigorifique", "Plateau", "Benne", "Citerne",
+    "Porte-conteneur", "Porte-engins", "Porte-voitures"];
+  function carrosseries(v) {
+    var g = v.genre;
+    if (g === "vul") return CARRO_UTIL;
+    if (g === "n2" || g === "n3" || g === "pl") return CARRO_CAMION;
+    if (estRemorque(v)) return CARRO_REM;
+    return [];
+  }
+  function optsCarrosserie(v) {
+    var L = carrosseries(v).slice();
+    if (net(v.carrosserie) && L.indexOf(v.carrosserie) < 0) L.push(v.carrosserie);
+    return [["", "- à préciser -"]].concat(L.map(function (s) { return [s, s]; }));
+  }
+  function ptacKg(v) {
+    var n = parseInt(String(v.ptac || "").replace(/[^\d]/g, ""), 10);
+    return isNaN(n) ? 0 : n;
+  }
   /* La périodicité du contrôle technique, en mois, telle que le code de la
      route la fixe, lu à la source le 15 septembre 2026 (deux lectures
      concordantes chacun) : deux ans pour un véhicule léger, R. 323-22
@@ -157,12 +202,17 @@
      moins de dix places, R. 323-24 (LEGIARTI000006841864) ; six mois pour le
      transport en commun, R. 323-23 (LEGIARTI000037676165). Le champ reste
      modifiable : c'est la date obtenue qui commande l'alerte. */
-  var CT_DEFAUT = { vl: 24, vul: 24, pl: 12, tracteur: 12, remorque: 12,
-    public10: 12, commun: 6, autre: 12 };
+  var CT_DEFAUT = { vl: 24, vul: 24, pl: 12, n2: 12, n3: 12, tracteur: 12, remorque: 12,
+    semi: 12, rem: 12, public10: 12, commun: 6, autre: 12 };
 
   var CHAMPS_V = [
     { c: "immat", lib: "Immatriculation", t: "text", maj: true, large: false },
-    { c: "genre", lib: "Genre", t: "select", opts: GENRES },
+    { c: "genre", lib: "Catégorie", t: "select", opts: GENRES },
+    { c: "carrosserie", lib: "Carrosserie", t: "select", opts: [] },
+    { c: "ptac", lib: "PTAC, en kg", t: "num", ph: "ex. 3500" },
+    { c: "volume", lib: "Volume utile, en m³", t: "dec", ph: "ex. 12" },
+    { c: "interCabotage", lib: "Fait-il de l'international ou du cabotage ?", t: "select",
+      opts: [["", "- à préciser -"], ["oui", "Oui"], ["non", "Non"]] },
     { c: "marque", lib: "Marque et modèle", t: "text" },
     { c: "conducteur", lib: "Chauffeur attitré", t: "salarie" },
     { c: "mec", lib: "1re mise en circulation", t: "date" },
@@ -763,20 +813,52 @@
   var secOuverte = {};     /* rubriques ouvertes ou fermées à la main, « id|clé » */
 
   function genreLourd(v) {
-    return v.genre === "pl" || v.genre === "tracteur" || v.genre === "commun" || v.genre === "public10";
+    return v.genre === "pl" || v.genre === "n2" || v.genre === "n3" || v.genre === "tracteur" ||
+      v.genre === "commun" || v.genre === "public10";
   }
   function genreIncertain(v) { return !net(v.genre) || v.genre === "autre"; }
-  function rempli(v, cles) { return cles.some(function (c) { return net(v[c]); }); }
+
+  /* LE CHRONOTACHYGRAPHE, QUESTION APRÈS QUESTION (6 décembre 2026). Les
+     cases s'ouvrent au fur et à mesure : la catégorie, puis pour un
+     utilitaire le PTAC, puis au-dessus de 2,5 t l'international ou le
+     cabotage. Règlement (CE) 561/2006, art. 2, 1, lu sur EUR-Lex le
+     6 décembre 2026 : a) les véhicules de marchandises de plus de 3,5 t ;
+     aa) à partir du 1er juillet 2026, ceux de plus de 2,5 t en transport
+     international ou en cabotage. */
+  function chronoExige(v) {
+    if (genreLourd(v)) return true;
+    if (v.genre !== "vul") return false;
+    var p = ptacKg(v);
+    return p > 3500 || (p > 2500 && v.interCabotage === "oui");
+  }
+  function chronoNote(v) {
+    var g = v.genre, p = ptacKg(v);
+    if (g === "n2" || g === "n3" || g === "pl" || g === "tracteur")
+      return { t: "Chronotachygraphe obligatoire : véhicule de plus de 3,5 t (règlement (CE) 561/2006, art. 2, 1, a).", ok: true };
+    if (g !== "vul") return null;
+    if (!p) return { t: "Indiquez le PTAC : c'est lui qui dit s'il faut un chronotachygraphe.", q: true };
+    if (p > 3500) return { t: "Plus de 3 500 kg : ce n'est plus un utilitaire, choisissez la catégorie camion. Chronotachygraphe obligatoire.", q: true };
+    if (p <= 2500) return { t: "Pas de chronotachygraphe obligatoire : 2,5 t ou moins (règlement (CE) 561/2006, art. 2, 1).", ok: true };
+    if (!net(v.interCabotage)) return { t: "Plus de 2,5 t : répondez à la question de l'international ou du cabotage, elle décide du chronotachygraphe.", q: true };
+    if (v.interCabotage === "oui") return { t: "Chronotachygraphe obligatoire depuis le 1er juillet 2026 : plus de 2,5 t en international ou en cabotage (règlement (CE) 561/2006, art. 2, 1, aa).", ok: true };
+    return { t: "Pas de chronotachygraphe obligatoire en transport national au-dessous de 3,5 t (règlement (CE) 561/2006, art. 2, 1, a et aa).", ok: true };
+  }
+  /* Une périodicité posée par défaut (24 mois, 90 jours) n'est pas une
+     donnée saisie : elle n'ouvre pas une rubrique sans objet. */
+  function rempli(v, cles) {
+    return cles.some(function (c) { return !/(Mois|Jours)$/.test(c) && net(v[c]); });
+  }
 
   var SECTIONS_V = {
     infos: [
-      { k: "ident", titre: "Identification", fixe: true, champs: ["immat", "genre", "marque", "conducteur"] },
+      { k: "ident", titre: "Identification", fixe: true,
+        champs: ["immat", "genre", "carrosserie", "ptac", "volume", "interCabotage", "marque", "conducteur"] },
       { k: "chrono", titre: "Chronotachygraphe", ech: ["Chronotachygraphe", "Téléchargement de l'unité embarquée"],
         champs: ["chronoType", "chronoRef", "telecUnite", "telecUniteJours", "chrono", "chronoMois"],
-        si: function (v) { return genreLourd(v) || v.genre === "vul" || genreIncertain(v); } },
+        si: function (v) { return chronoExige(v) || genreIncertain(v); } },
       { k: "km", titre: "Kilométrage et mise en circulation", champs: ["km", "kmLe", "mec"] },
       { k: "energie", titre: "Carburant et places", champs: ["carburant", "places"],
-        si: function (v) { return v.genre !== "remorque"; } },
+        si: function (v) { return !estRemorque(v); } },
       { k: "achat", titre: "Achat et financement", champs: ["dateAchat", "financementType", "financement"] },
       { k: "note", titre: "Observations", champs: ["note"] },
     ],
@@ -784,7 +866,7 @@
       { k: "ct", titre: "Contrôle technique", ech: ["Contrôle technique"], champs: ["ct", "ctMois"] },
       { k: "chrono", titre: "Chronotachygraphe", ech: ["Chronotachygraphe", "Téléchargement de l'unité embarquée"],
         champs: ["chronoType", "chronoRef", "telecUnite", "telecUniteJours", "chrono", "chronoMois"],
-        si: function (v) { return genreLourd(v) || v.genre === "vul" || genreIncertain(v); } },
+        si: function (v) { return chronoExige(v) || genreIncertain(v); } },
       { k: "lim", titre: "Limiteur de vitesse", ech: ["Limiteur"], champs: ["lim", "limMois"],
         si: function (v) { return genreLourd(v) || genreIncertain(v); } },
       { k: "assur", titre: "Assurance", ech: ["Assurance"], champs: ["assur", "assurContrat"] },
@@ -797,7 +879,12 @@
   /* Le chauffeur attitré n'a pas de sens sur une remorque : il ne paraît pas,
      sauf s'il est déjà saisi. */
   function champVisible(v, c) {
-    if (c === "conducteur") return v.genre !== "remorque" || !!net(v.conducteur);
+    if (c === "conducteur") return !estRemorque(v) || !!net(v.conducteur);
+    /* Chaque case attend la réponse qui la rend utile. */
+    if (c === "carrosserie") return carrosseries(v).length > 0 || !!net(v.carrosserie);
+    if (c === "ptac") return (net(v.genre) && v.genre !== "vl") || !!net(v.ptac);
+    if (c === "volume") return carrosseries(v).length > 0 || !!net(v.volume);
+    if (c === "interCabotage") return (v.genre === "vul" && ptacKg(v) > 2500 && ptacKg(v) <= 3500) || !!net(v.interCabotage);
     return true;
   }
 
@@ -860,7 +947,8 @@
 
   /* Les manques de la fiche (fonction manque), rattachés à leur rubrique. */
   var MANQUE_SEC = {
-    "immatriculation": "ident", "genre du véhicule": "ident", "chauffeur attitré": "ident",
+    "immatriculation": "ident", "catégorie du véhicule": "ident", "chauffeur attitré": "ident",
+    "PTAC": "ident", "international ou cabotage": "ident",
     "date du dernier contrôle technique": "ct", "échéance de l'assurance": "assur",
     "contrôle du chronotachygraphe": "chrono", "contrôle du limiteur": "lim",
     "copie conforme de licence": "licence", "kilométrage": "km",
@@ -874,6 +962,8 @@
     }).map(function (sec) {
       var champs = '<div class="gr">' + sec.champs.filter(function (c) { return champVisible(v, c); }).map(function (c) {
         var ch = CHAMP_DE[c], val = v[c];
+        if (c === "genre") ch = { c: ch.c, lib: ch.lib, t: "select", opts: optsGenre(v) };
+        if (c === "carrosserie") ch = { c: ch.c, lib: ch.lib, t: "select", opts: optsCarrosserie(v) };
         if (val == null || val === "") {
           if (c === "ctMois") val = CT_DEFAUT[v.genre] || 12;
           if (c === "limMois") val = 24;
@@ -884,6 +974,10 @@
       if (sec.k === "chrono") {
         champs += '<div class="sec-act"><button type="button" class="second" data-auj="' + ech(v.id) +
           '|telecUnite">Relevé aujourd\'hui</button></div>';
+      }
+      if (sec.k === "ident") {
+        var cn = chronoNote(v);
+        if (cn) champs += '<p class="chrono-note' + (cn.q ? " q" : "") + '">' + ech(cn.t) + "</p>";
       }
       if (sec.fixe) return '<div class="sec fixe">' + champs + "</div>";
       var r = resumeSection(v, sec, E, manques);
@@ -936,11 +1030,11 @@
   var NOTE_OUBLI = "L'oubli de la carte n'est pas un de ces cas : rouler sans pouvoir la présenter est puni de l'amende de 5e classe (code des transports, art. R. 3315-11, 3°, g).";
   function papiersBord(v) {
     var g = v.genre || "";
-    var lourd = g === "pl" || g === "tracteur" || !g || g === "autre";
+    var lourd = g === "pl" || g === "n2" || g === "n3" || g === "tracteur" || !g || g === "autre";
     var leger = g === "vl" || g === "vul";
     var personnes = g === "public10" || g === "commun";
     var G = [];
-    if (g === "remorque") {
+    if (estRemorque(v)) {
       G.push({ titre: "La remorque", L: [
         { k: "cg-rem", t: "Sa carte grise, dans le véhicule qui la tire, si elle pèse plus de 500 kg en charge, ou s'il s'agit d'une semi-remorque",
           r: "code de la route, R. 233-1, 2°" },
@@ -961,7 +1055,7 @@
       C.push({ k: "permis", t: "Le permis de conduire, en cours de validité, papier ou numérique", r: "code de la route, R. 233-1, 1°", f: "permisFin" });
       if (g === "vul") {
         C.push({ k: "livret", t: "Le livret individuel de contrôle, rempli chaque jour, ou l'horaire de service pour une tournée à horaire fixe avec retour chaque soir", r: "code des transports, R. 3312-58" });
-        C.push({ k: "carte25", si: true, t: "Si le véhicule dépasse 2,5 t et fait de l'international ou du cabotage : la carte conducteur, ces transports relevant depuis le 1er juillet 2026 des temps de conduite européens et du tachygraphe", r: "règlement (CE) 561/2006, art. 2, 1, aa ; règlement (UE) 165/2014, art. 3" });
+        C.push({ k: "carte25", si: !chronoExige(v), t:"Si le véhicule dépasse 2,5 t et fait de l'international ou du cabotage : la carte conducteur, ces transports relevant depuis le 1er juillet 2026 des temps de conduite européens et du tachygraphe", r: "règlement (CE) 561/2006, art. 2, 1, aa ; règlement (UE) 165/2014, art. 3" });
       }
     } else if (personnes) {
       C.push({ k: "permis", t: "Le permis de conduire de la catégorie du véhicule, en cours de validité", r: "code de la route, R. 233-1, 1°", f: "permisFin" });
@@ -1123,7 +1217,7 @@
         if (fEtat === "proche" && !(p === "rouge" || p === "ambre")) return false;
         if (fEtat === "depasse" && p !== "passe") return false;
         if (fEtat === "sanskm" && net(v.km)) return false;
-        if (fEtat === "libre" && (v.genre === "remorque" || net(v.conducteur))) return false;
+        if (fEtat === "libre" && (estRemorque(v) || net(v.conducteur))) return false;
         if (fEtat === "affecte" && !net(v.conducteur)) return false;
       }
       if (q) {
@@ -1184,7 +1278,7 @@
     hote.innerHTML = rappel + L.map(function (v) {
       var E = echeancesVehicule(v), p = pire(E);
       var genre = "";
-      GENRES.forEach(function (g) { if (g[0] === v.genre) genre = g[1]; });
+      genre = GENRE_LIB[v.genre] || "";
       var cum = cumulVehicule(v);
       var sous = [genre, v.marque, v.km ? v.km + " km" : "", cum ? "entretien " + euros(cum) : ""]
         .filter(Boolean).join(" · ");
@@ -1475,7 +1569,7 @@
     var sousTitre = cadre.querySelector(".tt .sous");
     if (sousTitre) {
       var genre = "";
-      GENRES.forEach(function (g) { if (g[0] === v.genre) genre = g[1]; });
+      genre = GENRE_LIB[v.genre] || "";
       var cum = cumulVehicule(v);
       sousTitre.textContent = [genre, v.marque, v.km ? v.km + " km" : "", cum ? "entretien " + euros(cum) : ""]
         .filter(Boolean).join(" · ") || "à compléter";
@@ -2069,16 +2163,19 @@
      contrôle, chauffeur attitré, etc. » */
   function manque(v) {
     var M = [], p = v.pieces || {};
-    var roule = v.genre !== "remorque";
-    var lourd = v.genre === "pl" || v.genre === "tracteur" ||
-      v.genre === "commun" || v.genre === "public10";
+    var roule = !estRemorque(v);
+    var lourd = genreLourd(v);
     if (!net(v.immat)) M.push("immatriculation");
-    if (!net(v.genre) || v.genre === "autre") M.push("genre du véhicule");
+    if (!net(v.genre) || v.genre === "autre") M.push("catégorie du véhicule");
+    /* L'utilitaire : le PTAC, puis l'international au-dessus de 2,5 t, parce
+       qu'ils décident du chronotachygraphe. */
+    if (v.genre === "vul" && !ptacKg(v)) M.push("PTAC");
+    if (v.genre === "vul" && ptacKg(v) > 2500 && ptacKg(v) <= 3500 && !net(v.interCabotage)) M.push("international ou cabotage");
     if (!net(v.ct)) M.push("date du dernier contrôle technique");
     if (!p.grise) M.push("carte grise");
     if (roule && !net(v.assur)) M.push("échéance de l'assurance");
     if (roule && !net(v.conducteur)) M.push("chauffeur attitré");
-    if (lourd && !net(v.chrono)) M.push("contrôle du chronotachygraphe");
+    if (chronoExige(v) && !net(v.chrono)) M.push("contrôle du chronotachygraphe");
     if (lourd && !net(v.lim)) M.push("contrôle du limiteur");
     if (lourd && !net(v.licenceFin)) M.push("copie conforme de licence");
     if (!net(v.km)) M.push("kilométrage");
@@ -2230,7 +2327,8 @@
   var IMMAT = /^[A-Z]{2}[- ]?\d{3}[- ]?[A-Z]{2}$|^\d{1,4}[- ]?[A-Z]{1,3}[- ]?\d{2}$/i;
   var GENRES_MOTS = [
     [/tracteur/i, "tracteur"],
-    [/semi|remorque/i, "remorque"],
+    [/semi/i, "semi"],
+    [/remorque/i, "rem"],
     [/camionnette|utilitaire|fourgon|vul/i, "vul"],
     [/camion|porteur|poids/i, "pl"],
     [/voiture|particuli|berline|vp\b/i, "vl"],
@@ -2433,7 +2531,7 @@
     salaries(true).forEach(function (s) { nomDe[s.id] = s.nom; });
     vehicules().forEach(function (v) {
       var genre = "";
-      GENRES.forEach(function (g) { if (g[0] === v.genre) genre = g[1]; });
+      genre = GENRE_LIB[v.genre] || "";
       var pi = [];
       PIECES.forEach(function (x) { if (v.pieces && v.pieces[x.c]) pi.push(x.lib); });
       V.push([
@@ -2621,7 +2719,7 @@
     $("v-ajouter").addEventListener("click", function () {
       var L = vehicules();
       var id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      L.push({ id: id, immat: "", genre: "pl", ctMois: CT_DEFAUT.pl, limMois: 24, chronoMois: 24 });
+      L.push({ id: id, immat: "", genre: "", limMois: 24, chronoMois: 24 });
       garderVehicules(L);
       ouvert["v" + id] = true;
       rendre();
@@ -2808,7 +2906,9 @@
     /* RECHERCHE, FILTRES, TRI. */
     if ($("f-genre")) {
       $("f-genre").innerHTML = '<option value="">Tous les types</option>' +
-        GENRES.map(function (g) { return '<option value="' + ech(g[0]) + '">' + ech(g[1]) + "</option>"; }).join("");
+        GENRES.concat(GENRES_ANCIENS.filter(function (g) {
+          return vehicules().some(function (v) { return v.genre === g[0]; });
+        })).map(function (g) { return '<option value="' + ech(g[0]) + '">' + ech(g[1]) + "</option>"; }).join("");
     }
     /* UN FILTRE VENU DU TABLEAU DE BORD. Un clic sur un chiffre du tableau de
        bord ouvre la liste déjà filtrée, par l'adresse (?etat=, ?genre=, ?q=). */

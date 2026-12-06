@@ -333,7 +333,7 @@
      un véhicule à moteur : elle ne compte ni pour la capacité financière ni
      pour les copies conformes. Un genre qui ne dit pas le poids n'est pas
      rangé d'office : il est nommé, et le calcul le signale. */
-  var LOURDS = { pl: 1, tracteur: 1 };
+  var LOURDS = { pl: 1, n2: 1, n3: 1, tracteur: 1 };
   var LEGERS = { vl: 1, vul: 1 };
   function parcTransport() {
     var L = [];
@@ -344,7 +344,7 @@
     L.forEach(function (v) {
       var g = String((v && v.genre) || "").trim();
       var nom = String((v && (v.immat || v.marque)) || "véhicule sans immatriculation").trim();
-      if (g === "remorque") { remorques++; return; }
+      if (g === "remorque" || g === "semi" || g === "rem") { remorques++; return; }
       if (LOURDS[g]) { lourds++; return; }
       if (LEGERS[g]) { legers++; return; }
       sansPoids.push(nom);

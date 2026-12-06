@@ -364,7 +364,7 @@
 <script src="fiches-recues.js?v=3d102681" defer></script>
 <script src="tableur-export.js?v=c41750d9"></script>
 <script src="feuille-doc.js?v=a92f127a"></script>
-<script src="profil.js?v=f935fbc2"></script>
+<script src="profil.js?v=4c39503f"></script>
 <!-- Les échéances du salarié : l'inscription au registre depuis le contrat,
      et les dates qui suivent une embauche. -->
 <script src="echeances-salaries.js?v=b1495182"></script>
@@ -5863,7 +5863,8 @@
     var L = null;
     try { L = JSON.parse(localStorage.getItem("flotte-vehicules") || "null"); } catch (e) { L = null; }
     var GENRE = { pl: "poids lourd", vl: "véhicule léger", spl: "ensemble articulé",
-      remorque: "remorque", semi: "semi-remorque" };
+      remorque: "remorque", semi: "semi-remorque", rem: "remorque", vul: "utilitaire léger",
+      n2: "camion de 3,5 à 12 t", n3: "camion de plus de 12 t", tracteur: "tracteur routier" };
     return (L || []).filter(function (v) { return String(v.immat || "").trim(); })
       .map(function (v) {
         return [String(v.immat).trim(), GENRE[v.genre] || String(v.genre || ""),
@@ -5880,7 +5881,8 @@
     var L = null;
     try { L = JSON.parse(localStorage.getItem("flotte-vehicules") || "null"); } catch (e) { L = null; }
     var GENRE2 = { pl: "poids lourd", vl: "véhicule léger", spl: "ensemble articulé",
-      remorque: "remorque", semi: "semi-remorque" };
+      remorque: "remorque", semi: "semi-remorque", rem: "remorque", vul: "utilitaire léger",
+      n2: "camion de 3,5 à 12 t", n3: "camion de plus de 12 t", tracteur: "tracteur routier" };
     var plaque = (dit.match(/[A-Z]{2}-?\d{3}-?[A-Z]{2}/i) || [dit])[0]
       .toUpperCase().replace(/-/g, "");
     var v = null;
