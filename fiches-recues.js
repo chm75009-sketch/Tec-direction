@@ -23,13 +23,18 @@
   /* Sur les pages sans cadre (accueil, salariés, documents), le module
      travaille sans rien afficher : il range les fiches arrivées. */
   var hote = document.getElementById("fiches-recues");
+  /* LES FICHES À RANGER AVEC LES AUTRES LISTES (6 décembre 2026). Demande :
+     la liste des fiches reçues pas encore rangées se range avec « à valider »
+     et « à compléter », dans le volet des salariés. La page qui a ce second
+     cadre l'y reçoit ; ailleurs, elle reste dans le cadre des fiches reçues. */
+  var hote2 = document.getElementById("fiches-a-ranger");
   /* LE CHEF DE PARC SANS ACCÈS AUX CONDUCTEURS (27 novembre 2026) : les fiches
      reçues portent l'identité, le numéro de sécurité sociale et les papiers
      des chauffeurs. Elles ne s'écrivent pas dans sa page, même dans l'onglet
      masqué ; le module continue seulement de les ranger. */
   try {
     var role = (window.sessionStorage && window.sessionStorage.getItem("seance-role")) || ls.getItem("seance-role");
-    if (role === "parc" && ls.getItem("parc-conducteurs-visibles") !== "oui") hote = null;
+    if (role === "parc" && ls.getItem("parc-conducteurs-visibles") !== "oui") { hote = null; hote2 = null; }
   } catch (e) {}
   /* La clé du dossier ne vit que le temps de la séance, dans sessionStorage
      (4 décembre 2026). */
@@ -39,6 +44,15 @@
 
   var CLE_PRIV = "fiches-cle-privee", CLE_CODE = "fiches-code", CLE_FAITES = "fiches-reportees",
     CLE_RANGEES = "fiches-rangees", CLE_VERROU = "fiches-verrou";
+  /* DEUX FICHES DU MÊME SALARIÉ (6 décembre 2026). Demande : quand un salarié
+     a envoyé deux fiches, on compare. Mêmes réponses : une seule est gardée.
+     Réponses différentes : les deux restent en attente, les différences
+     montrées, jusqu'à ce que T.E.C ait vérifié ; aucune n'est rangée d'office,
+     même quand l'autre l'a été. « fiches-a-verifier » tient ces fiches, et le
+     partage la porte d'un appareil à l'autre. « fiches-urgences » tient, sur
+     l'appareil, les fiches en attente qui déclarent un permis suspendu ou
+     retiré : alerte-permis.js les affiche en tête des pages. */
+  var CLE_VERIF = "fiches-a-verifier", CLE_URG = "fiches-urgences";
   var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
   function ech(s) {
@@ -250,11 +264,209 @@
   window.FichesRecues = { retirer: retirer };
 
   /* ─── l'affichage ─── */
-  var ETAT = { liste: [], resumes: {}, ouvertes: {}, fiches: {}, msg: "", coches: {} };
+  var ETAT = { liste: [], resumes: {}, ouvertes: {}, fiches: {}, msg: "", coches: {}, doublons: {}, groupes: {} };
+
+  function cleNom(r) { return sansAccent(((r.nom || "") + " " + (r.prenom || "")).trim()); }
+  function isoDuJour(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function propre(v) { return String(v == null ? "" : v).trim(); }
+  /* Mêmes informations : toutes les réponses égales, sauf l'heure à laquelle
+     l'information sur les données a été lue. */
+  function memes(a, b) {
+    var ca = (a && a.champs) || {}, cb = (b && b.champs) || {}, K = {};
+    Object.keys(ca).concat(Object.keys(cb)).forEach(function (k) { K[k] = 1; });
+    return Object.keys(K).every(function (k) { return k === "rgpdLu" || propre(ca[k]) === propre(cb[k]); });
+  }
+  function heureDe(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return enFrancais(iso);
+    return enFrancais(isoDuJour(d)) + " à " + ("0" + d.getHours()).slice(-2) + " h " + ("0" + d.getMinutes()).slice(-2);
+  }
+  function suspenduDe(F) { return !!(F && F.champs && F.champs.suspendu === "oui"); }
+
+  /* Toutes les fiches en attente sont ouvertes (une fois par page) : la
+     comparaison et l'alerte du permis en ont besoin. */
+  function analyser() {
+    var faites = lire(CLE_FAITES, {});
+    var att = ETAT.liste.filter(function (it) { return !faites[it.id]; });
+    return att.reduce(function (pr, it) {
+      return pr.then(function () { return chargerFiche(it.id).then(null, function () { return null; }); });
+    }, Promise.resolve()).then(function () {
+      var G = {};
+      att.forEach(function (it) {
+        var r = ETAT.resumes[it.id] || {};
+        if (!r.nom || r.type === "gerant") return;
+        var k = cleNom(r); (G[k] = G[k] || []).push(it);
+      });
+      var verif = lire(CLE_VERIF, {}), chg = false;
+      ETAT.doublons = {}; ETAT.groupes = {};
+      Object.keys(G).forEach(function (k) {
+        var L = G[k];   /* du plus récent au plus ancien */
+        if (L.length < 2) return;
+        var lues = L.filter(function (it) { return ETAT.fiches[it.id] && !ETAT.fiches[it.id].erreur; });
+        var tete = L[0];
+        var pareilles = lues.length === L.length && L.slice(1).every(function (it) { return memes(ETAT.fiches[tete.id], ETAT.fiches[it.id]); });
+        if (pareilles) { L.slice(1).forEach(function (it) { ETAT.doublons[it.id] = tete.id; }); return; }
+        ETAT.groupes[k] = L;
+        L.forEach(function (it) { if (!verif[it.id]) { verif[it.id] = isoDuJour(new Date()); chg = true; } });
+      });
+      if (chg) garder(CLE_VERIF, verif);
+      var U = att.filter(function (it) { return !ETAT.doublons[it.id] && suspenduDe(ETAT.fiches[it.id]); }).map(function (it) {
+        var c = ETAT.fiches[it.id].champs;
+        return { id: it.id, nom: ((c.nom || "") + " " + (c.prenom || "")).trim(), quand: it.quand, retraitLe: c.retraitLe || "", retraitFin: c.retraitFin || "" };
+      });
+      garder(CLE_URG, U);
+      if (window.AlertePermis && window.AlertePermis.rendre) window.AlertePermis.rendre();
+    });
+  }
+  /* Une fiche tranchée (rangée ou supprimée) sort de la liste à vérifier. */
+  function tranchee(id) {
+    var v = lire(CLE_VERIF, {});
+    if (v[id]) { delete v[id]; garder(CLE_VERIF, v); }
+    var U = lire(CLE_URG, []);
+    if (U.some(function (u) { return u.id === id; })) {
+      garder(CLE_URG, U.filter(function (u) { return u.id !== id; }));
+      if (window.AlertePermis && window.AlertePermis.rendre) window.AlertePermis.rendre();
+    }
+  }
+  function enAttenteDeVerif(id) { return !!lire(CLE_VERIF, {})[id]; }
+
+  /* LA LISTE DES FICHES EN ATTENTE. Un salarié qui a envoyé deux fiches aux
+     réponses différentes n'y paraît qu'une fois ; ses envois identiques plus
+     anciens n'y paraissent pas. */
+  var LIB_DE = null;
+  function libDe(k) {
+    if (!LIB_DE) { LIB_DE = {}; LIB.forEach(function (l) { LIB_DE[l[0]] = l[1]; }); }
+    return LIB_DE[k] || k;
+  }
+  var URG = '<span class="fr-urg">Permis suspendu ou retiré, déclaré</span>';
+  function listeAttente(faites) {
+    var vus = {}, items = [];
+    ETAT.liste.forEach(function (it) {
+      if (ETAT.doublons[it.id]) return;
+      var r = ETAT.resumes[it.id] || {}, k = r.nom ? cleNom(r) : "";
+      if (k && ETAT.groupes[k] && !faites[it.id]) {
+        if (vus[k]) return;
+        vus[k] = 1; items.push({ g: k }); return;
+      }
+      items.push({ it: it });
+    });
+    if (!items.length) return { html: "", n: 0 };
+    var horsRegistre = ETAT.liste.filter(function (it) {
+      var r = ETAT.resumes[it.id] || {};
+      return !faites[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id) && !enAttenteDeVerif(it.id) && !ETAT.doublons[it.id];
+    });
+    var h = (hote2 ? "" : '<p class="fr-st">Reçues, pas encore rangées</p>');
+    if (horsRegistre.length) {
+      /* CHOISIR QUI INSCRIRE (5 décembre 2026) : une case devant chaque
+         salarié absent du registre, puis la sélection ou tous. */
+      var n = horsRegistre.filter(function (it) { return ETAT.coches[it.id]; }).length;
+      h += '<p class="fr-doux">Pas au registre : ' + horsRegistre.length + (horsRegistre.length > 1 ? " salariés" : " salarié") +
+        ". Cochez ceux à inscrire, ou inscrivez-les tous. Leur ligne sera en rouge au registre : la date d\'entrée, l\'emploi et le contrat restent à compléter.</p>" +
+        '<div class="fr-2"><button type="button" class="fr-b" data-fr="inscrire-coches"' + (n ? "" : " disabled") + ">Inscrire la sélection" + (n ? " (" + n + ")" : "") + "</button>" +
+        '<button type="button" class="fr-b second" data-fr="inscrire-tous">Tout inscrire (' + horsRegistre.length + ")</button></div>";
+    }
+    h += items.map(function (x) { return x.g ? ligneGroupe(x.g) : ligneFiche(x.it, faites); }).join("");
+    return { html: h, n: items.filter(function (x) { return x.g || !faites[x.it.id]; }).length };
+  }
+  function ligneFiche(it, faites) {
+    var r = ETAT.resumes[it.id] || {};
+    var nom = r.nom ? (r.nom + " " + (r.prenom || "")) : "Fiche reçue";
+    var fois = 1 + Object.keys(ETAT.doublons).filter(function (d) { return ETAT.doublons[d] === it.id; }).length;
+    var verif = !faites[it.id] && enAttenteDeVerif(it.id);
+    var sous = [r.profil === "pl" ? "poids lourd" : (r.profil === "leger" ? "pas poids lourd" : ""),
+      "reçue le " + enFrancais(it.quand), fois > 1 ? "envoyée " + fois + " fois, mêmes réponses" : "",
+      faites[it.id] ? "déjà reportée" : (verif ? "à vérifier : une autre fiche de ce salarié, aux réponses différentes, a déjà été traitée"
+        : (r.nom && !salarieDe(r, it.id) ? "à rattacher à un salarié du registre" : "en cours de rangement"))].filter(Boolean).join(" · ");
+    var cochable = !faites[it.id] && !verif && r.nom && r.type !== "gerant" && !salarieDe(r, it.id);
+    return '<div class="fr-it' + (faites[it.id] ? " fait" : "") + (cochable ? " fr-cochable" : "") + '">' +
+      (cochable ? '<label class="fr-coche"><input type="checkbox" data-coche="' + ech(it.id) + '"' + (ETAT.coches[it.id] ? " checked" : "") +
+        ' aria-label="Inscrire ' + ech(nom) + ' au registre"></label>' : "") +
+      '<button type="button" class="fr-ligne" data-fr="voir" data-id="' + ech(it.id) + '">' +
+      '<span class="fr-n">' + ech(nom) + (suspenduDe(ETAT.fiches[it.id]) ? URG : "") + '<small>' + ech(sous) + "</small></span><span class=\"fr-fl\">" +
+      (ETAT.ouvertes[it.id] ? "&#8963;" : "&#8964;") + "</span></button>" +
+      (ETAT.ouvertes[it.id] ? detail(it.id) : "") + "</div>";
+  }
+  function ligneGroupe(k) {
+    var L = ETAT.groupes[k], r = ETAT.resumes[L[0].id] || {}, cle = "g:" + k;
+    var nom = (r.nom || "") + " " + (r.prenom || "");
+    var urg = L.some(function (it) { return suspenduDe(ETAT.fiches[it.id]); });
+    var sous = L.length + " fiches aux réponses différentes, à vérifier avant de ranger";
+    var h = '<div class="fr-it fr-verif">' +
+      '<button type="button" class="fr-ligne" data-fr="voir" data-id="' + ech(cle) + '">' +
+      '<span class="fr-n">' + ech(nom) + (urg ? URG : "") + '<small>' + ech(sous) + "</small></span><span class=\"fr-fl\">" +
+      (ETAT.ouvertes[cle] ? "&#8963;" : "&#8964;") + "</span></button>";
+    if (ETAT.ouvertes[cle]) {
+      h += '<div class="fr-det">' + comparaison(L) +
+        '<p class="fr-doux">Vérifiez auprès du salarié, puis rangez la bonne fiche et supprimez l\'autre. Aucune des deux n\'est rangée d\'office.</p>' +
+        L.map(function (it, i) {
+          return '<p class="fr-ft">Fiche ' + (i + 1) + ", envoyée le " + ech(heureDe(it.quand)) + "</p>" + detail(it.id);
+        }).join("") + "</div>";
+    }
+    return h + "</div>";
+  }
+  /* Les réponses qui diffèrent, côte à côte. */
+  function comparaison(L) {
+    var F = L.map(function (it) { return (ETAT.fiches[it.id] && ETAT.fiches[it.id].champs) || {}; }), K = {};
+    F.forEach(function (c) { Object.keys(c).forEach(function (k) { K[k] = 1; }); });
+    var ordre = LIB.map(function (l) { return l[0]; });
+    var cles = Object.keys(K).filter(function (k) {
+      if (k === "rgpdLu" || k === "type") return false;
+      var v0 = propre(F[0][k]);
+      return F.some(function (c) { return propre(c[k]) !== v0; });
+    }).sort(function (a, b) { return (ordre.indexOf(a) + 1 || 999) - (ordre.indexOf(b) + 1 || 999); });
+    if (!cles.length) return '<p class="fr-doux">Les réponses ne se lisent pas toutes : ouvrez chaque fiche ci-dessous.</p>';
+    return '<p class="fr-st">Ce qui diffère</p><div class="fr-cmp"><table><thead><tr><th></th>' +
+      L.map(function (it, i) { return "<th>Fiche " + (i + 1) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      cles.map(function (k) {
+        var grave = k === "suspendu" && F.some(function (c) { return c.suspendu === "oui"; });
+        return "<tr" + (grave ? ' class="grave"' : "") + "><th>" + ech(libDe(k)) + "</th>" +
+          F.map(function (c) { var v = valeur(k, c[k]); return "<td>" + ech(v === "" ? "pas de réponse" : v) + "</td>"; }).join("") + "</tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+  /* Le cadre « Fiches reçues à ranger », dans le volet des salariés. */
+  function rendreRanger(faites) {
+    if (!hote2) return;
+    var A = listeAttente(faites);
+    if (!A.n && !ETAT.msg) { hote2.innerHTML = ""; return; }
+    var ouvert = ETAT.gR;
+    if (ouvert === undefined) {
+      try { ouvert = !!(JSON.parse(window.sessionStorage.getItem("salaries-volets") || "{}") || {}).ranger; } catch (e) { ouvert = false; }
+    }
+    var urg = lire(CLE_URG, []).length > 0;
+    hote2.innerHTML = '<details class="sous fr-ranger" data-acc="ranger"' + (ouvert ? " open" : "") + "><summary>" +
+      '<i class="dot ' + (urg ? "r" : "a") + '"></i><span class="sn">Fiches reçues à ranger</span><span class="sc">' + A.n + "</span></summary>" +
+      '<div class="sous-corps">' + (ETAT.msg ? '<p class="fr-msg">' + ech(ETAT.msg) + "</p>" : "") + A.html + "</div></details>";
+    var d = hote2.querySelector("details");
+    d.addEventListener("toggle", function () { ETAT.gR = d.open; });
+  }
+  /* Venu de l'alerte (salaries.html?ranger=<fiche>) : le volet et la fiche
+     s'ouvrent. */
+  var DEMANDE = null;
+  /* La page des salariés réécrit son adresse avant que ce module ne la lise :
+     le lien de l'alerte laisse aussi la fiche demandée dans la séance. */
+  try {
+    DEMANDE = new URLSearchParams(location.search).get("ranger") || window.sessionStorage.getItem("fiches-ranger-demande");
+    window.sessionStorage.removeItem("fiches-ranger-demande");
+  } catch (e) { DEMANDE = null; }
+  function ouvrirDemande() {
+    if (!DEMANDE || !hote2) return;
+    var id = DEMANDE; DEMANDE = null;
+    var cle = id;
+    Object.keys(ETAT.groupes).forEach(function (k) {
+      if (ETAT.groupes[k].some(function (it) { return it.id === id; })) cle = "g:" + k;
+    });
+    ETAT.ouvertes[cle] = true; ETAT.gR = true;
+    var acc = document.getElementById("acc-sal"); if (acc) acc.open = true;
+    window.setTimeout(function () {
+      var b = hote2.querySelector('[data-id="' + cle.replace(/"/g, "") + '"]');
+      if (b) b.scrollIntoView({ block: "start" });
+    }, 300);
+  }
 
   function rendre() {
-    if (!hote) return;
     var faites = lire(CLE_FAITES, {});
+    rendreRanger(faites);
+    if (!hote) return;
     var h = '<div class="fr-bloc"><div class="fr-tete"><span class="fr-t">Fiches reçues des salariés</span></div>';
     if (!lire(CLE_PRIV, null)) {
       h += '<p class="fr-doux">Un lien à mettre dans vos groupes WhatsApp : chaque salarié remplit sa fiche sur son téléphone, ' +
@@ -281,36 +493,7 @@
         '<p class="fr-auto">Vérifié automatiquement toutes les 30 secondes' + (ETAT.vu ? ", dernière fois à " + ETAT.vu : "") + ".</p>";
       if (ETAT.msg) h += '<p class="fr-msg">' + ech(ETAT.msg) + "</p>";
       h += suivi();
-      var attente = ETAT.liste;
-      if (!attente.length) {
-        h += "";
-      } else {
-        var horsRegistre = attente.filter(function (it) { var r = ETAT.resumes[it.id] || {}; return !faites[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id); });
-        h += '<p class="fr-st">Reçues, pas encore rangées</p>' +
-          (horsRegistre.length ? (function () {
-            /* CHOISIR QUI INSCRIRE (5 décembre 2026) : une case devant chaque
-               salarié absent du registre, puis la sélection ou tous. */
-            var n = horsRegistre.filter(function (it) { return ETAT.coches[it.id]; }).length;
-            return '<p class="fr-doux">Pas au registre : ' + horsRegistre.length + (horsRegistre.length > 1 ? " salariés" : " salarié") +
-              ". Cochez ceux à inscrire, ou inscrivez-les tous. Leur ligne sera en rouge au registre : la date d\'entrée, l\'emploi et le contrat restent à compléter.</p>" +
-              '<div class="fr-2"><button type="button" class="fr-b" data-fr="inscrire-coches"' + (n ? "" : " disabled") + ">Inscrire la sélection" + (n ? " (" + n + ")" : "") + "</button>" +
-              '<button type="button" class="fr-b second" data-fr="inscrire-tous">Tout inscrire (' + horsRegistre.length + ")</button></div>";
-          })() : "") +
-          attente.map(function (it) {
-          var r = ETAT.resumes[it.id] || {};
-          var nom = r.nom ? (r.nom + " " + (r.prenom || "")) : "Fiche reçue";
-          var sous = [r.profil === "pl" ? "poids lourd" : (r.profil === "leger" ? "pas poids lourd" : ""),
-            "reçue le " + enFrancais(it.quand), faites[it.id] ? "déjà reportée" : (r.nom && !salarieDe(r, it.id) ? "à rattacher à un salarié du registre" : "en cours de rangement")].filter(Boolean).join(" · ");
-          var cochable = !faites[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id);
-          return '<div class="fr-it' + (faites[it.id] ? " fait" : "") + (cochable ? " fr-cochable" : "") + '">' +
-            (cochable ? '<label class="fr-coche"><input type="checkbox" data-coche="' + ech(it.id) + '"' + (ETAT.coches[it.id] ? " checked" : "") +
-              ' aria-label="Inscrire ' + ech(nom) + ' au registre"></label>' : "") +
-            '<button type="button" class="fr-ligne" data-fr="voir" data-id="' + ech(it.id) + '">' +
-            '<span class="fr-n">' + ech(nom) + '<small>' + ech(sous) + "</small></span><span class=\"fr-fl\">" +
-            (ETAT.ouvertes[it.id] ? "&#8963;" : "&#8964;") + "</span></button>" +
-            (ETAT.ouvertes[it.id] ? detail(it.id) : "") + "</div>";
-        }).join("");
-      }
+      if (!hote2) h += listeAttente(faites);
     }
     hote.innerHTML = h + "</div>";
     Array.prototype.forEach.call(hote.querySelectorAll("details[data-g]"), function (d) {
@@ -643,6 +826,11 @@
       var R = lire(CLE_RANGEES, []);
       R.unshift({ id: id, sid: "direction", nom: qui + " (gérant)", le: faites[id], fait: F.fait });
       garder(CLE_RANGEES, R.slice(0, 30));
+      tranchee(id);
+      /* Les envois identiques de la même fiche partent avec elle. */
+      Object.keys(ETAT.doublons).forEach(function (d) {
+        if (ETAT.doublons[d] === id) { appel("DELETE", "depot/" + d).catch(function () {}); delete ETAT.doublons[d]; }
+      });
       return appel("DELETE", "depot/" + id).then(function () { return true; }, function () { return true; });
     });
   }
@@ -707,6 +895,11 @@
       var R = lire(CLE_RANGEES, []);
       R.unshift({ id: id, sid: sid, nom: ((c.nom || "") + " " + (c.prenom || "")).trim(), le: (function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); })(new Date()), fait: F.fait });
       garder(CLE_RANGEES, R.slice(0, 30));
+      tranchee(id);
+      /* Les envois identiques de la même fiche partent avec elle. */
+      Object.keys(ETAT.doublons).forEach(function (d) {
+        if (ETAT.doublons[d] === id) { appel("DELETE", "depot/" + d).catch(function () {}); delete ETAT.doublons[d]; }
+      });
       return appel("DELETE", "depot/" + id).then(function () { return true; }, function () { return true; });
     });
   }
@@ -725,7 +918,8 @@
     return L.reduce(function (pr, it) {
       return pr.then(function () {
         var r = ETAT.resumes[it.id];
-        if (r && r.type !== "gerant" && !salarieDe(r, it.id)) return null;   /* pas au registre : on ne télécharge pas */
+        if (enAttenteDeVerif(it.id) || ETAT.doublons[it.id]) return null;   /* deux fiches différentes : T.E.C tranche */
+        if (r && r.type !== "gerant" && !salarieDe(r, it.id)) return null;   /* pas au registre : on ne la range pas */
         return chargerFiche(it.id).then(function (F) { return ranger(it.id, F); })
           .then(function (ok) { if (ok) n++; }, function (e) {
             /* Un échec se dit, au lieu de laisser la fiche en attente sans
@@ -1296,13 +1490,14 @@
   window.addEventListener("pagehide", function () { if (EN_REPARATION) { try { ls.removeItem(VERROU_REP); } catch (e) {} } });
 
   /* ─── les gestes ─── */
-  if (hote) hote.addEventListener("change", function (ev) {
+  function surCoche(ev) {
     var c = ev.target; if (!c || !c.getAttribute || !c.getAttribute("data-coche")) return;
     var cid = c.getAttribute("data-coche");
     if (c.checked) ETAT.coches[cid] = 1; else delete ETAT.coches[cid];
     rendre();
-  });
-  if (hote) hote.addEventListener("click", function (ev) {
+  }
+  [hote, hote2].forEach(function (h) { if (h) h.addEventListener("change", surCoche); });
+  function surClic(ev) {
     var b = ev.target.closest ? ev.target.closest("[data-fr]") : null; if (!b) return;
     var q = b.getAttribute("data-fr"), id = b.getAttribute("data-id");
     if (q === "activer") {
@@ -1331,7 +1526,7 @@
       navigator.share({ title: "Fiche salarié T.E.C", text: "Merci de remplir votre fiche, avec les dates de votre congé de maternité et les photos de vos papiers :", url: lien() + "&m=1" }).catch(function () {});
     } else if (q === "voir") {
       ETAT.ouvertes[id] = !ETAT.ouvertes[id]; rendre();
-      if (ETAT.ouvertes[id] && !ETAT.fiches[id]) {
+      if (ETAT.ouvertes[id] && id.indexOf("g:") !== 0 && !ETAT.fiches[id]) {
         appel("GET", "depot/" + id).then(function (r) { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
           .then(ouvrir).then(function (F) { ETAT.fiches[id] = F; rendre(); },
             function () { ETAT.fiches[id] = { erreur: "Cette fiche ne s'ouvre pas sur cet appareil. Rouvrez la page dans un instant, le temps que le dossier se mette à jour." }; rendre(); });
@@ -1348,7 +1543,8 @@
     } else if (q === "inscrire" || q === "inscrire-tous" || q === "inscrire-coches") {
       var ids = q === "inscrire" ? [id] : ETAT.liste.filter(function (it) {
         var r = ETAT.resumes[it.id] || {}, fa = lire(CLE_FAITES, {});
-        return !fa[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id) && (q === "inscrire-tous" || ETAT.coches[it.id]);
+        return !fa[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id) && !enAttenteDeVerif(it.id) && !ETAT.doublons[it.id] &&
+          (q === "inscrire-tous" || ETAT.coches[it.id]);
       }).map(function (it) { return it.id; });
       if (!ids.length) return;
       ids.forEach(function (x) { delete ETAT.coches[x]; });
@@ -1369,7 +1565,7 @@
       });
       return;
     } else if (q === "rattacher") {
-      var sel = hote.querySelector('[data-sel="' + id + '"]');
+      var sel = document.querySelector('[data-sel="' + id + '"]');
       if (!sel || !sel.value) { ETAT.msg = "Choisissez d'abord le salarié dans la liste."; rendre(); return; }
       var lies = lire("fiches-rattachees", {}); lies[id] = sel.value; garder("fiches-rattachees", lies);
       q = "reporter";
@@ -1384,9 +1580,10 @@
       }, function () { ETAT.msg = "Le rangement n'a pas pu se faire. Réessayez."; rendre(); });
     } else if (q === "supprimer") {
       if (!window.confirm("Supprimer cette fiche reçue ? Pensez à la reporter d'abord.")) return;
-      appel("DELETE", "depot/" + id).then(function () { delete ETAT.fiches[id]; charger(); });
+      appel("DELETE", "depot/" + id).then(function () { delete ETAT.fiches[id]; tranchee(id); charger(); });
     }
-  });
+  }
+  [hote, hote2].forEach(function (h) { if (h) h.addEventListener("click", surClic); });
 
   function charger() {
     rendre();
@@ -1404,7 +1601,8 @@
         if (!it.resume || ETAT.resumes[it.id]) return null;
         return ouvrir(deB64(it.resume)).then(function (r) { ETAT.resumes[it.id] = r; }, function () {});
       }));
-    }).then(function () {
+    }).then(analyser).then(function () {
+      ouvrirDemande();
       rendre();
       return rangerTout().then(function (n) {
         var d = new Date(); ETAT.vu = ("0" + d.getHours()).slice(-2) + " h " + ("0" + d.getMinutes()).slice(-2);

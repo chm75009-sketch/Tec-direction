@@ -143,6 +143,9 @@
     "fiches-rangees": "liste",
     "fiches-reportees": "objet",
     "fiches-rattachees": "objet",
+    /* Les fiches d'un même salarié aux réponses différentes, qui attendent
+       que T.E.C tranche (fiches-recues.js, 6 décembre 2026). */
+    "fiches-a-verifier": "objet",
     "heures-reference": "objet",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,

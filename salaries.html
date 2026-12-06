@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=02c12be3"></script>
+<script src="synchro.js?v=93b5d20a"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=950dcf6c"></script>
@@ -36,11 +36,12 @@
 -->
 
 <link rel="stylesheet" href="style.css?v=f53b7146">
-<link rel="stylesheet" href="fiche-salarie.css?v=236c4e3b">
+<link rel="stylesheet" href="fiche-salarie.css?v=693fb5d3">
 <script src="droits.js?v=9e3215c6"></script>
 <script src="flotte.js?v=305995f8"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
-<script src="fiches-recues.js?v=3d102681" defer></script>
+<script src="fiches-recues.js?v=fc855fbc" defer></script>
+<script src="alerte-permis.js?v=4a41fc74" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=ef84888a"></script>
 <script src="echeances-salaries.js?v=b1495182"></script>
@@ -254,6 +255,8 @@
       <div class="acc-corps">
         <input type="search" class="cherche" id="acc-cherche" placeholder="Chercher un nom de famille" aria-label="Chercher un salarié" autocomplete="off">
         <div id="acc-res"></div>
+        <!-- les fiches reçues pas encore rangées, avec les autres listes (6 décembre 2026) -->
+        <div id="fiches-a-ranger"></div>
         <div id="sal-corps"></div>
       </div>
     </details>
@@ -602,6 +605,7 @@
   function chercherAcc() {
     var q = cle($("acc-cherche").value);
     $("sal-corps").hidden = !!q;
+    if ($("fiches-a-ranger")) $("fiches-a-ranger").hidden = !!q;
     if (!q) { $("acc-res").innerHTML = ""; return; }
     var L = parNom(PERSONNES.concat(ANCIENS).filter(function (p) { return famille(p).indexOf(q) === 0; }));
     if (!L.length && q.length >= 3) L = proches(q, 6);
