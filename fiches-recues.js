@@ -331,25 +331,14 @@
   function enAttenteDeVerif(id) { return !!lire(CLE_VERIF, {})[id]; }
 
   /* LA LISTE DES FICHES EN ATTENTE. Un salarié qui a envoyé deux fiches aux
-     réponses différentes n'y paraît qu'une fois ; ses envois identiques plus
+     réponses différentes y a deux lignes, une par fiche, chacune avec son
+     heure d'envoi (demande du 6 décembre 2026 : « il faut laisser 2 fiches
+     différentes, pas l'une dans l'autre »). Ses envois identiques plus
      anciens n'y paraissent pas. */
-  var LIB_DE = null;
-  function libDe(k) {
-    if (!LIB_DE) { LIB_DE = {}; LIB.forEach(function (l) { LIB_DE[l[0]] = l[1]; }); }
-    return LIB_DE[k] || k;
-  }
   var URG = '<span class="fr-urg">Permis suspendu ou retiré, déclaré</span>';
   function listeAttente(faites) {
-    var vus = {}, items = [];
-    ETAT.liste.forEach(function (it) {
-      if (ETAT.doublons[it.id]) return;
-      var r = ETAT.resumes[it.id] || {}, k = r.nom ? cleNom(r) : "";
-      if (k && ETAT.groupes[k] && !faites[it.id]) {
-        if (vus[k]) return;
-        vus[k] = 1; items.push({ g: k }); return;
-      }
-      items.push({ it: it });
-    });
+    var items = [];
+    ETAT.liste.forEach(function (it) { if (!ETAT.doublons[it.id]) items.push({ it: it }); });
     if (!items.length) return { html: "", n: 0 };
     var horsRegistre = ETAT.liste.filter(function (it) {
       var r = ETAT.resumes[it.id] || {};
@@ -365,18 +354,22 @@
         '<div class="fr-2"><button type="button" class="fr-b" data-fr="inscrire-coches"' + (n ? "" : " disabled") + ">Inscrire la sélection" + (n ? " (" + n + ")" : "") + "</button>" +
         '<button type="button" class="fr-b second" data-fr="inscrire-tous">Tout inscrire (' + horsRegistre.length + ")</button></div>";
     }
-    h += items.map(function (x) { return x.g ? ligneGroupe(x.g) : ligneFiche(x.it, faites); }).join("");
-    return { html: h, n: items.filter(function (x) { return x.g || !faites[x.it.id]; }).length };
+    h += items.map(function (x) { return ligneFiche(x.it, faites); }).join("");
+    return { html: h, n: items.filter(function (x) { return !faites[x.it.id]; }).length };
   }
   function ligneFiche(it, faites) {
     var r = ETAT.resumes[it.id] || {};
     var nom = r.nom ? (r.nom + " " + (r.prenom || "")) : "Fiche reçue";
     var fois = 1 + Object.keys(ETAT.doublons).filter(function (d) { return ETAT.doublons[d] === it.id; }).length;
     var verif = !faites[it.id] && enAttenteDeVerif(it.id);
+    var k = r.nom ? cleNom(r) : "", G = k && ETAT.groupes[k];
+    var rang = G ? G.length - G.map(function (x) { return x.id; }).indexOf(it.id) : 0;
     var sous = [r.profil === "pl" ? "poids lourd" : (r.profil === "leger" ? "pas poids lourd" : ""),
-      "reçue le " + enFrancais(it.quand), fois > 1 ? "envoyée " + fois + " fois, mêmes réponses" : "",
-      faites[it.id] ? "déjà reportée" : (verif ? "à vérifier : une autre fiche de ce salarié, aux réponses différentes, a déjà été traitée"
-        : (r.nom && !salarieDe(r, it.id) ? "à rattacher à un salarié du registre" : "en cours de rangement"))].filter(Boolean).join(" · ");
+      G ? "fiche " + rang + " sur " + G.length + ", reçue le " + heureDe(it.quand) : "reçue le " + enFrancais(it.quand),
+      fois > 1 ? "envoyée " + fois + " fois, mêmes réponses" : "",
+      faites[it.id] ? "déjà reportée" : (G ? "réponses différentes de son autre fiche : à vérifier, rien n'est rangé d'office"
+        : (verif ? "à vérifier : une autre fiche de ce salarié, aux réponses différentes, a déjà été traitée"
+        : (r.nom && !salarieDe(r, it.id) ? "à rattacher à un salarié du registre" : "en cours de rangement")))].filter(Boolean).join(" · ");
     var cochable = !faites[it.id] && !verif && r.nom && r.type !== "gerant" && !salarieDe(r, it.id);
     return '<div class="fr-it' + (faites[it.id] ? " fait" : "") + (cochable ? " fr-cochable" : "") + '">' +
       (cochable ? '<label class="fr-coche"><input type="checkbox" data-coche="' + ech(it.id) + '"' + (ETAT.coches[it.id] ? " checked" : "") +
@@ -385,43 +378,6 @@
       '<span class="fr-n">' + ech(nom) + (suspenduDe(ETAT.fiches[it.id]) ? URG : "") + '<small>' + ech(sous) + "</small></span><span class=\"fr-fl\">" +
       (ETAT.ouvertes[it.id] ? "&#8963;" : "&#8964;") + "</span></button>" +
       (ETAT.ouvertes[it.id] ? detail(it.id) : "") + "</div>";
-  }
-  function ligneGroupe(k) {
-    var L = ETAT.groupes[k], r = ETAT.resumes[L[0].id] || {}, cle = "g:" + k;
-    var nom = (r.nom || "") + " " + (r.prenom || "");
-    var urg = L.some(function (it) { return suspenduDe(ETAT.fiches[it.id]); });
-    var sous = L.length + " fiches aux réponses différentes, à vérifier avant de ranger";
-    var h = '<div class="fr-it fr-verif">' +
-      '<button type="button" class="fr-ligne" data-fr="voir" data-id="' + ech(cle) + '">' +
-      '<span class="fr-n">' + ech(nom) + (urg ? URG : "") + '<small>' + ech(sous) + "</small></span><span class=\"fr-fl\">" +
-      (ETAT.ouvertes[cle] ? "&#8963;" : "&#8964;") + "</span></button>";
-    if (ETAT.ouvertes[cle]) {
-      h += '<div class="fr-det">' + comparaison(L) +
-        '<p class="fr-doux">Vérifiez auprès du salarié, puis rangez la bonne fiche et supprimez l\'autre. Aucune des deux n\'est rangée d\'office.</p>' +
-        L.map(function (it, i) {
-          return '<p class="fr-ft">Fiche ' + (i + 1) + ", envoyée le " + ech(heureDe(it.quand)) + "</p>" + detail(it.id);
-        }).join("") + "</div>";
-    }
-    return h + "</div>";
-  }
-  /* Les réponses qui diffèrent, côte à côte. */
-  function comparaison(L) {
-    var F = L.map(function (it) { return (ETAT.fiches[it.id] && ETAT.fiches[it.id].champs) || {}; }), K = {};
-    F.forEach(function (c) { Object.keys(c).forEach(function (k) { K[k] = 1; }); });
-    var ordre = LIB.map(function (l) { return l[0]; });
-    var cles = Object.keys(K).filter(function (k) {
-      if (k === "rgpdLu" || k === "type") return false;
-      var v0 = propre(F[0][k]);
-      return F.some(function (c) { return propre(c[k]) !== v0; });
-    }).sort(function (a, b) { return (ordre.indexOf(a) + 1 || 999) - (ordre.indexOf(b) + 1 || 999); });
-    if (!cles.length) return '<p class="fr-doux">Les réponses ne se lisent pas toutes : ouvrez chaque fiche ci-dessous.</p>';
-    return '<p class="fr-st">Ce qui diffère</p><div class="fr-cmp"><table><thead><tr><th></th>' +
-      L.map(function (it, i) { return "<th>Fiche " + (i + 1) + "</th>"; }).join("") + "</tr></thead><tbody>" +
-      cles.map(function (k) {
-        var grave = k === "suspendu" && F.some(function (c) { return c.suspendu === "oui"; });
-        return "<tr" + (grave ? ' class="grave"' : "") + "><th>" + ech(libDe(k)) + "</th>" +
-          F.map(function (c) { var v = valeur(k, c[k]); return "<td>" + ech(v === "" ? "pas de réponse" : v) + "</td>"; }).join("") + "</tr>";
-      }).join("") + "</tbody></table></div>";
   }
   /* Le cadre « Fiches reçues à ranger », dans le volet des salariés. */
   function rendreRanger(faites) {
@@ -452,9 +408,6 @@
     if (!DEMANDE || !hote2) return;
     var id = DEMANDE; DEMANDE = null;
     var cle = id;
-    Object.keys(ETAT.groupes).forEach(function (k) {
-      if (ETAT.groupes[k].some(function (it) { return it.id === id; })) cle = "g:" + k;
-    });
     ETAT.ouvertes[cle] = true; ETAT.gR = true;
     var acc = document.getElementById("acc-sal"); if (acc) acc.open = true;
     window.setTimeout(function () {
@@ -1526,7 +1479,7 @@
       navigator.share({ title: "Fiche salarié T.E.C", text: "Merci de remplir votre fiche, avec les dates de votre congé de maternité et les photos de vos papiers :", url: lien() + "&m=1" }).catch(function () {});
     } else if (q === "voir") {
       ETAT.ouvertes[id] = !ETAT.ouvertes[id]; rendre();
-      if (ETAT.ouvertes[id] && id.indexOf("g:") !== 0 && !ETAT.fiches[id]) {
+      if (ETAT.ouvertes[id] && !ETAT.fiches[id]) {
         appel("GET", "depot/" + id).then(function (r) { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
           .then(ouvrir).then(function (F) { ETAT.fiches[id] = F; rendre(); },
             function () { ETAT.fiches[id] = { erreur: "Cette fiche ne s'ouvre pas sur cet appareil. Rouvrez la page dans un instant, le temps que le dossier se mette à jour." }; rendre(); });
