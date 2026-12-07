@@ -172,7 +172,9 @@
       /* LES FICHES PERDUES LE 4 DÉCEMBRE, À PART (7 décembre 2026) : une fiche
          rétablie après sa perte, et pas encore validée, n'est ni remplie ni à
          vérifier comme les autres ; elle est à faire remplir de nouveau. */
-      if (e === "orange" && f.recue && f.recue.reparee && rienLu(f)) e = "perdue";
+      /* Même règle que la page des salariés : une fiche du 4 décembre ou
+         d'avant, pas validée, est du lot perdu. */
+      if (e === "orange" && f.recue && String(f.recue.le || "") <= "2026-12-04") e = "perdue";
       if (attendus[p.sid]) e = "orange";
       p.etat = e; p.f = f; return p;
     });
@@ -219,7 +221,7 @@
       '<p class="fr-compte"><b>' + (G.orange.length + G.vert.length) + " sur " + E.length + "</b> salarié" +
       (E.length > 1 ? "s ont" : " a") + " rempli leur fiche.</p>" +
       groupe("orange", "À vérifier", true) + groupe("rouge", "Pas encore remplie", false) +
-      groupe("perdue", "Perdues le 4 décembre, à refaire remplir", false) + groupe("vert", "Validées", false);
+      groupe("perdue", "Perdues le 4 décembre", false) + groupe("vert", "Validées", false);
   }
 
   /* Supprimer une fiche rangée. Si elle mettait à jour une fiche précédente,

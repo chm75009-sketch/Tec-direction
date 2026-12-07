@@ -40,7 +40,7 @@
 <script src="droits.js?v=9e3215c6"></script>
 <script src="flotte.js?v=fe339e94"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
-<script src="fiches-recues.js?v=edc77cee" defer></script>
+<script src="fiches-recues.js?v=1f3f6cb7" defer></script>
 <script src="alerte-permis.js?v=3db2b900" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=ef84888a"></script>
@@ -476,16 +476,16 @@
     var f = ficheDe(p.id);
     if (!f.recue) return { k: "r" };
     if (f.validee && f.validee.id === f.recue.id) return { k: "v" };
-    /* LES FICHES PERDUES LE 4 DÉCEMBRE, À PART (7 décembre 2026). Une fiche
-       rétablie après sa perte n'est pas une fiche à valider : elle est à faire
-       remplir de nouveau. Dès que le salarié la renvoie, la nouvelle fiche
-       remplace la marque de fiche rétablie, et il passe dans « à valider » ou
-       « à compléter », comme les autres. */
-    if (f.recue.reparee && rienLu(f)) return { k: "p", le: f.recue.le };
-    var m = manques(p, f);
-    return m.length ? { k: "c", m: m } : { k: "a" };
+    /* DEUX SORTES DE FICHES REÇUES (7 décembre 2026). Demande : « la fiche à
+       compléter, tu oublies. Il y a la fiche reçue après le 4 décembre, c'est
+       à valider. Et toutes les fiches reçues avant le 4 décembre, et celle-là,
+       tu mets perdues ». Une fiche du 4 décembre ou d'avant, pas validée, va
+       dans « Fiches perdues le 4 décembre » ; toute autre fiche reçue, dans
+       « Fiches à valider ». */
+    if (String(f.recue.le || "") <= "2026-12-04") return { k: "p", le: f.recue.le };
+    return { k: "a" };
   }
-  var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["c", "Fiches à compléter"], ["r", "Fiches pas remplies"]];
+  var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["r", "Fiches pas remplies"]];
   /* LES FICHES PERDUES LE 4 DÉCEMBRE 2026, UNE LISTE FIXE (7 décembre 2026).
      Demande : « celles du 4 décembre, tu les mets à part, elles sont
      constantes, elles ne bougeront pas. Et celles que je vais recevoir, c'est
