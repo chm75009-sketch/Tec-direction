@@ -40,7 +40,7 @@
 <script src="droits.js?v=9e3215c6"></script>
 <script src="flotte.js?v=fe339e94"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
-<script src="fiches-recues.js?v=a4ed02d6" defer></script>
+<script src="fiches-recues.js?v=edc77cee" defer></script>
 <script src="alerte-permis.js?v=3db2b900" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=ef84888a"></script>
@@ -129,6 +129,7 @@
   details.sous .sous-corps{padding:0 8px 8px}
   details.sous details.sous{margin:8px 0 0}
   .dot{flex:none;width:11px;height:11px;border-radius:50%}
+  .dot.p{background:#7a5af5}
   .dot.v{background:#1e7b45}.dot.a{background:#d98e00}.dot.c{background:#e06c00}.dot.r{background:#b3261e}.dot.g{background:#b9c0c9}
   .nom-l{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #f0f1f3;
     padding:11px 6px;min-height:0;margin:0;font:400 15px/1.3 system-ui;color:var(--texte);cursor:pointer;border-radius:0}
@@ -463,14 +464,29 @@
     }
     return L;
   }
+  /* Une fiche rétablie dont aucune réponse n'a pu être relue sur la fiche
+     signée (même règle que fiches-recues.js). Celle dont les réponses ont
+     été relues n'est pas perdue : elle se vérifie comme les autres. */
+  function rienLu(f) {
+    var r = f.relue;
+    if (!r) return true;
+    return !!r.aRelire || !(Array.isArray(r.lus) && r.lus.length);
+  }
   function etatDe(p) {
     var f = ficheDe(p.id);
     if (!f.recue) return { k: "r" };
     if (f.validee && f.validee.id === f.recue.id) return { k: "v" };
+    /* LES FICHES PERDUES LE 4 DÉCEMBRE, À PART (7 décembre 2026). Une fiche
+       rétablie après sa perte n'est pas une fiche à valider : elle est à faire
+       remplir de nouveau. Dès que le salarié la renvoie, la nouvelle fiche
+       remplace la marque de fiche rétablie, et il passe dans « à valider » ou
+       « à compléter », comme les autres. */
+    if (f.recue.reparee && rienLu(f)) return { k: "p", le: f.recue.le };
     var m = manques(p, f);
     return m.length ? { k: "c", m: m } : { k: "a" };
   }
-  var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["c", "Fiches à compléter"], ["r", "Fiches pas remplies"]];
+  var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["c", "Fiches à compléter"], ["r", "Fiches pas remplies"],
+    ["p", "Fiches perdues, à refaire remplir"]];
   /* Les volets ouverts restent ouverts au retour d'une page. */
   var ACC = {};
   try { ACC = JSON.parse(sessionStorage.getItem("salaries-volets") || "{}") || {}; } catch (e) { ACC = {}; }
@@ -487,11 +503,13 @@
   function parNom(L) { return L.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, "fr"); }); }
   function groupeHtml(cle, titre, L) {
     var E = {}; ETATS.forEach(function (x) { E[x[0]] = []; });
-    parNom(L).forEach(function (p) { var e = etatDe(p); p._m = e.m; E[e.k].push(p); });
+    parNom(L).forEach(function (p) { var e = etatDe(p); p._m = e.m; p._le = e.le; E[e.k].push(p); });
     var corps = ETATS.map(function (x) {
       var G = E[x[0]];
       return sous(cle + "-" + x[0], x[1], G.length,
-        G.length ? G.map(function (p) { return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : ""); }).join("")
+        G.length ? G.map(function (p) {
+          return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : (x[0] === "p" ? "fiche du " + jj(p._le) + " perdue, à lui faire remplir de nouveau" : ""));
+        }).join("")
           : '<p class="acc-rien">Aucune pour l\'instant.</p>', '<i class="dot ' + x[0] + '"></i>');
     }).join("");
     /* Les fiches reçues pas encore rangées, cinquième liste du groupe

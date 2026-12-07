@@ -172,7 +172,7 @@
       /* LES FICHES PERDUES LE 4 DÉCEMBRE, À PART (7 décembre 2026) : une fiche
          rétablie après sa perte, et pas encore validée, n'est ni remplie ni à
          vérifier comme les autres ; elle est à faire remplir de nouveau. */
-      if (e === "orange" && f.recue && f.recue.reparee) e = "perdue";
+      if (e === "orange" && f.recue && f.recue.reparee && rienLu(f)) e = "perdue";
       if (attendus[p.sid]) e = "orange";
       p.etat = e; p.f = f; return p;
     });
@@ -928,8 +928,11 @@
   }
   function chargerFiche(id) {
     if (ETAT.fiches[id] && !ETAT.fiches[id].erreur) return Promise.resolve(ETAT.fiches[id]);
-    return appel("GET", "depot/" + id).then(function (r) { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
-      .then(ouvrir).then(function (F) { ETAT.fiches[id] = F; return F; });
+    /* Une fiche qui ne répond pas ne bloque pas les autres (7 décembre
+       2026) : au bout de 30 secondes, on passe à la suivante. */
+    var attente = new Promise(function (ok, non) { window.setTimeout(function () { non(new Error("délai dépassé")); }, 30000); });
+    return Promise.race([appel("GET", "depot/" + id).then(function (r) { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
+      .then(ouvrir).then(function (F) { ETAT.fiches[id] = F; return F; }), attente]);
   }
   /* Une seule fois à la fois sur l'appareil, même si deux pages sont ouvertes. */
   function rangerTout() {
