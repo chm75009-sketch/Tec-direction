@@ -1510,6 +1510,93 @@
       return null;
     });
   }
+  /* RETROUVER SES PIÈCES DANS LA CORBEILLE DU SERVEUR (7 décembre 2026).
+     Demande : un bouton qui cherche dans la corbeille les documents et la
+     fiche d'un salarié, et les remet dans sa page. Deux corbeilles :
+     - celle des documents partagés (synchro.js, Synchro.retrouverDocs) ;
+     - celle des fiches envoyées par les salariés, gardées trente jours après
+       leur rangement : chaque fiche y est relue, et celles de ce salarié
+       rendent leurs photos et leur fiche signée absentes de ses documents,
+       et leurs réponses aux cases restées vides.
+     Rien n'est effacé ni remplacé : une pièce déjà là, une case déjà
+     remplie, une validation, restent comme elles sont. */
+  function retrouver(sid, parler) {
+    parler = parler || dire;
+    var rub = "salarie-" + sid, bilan = { docs: [], deja: 0, fiches: 0, cases: 0 };
+    var R = lire(CLE_RANGEES, []) || [], parId = {};
+    R.forEach(function (e) { if (e && e.id) parId[e.id] = e; });
+    var sal = null;
+    registre().forEach(function (s) { if (sidDe(s) === sid) sal = s; });
+    var qui = sal ? ((sal.nom || "").trim() + " " + (sal.pre || "").trim()).trim() : sid.replace(/-/g, " ").toUpperCase();
+    /* Les noms des pièces que le partage vient de remettre ou savait déjà
+       là : la fiche de la corbeille ne les repose pas une seconde fois. */
+    var connues = {};
+    var docsServeur = window.Synchro && window.Synchro.retrouverDocs
+      ? window.Synchro.retrouverDocs(rub, parler).then(function (b) {
+          bilan.docs = bilan.docs.concat(b.remis || []); bilan.deja += (b.deja || []).length;
+          (b.remis || []).concat(b.deja || []).forEach(function (n) { connues[n] = 1; });
+        })
+      : Promise.resolve();
+    return docsServeur.then(function () {
+      parler("Lecture des fiches gardées à la corbeille...");
+      return appel("GET", "corbeille").then(function (r) { return r.ok ? r.json() : []; }, function () { return []; });
+    }).then(function (L) {
+      /* Les fiches rangées pour un autre salarié ne sont pas ouvertes. */
+      L = (L || []).filter(function (x) { return x && x.id && (!parId[x.id] || parId[x.id].sid === sid); });
+      var siennes = [];
+      return L.reduce(function (pr, x, i) {
+        return pr.then(function () {
+          parler("Lecture des fiches gardées à la corbeille : " + (i + 1) + " sur " + L.length + "...");
+          return appel("GET", "corbeille/" + x.id).then(function (r) { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
+            .then(ouvrir).then(function (F) {
+              if (!F || !F.champs || F.champs.type === "gerant") return;
+              var s = salarieDe(F.champs, x.id);
+              if (s && sidDe(s) === sid) siennes.push({ id: x.id, F: F });
+            }).catch(function () {});
+        });
+      }, Promise.resolve()).then(function () { return siennes; });
+    }).then(function (siennes) {
+      bilan.fiches = siennes.length;
+      if (!siennes.length || !window.Documents) return;
+      /* La plus récente d'abord : c'est elle qui remplit les cases vides. */
+      siennes.sort(function (a, b) { return String(b.F.fait || "") < String(a.F.fait || "") ? -1 : 1; });
+      return window.Documents.liste(rub).then(function (D) {
+        var noms = {};
+        D.forEach(function (d) { noms[String(d.nom || "")] = 1; });
+        function poser(nom, sorte, type, blob) {
+          if (connues[nom]) return Promise.resolve();
+          if (noms[nom]) { bilan.deja++; return Promise.resolve(); }
+          noms[nom] = 1;
+          return window.Documents.enregistrer(rub, { nom: nom, sorte: sorte, type: type, contenu: blob })
+            .then(function () { bilan.docs.push(nom); });
+        }
+        return siennes.reduce(function (pr, x) {
+          var F = x.F, quand = enFrancais(F.fait);
+          return pr.then(function () {
+            return Object.keys(F.photos || {}).reduce(function (p2, k) {
+              var p = F.photos[k];
+              return p2.then(function () { return blobDe(p.image); }).then(function (b) {
+                return poser(qui + ", " + p.titre.charAt(0).toLowerCase() + p.titre.slice(1) + " (" + quand + ").jpg", "depose", "image/jpeg", b);
+              });
+            }, Promise.resolve());
+          }).then(function () { return ficheImage(F); }).then(function (b) {
+            return poser(qui + ", fiche chauffeur signée (" + quand + ").png", "produit", "image/png", b);
+          }).then(function () {
+            var T = lire("flotte-conducteurs", {}) || {}, f = T[sid] || {}, c = F.champs || {}, n = 0;
+            var avant = JSON.stringify(f);
+            CHAMPS_FICHE.forEach(function (k) {
+              if (c[k] != null && c[k] !== "" && (f[k] == null || f[k] === "")) { f[k] = c[k]; n++; }
+            });
+            /* Une fiche rétablie vide le 4 décembre redevient la fiche reçue. */
+            if (!f.recue || f.recue.reparee) { f.recue = { le: F.fait, id: x.id }; delete f.relue; }
+            if (JSON.stringify(f) !== avant) { T[sid] = f; garder("flotte-conducteurs", T); }
+            bilan.cases += n;
+          });
+        }, Promise.resolve());
+      });
+    }).then(function () { return bilan; });
+  }
+  window.FichesRecues.retrouver = retrouver;
   window.FichesRecues.fouiller = fouiller;
   window.FichesRecues.reparer = reparer;
   window.FichesRecues.relire = relire;

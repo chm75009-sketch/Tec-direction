@@ -1943,6 +1943,46 @@
     });
   }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermerGrand(); });
+  /* LA CORBEILLE DU SERVEUR (7 décembre 2026) : sous ses photos, un bouton
+     qui va chercher ses pièces et sa fiche retirées depuis moins de trente
+     jours, et les remet dans sa page (fiches-recues.js, « retrouver »). Le
+     résultat se dit sous le bouton, et reste dit après le rechargement de la
+     page quand des réponses ont été remises dans ses cases. */
+  function corbeille(hote, z, sid) {
+    if (!window.FichesRecues || !window.FichesRecues.retrouver) return;
+    var CLE = "corbeille-dit-" + sid, deja = "";
+    try { deja = window.sessionStorage.getItem(CLE) || ""; window.sessionStorage.removeItem(CLE); } catch (e) {}
+    z.insertAdjacentHTML("beforeend", '<div class="fn-corb"><button type="button" class="second" data-corbeille>' +
+      "Chercher ses pièces dans la corbeille du serveur</button>" +
+      '<p class="fn-rien" data-corbeille-dit' + (deja ? "" : " hidden") + ">" + ech(deja) + "</p></div>");
+    var b = z.querySelector("[data-corbeille]"), dit = z.querySelector("[data-corbeille-dit]");
+    b.addEventListener("click", function () {
+      b.disabled = true; dit.hidden = false;
+      var parler = function (t) { dit.textContent = t; };
+      parler("Recherche...");
+      window.FichesRecues.retrouver(sid, parler).then(function (r) {
+        var n = r.docs.length, t = "";
+        if (n) t = n + (n > 1 ? " pièces retrouvées et remises" : " pièce retrouvée et remise") + " dans sa page.";
+        if (r.cases) t += (t ? " " : "") + r.cases + (r.cases > 1 ? " réponses de sa fiche remises" : " réponse de sa fiche remise") + " dans les cases vides.";
+        if (!t) t = r.deja ? "Les pièces gardées à la corbeille sont déjà toutes dans sa page."
+          : "La corbeille du serveur ne garde aucune de ses pièces ni de sa fiche.";
+        if (r.cases) {
+          try { window.sessionStorage.setItem(CLE, t); } catch (e) {}
+          window.location.reload();
+          return;
+        }
+        if (n) {
+          try { window.sessionStorage.setItem(CLE, t); } catch (e) {}
+          remplirPhotos(hote, sid);
+          return;
+        }
+        parler(t); b.disabled = false;
+      }, function (e) {
+        parler("La recherche n'a pas pu se faire (" + String((e && e.message) || e || "erreur").slice(0, 80) + "). Réessayez dans un instant.");
+        b.disabled = false;
+      });
+    });
+  }
   /* SES PHOTOS ET SA SIGNATURE : les images rangées dans son coffre fort par
      sa fiche, en vignettes. Une vignette ouvre la pièce en grand. */
   function remplirPhotos(hote, sid) {
@@ -1974,6 +2014,7 @@
         return '<a class="fn-vig" href="' + vers + '" data-grand="' + ech(d.id) + '"><img alt="" data-img="' + ech(d.id) + '"><span>' +
           ech(String(d.nom || "").replace(/\s*\([^)]*\)\s*\.(jpe?g|png)$/i, "").replace(/\.(jpe?g|png)$/i, "")) + "</span></a>";
       }).join("") + "</div>";
+      corbeille(hote, z, sid);
       [z, zs].forEach(function (q) {
         if (!q) return;
         Array.prototype.forEach.call(q.querySelectorAll("[data-img]"), function (im) {

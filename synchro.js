@@ -894,7 +894,11 @@
       if (manquants.length > 20) manquants.forEach(function (u) { delete connus[u]; });
       Object.keys(etat.docs).forEach(function (u) {
         var s = etat.docs[u];
-        if (s.supprime || ici[u]) return;
+        /* Retiré pour tous : il n'est plus « connu » ici. S'il revient un
+           jour de la corbeille, il sera reçu, pas retiré de nouveau
+           (7 décembre 2026). */
+        if (s.supprime) { delete connus[u]; return; }
+        if (ici[u]) return;
         if (connus[u]) {
           /* Partagé, puis retiré ici : on le retire de l'espace commun. */
           suite = suite.then(function () {
@@ -1063,8 +1067,121 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);
   else demarrer();
 
+  /* LA CORBEILLE DU SERVEUR (7 décembre 2026). Demande : les photos d'un
+     salarié revenues après le 4 décembre, puis disparues de nouveau. Depuis
+     le 5 décembre, le serveur garde trente jours chaque document retiré
+     (« corbeille:doc:… ») et une copie de l'état commun par jour et par heure.
+     La corbeille ne garde que le contenu : le nom et la rubrique du document
+     se relisent dans les copies de l'état, de la plus récente à la plus
+     ancienne. Les documents de la rubrique demandée, retirés et pas revenus
+     depuis, sont remis sur le serveur et inscrits de nouveau dans l'état
+     commun : tous les appareils les reçoivent au partage suivant. Rien n'est
+     effacé ni remplacé. */
+  function lireJSON(buf) {
+    try { return JSON.parse(new TextDecoder().decode(buf || new ArrayBuffer(0)) || "null"); } catch (e) { return null; }
+  }
+  function retrouverDocs(rubrique, dire) {
+    dire = dire || function () {};
+    var E, info = {}, bilan = { corbeille: 0, trouves: 0, remis: [], deja: [] };
+    return preparer().then(function (pret) {
+      E = pret && ESPACES.filter(function (x) { return x.nom === "commun"; })[0];
+      if (!E) throw new Error("le partage n'est pas ouvert sur cet appareil");
+      return Promise.resolve(enCours).catch(function () {});
+    }).then(function () {
+      dire("Lecture de la corbeille du serveur...");
+      return appel(E, "GET", "sauvegardes");
+    }).then(function (buf) {
+      var L = lireJSON(buf) || [];
+      var corb = L.filter(function (x) { return /^corbeille:doc:[0-9a-f]{32}$/.test(x.nom); }).map(function (x) { return x.nom.slice(14); });
+      var saus = L.filter(function (x) { return /^sauvegarde:etat:/.test(x.nom); }).map(function (x) { return x.nom; }).sort().reverse();
+      bilan.corbeille = corb.length;
+      var reste = corb.slice();
+      return saus.reduce(function (pr, nom, i) {
+        return pr.then(function () {
+          if (!reste.length) return;
+          dire("Lecture des copies du serveur : " + (i + 1) + " sur " + saus.length + "...");
+          return appel(E, "GET", nom).then(function (b) {
+            if (!b) return;
+            return dechiffrer(E, b).then(function (c) {
+              var D = (lireJSON(c) || {}).docs || {};
+              reste = reste.filter(function (u) {
+                var s = D[u];
+                if (s && !s.supprime && s.rubrique) { info[u] = s; return false; }
+                return true;
+              });
+            });
+          }).catch(function () {});
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      var miens = Object.keys(info).filter(function (u) { return info[u].rubrique === rubrique; });
+      bilan.trouves = miens.length;
+      if (!miens.length) return null;
+      /* Le reste se fait seul : aucun partage ne doit écrire l'état pendant
+         qu'on le relit et le réécrit. */
+      var travail = Promise.resolve(enCours).catch(function () {}).then(function () {
+        return lireEtat(E);
+      }).then(function (etat) {
+        var presents = {};
+        Object.keys(etat.docs).forEach(function (u) {
+          var s = etat.docs[u];
+          if (s && !s.supprime && s.rubrique === rubrique) presents[s.nom] = 1;
+        });
+        var aRemettre = miens.filter(function (u) {
+          var s = etat.docs[u], la = (s && !s.supprime) || presents[info[u].nom];
+          if (la) bilan.deja.push(info[u].nom);
+          return !la;
+        });
+        var faits = [];
+        return aRemettre.reduce(function (pr, u, i) {
+          return pr.then(function () {
+            dire("Remise de ses pièces : " + (i + 1) + " sur " + aRemettre.length + "...");
+            return appel(E, "GET", "corbeille:doc:" + u).then(function (b) {
+              if (!b) return;
+              return appel(E, "PUT", "doc/" + u, new Uint8Array(b)).then(function () { faits.push(u); });
+            }).catch(function () {});
+          });
+        }, Promise.resolve()).then(function () {
+          if (!faits.length) return null;
+          /* L'état relu juste avant d'être réécrit : un autre appareil a pu
+             l'écrire pendant la remise. */
+          return lireEtat(E).then(function (e2) {
+            faits.forEach(function (u) {
+              var s = {};
+              Object.keys(info[u]).forEach(function (k) { s[k] = info[u][k]; });
+              s.t = Date.now();
+              e2.docs[u] = s;
+              bilan.remis.push(info[u].nom);
+            });
+            return ecrireEtat(E, e2);
+          });
+        });
+      });
+      enCours = travail.then(function () { enCours = null; }, function (e) { enCours = null; throw e; });
+      return enCours;
+    }).then(function () {
+      if (!bilan.remis.length) return bilan;
+      dire("Réception de ses pièces sur cet appareil...");
+      /* Le partage reçoit les pièces remises ; on vérifie qu'elles sont bien
+         arrivées ici, et l'on relance s'il en manque (trois fois au plus). */
+      var essai = function (n) {
+        return Promise.resolve(enCours).catch(function () {}).then(function () {
+          return synchroniser(false);
+        }).then(function () { return tousLesDocs(); }).then(function (L) {
+          var ici = {};
+          (L || []).forEach(function (d) { if (d.rubrique === rubrique) ici[d.nom] = 1; });
+          bilan.recus = bilan.remis.filter(function (nom) { return ici[nom]; }).length;
+          if (bilan.recus < bilan.remis.length && n < 3) return essai(n + 1);
+          return bilan;
+        });
+      };
+      return essai(1);
+    });
+  }
+
   window.Synchro = {
     maintenant: function () { return synchroniser(false); },
+    retrouverDocs: retrouverDocs,
     pret: function () { return premier; },
     /* Les marques de retrait d'une donnée fusionnée : entrées retirées (x)
        et fiches supprimées (f), avec leur heure. */
