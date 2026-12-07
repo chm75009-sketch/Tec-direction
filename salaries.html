@@ -45,7 +45,7 @@
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=ef84888a"></script>
 <script src="echeances-salaries.js?v=b1495182"></script>
-<script src="barre.js?v=f598a7b2"></script>
+<script src="barre.js?v=e390d564"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
   main.wrap{max-width:560px;padding-bottom:var(--e7)}
@@ -245,10 +245,6 @@
     <details class="acc acc-ech" id="acc-ech" data-acc="ech">
       <summary><span class="ai">⏰</span><span class="at"><b>Échéances</b><span id="ech-res"></span></span></summary>
       <div class="acc-corps" id="ech-corps"></div>
-    </details>
-    <details class="acc" id="acc-dir" data-acc="dir">
-      <summary><span class="ai">👔</span><span class="at"><b>La direction</b><span id="dir-res"></span></span></summary>
-      <div class="acc-corps" id="dir-corps"></div>
     </details>
     <details class="acc" id="acc-sal" data-acc="sal">
       <summary><span class="ai">👥</span><span class="at"><b id="sal-titre">Les salariés</b><span>roulants, non roulants, anciens</span></span></summary>
@@ -559,50 +555,9 @@
       return sous("ech-" + g[0], g[1], L.length, L.length ? L.map(ligneEch).join("") : '<p class="acc-rien">Aucune.</p>',
         '<i class="dot ' + g[2] + '"></i>');
     }).join("");
-    /* LA DIRECTION (29 novembre 2026) : la fiche du gérant en entier, ses
-       réponses, ses photos et sa signature, comme celle d'un salarié. Avant
-       qu'il la remplisse, les cases sont là, vides. */
-    var D = {};
-    try { D = JSON.parse(localStorage.getItem("direction-entreprise") || "{}") || {}; } catch (e) { D = {}; }
-    var g = D.gerant || {}, pr = profil(), rempli = !!g.recue;
-    var qui = ((g.prenom || "") + " " + (g.nom || "")).trim() || net(pr.responsableNom);
-    $("dir-res").textContent = (qui ? qui + ", " : "le gérant, ") + (rempli ? "fiche remplie le " + jj(g.recue.le) : "fiche pas remplie");
-    function vu(v, k) {
-      if (!net(v)) return "";
-      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return jj(v);
-      if (k === "sexe") return v === "F" ? "Femme" : (v === "M" ? "Homme" : v);
-      if (v === "oui") return "Oui"; if (v === "non") return "Non";
-      return v;
-    }
-    var CH = [["nom", "Nom"], ["prenom", "Prénom"], ["sexe", "Sexe"], ["nais", "Date de naissance"], ["naisLieu", "Lieu de naissance"],
-      ["nat", "Nationalité"], ["adresse", "Adresse"], ["tel", "Téléphone"], ["courriel", "Adresse e-mail"], ["fonction", "Fonction"],
-      ["gestionnaire", "Gestionnaire de transport"], ["attNum", "Attestation de capacité, numéro"], ["attDate", "Attestation délivrée le"],
-      ["carteEnt", "Carte entreprise"], ["carteEntNum", "Carte entreprise, numéro"], ["carteEntFin", "Carte entreprise, jusqu'au"]];
-    $("dir-corps").innerHTML = (rempli ? '<p class="acc-rien">Fiche remplie et signée le ' + ech(jj(g.recue.le)) + ".</p>"
-        : '<p class="acc-rien">Le gérant n\'a pas encore rempli sa fiche. Son lien est dans « Faire remplir une fiche ».</p>') +
-      '<div class="dir-tab">' + CH.filter(function (c) { return !(g.carteEnt === "non" && /^carteEnt.+/.test(c[0])); }).map(function (c) {
-        var v = vu(g[c[0]], c[0]);
-        return '<div class="val"><span>' + ech(c[1]) + "</span>" + (v ? "<b>" + ech(v) + "</b>" : '<i class="dir-vide">à remplir</i>') + "</div>";
-      }).join("") + "</div>" +
-      '<p class="fr-st dir-st">Ses photos et sa signature</p><div class="dir-ph" id="dir-ph"><p class="acc-rien">' +
-      (rempli ? "Recherche..." : "Aucune photo pour l'instant.") + "</p></div>" +
-      (rempli ? '<a class="btn-acte b2" href="mes-documents.html?r=direction">Son coffre fort</a>' : "");
-    if (rempli && window.Documents) window.Documents.liste("direction").then(function (L) {
-      L = L.filter(function (d) { return /^image\//.test(d.type || "") && String(d.nom || "").indexOf("remplacée") < 0; });
-      var h = $("dir-ph"); if (!h) return;
-      if (!L.length) { h.innerHTML = '<p class="acc-rien">Aucune photo trouvée sur cet appareil.</p>'; return; }
-      h.innerHTML = "";
-      L.forEach(function (d) {
-        window.Documents.lire(d.id).then(function (x) {
-          if (!x || !x.contenu) return;
-          var u = URL.createObjectURL(x.contenu), sig = /signée/.test(d.nom || "");
-          var bt = document.createElement("button");
-          bt.type = "button"; bt.className = "dir-v" + (sig ? " sig" : ""); bt.setAttribute("data-grand", u);
-          bt.innerHTML = '<img alt="" src="' + u + '"><span>' + ech(String(d.nom || "").replace(/\.(png|jpg)$/i, "").replace(/^[^,]*, /, "")) + "</span>";
-          if (sig) h.appendChild(bt); else h.insertBefore(bt, h.firstChild);
-        });
-      });
-    });
+    /* LA DIRECTION a sa propre page depuis le 7 décembre 2026 (direction.html),
+       au-dessus de « Salariés » dans le menu : « ne la mets pas avec les
+       salariés mais à part ». */
     /* Sans partage (hors du site du client), il n'y a pas de lien à envoyer. */
     var partage = false;
     try { partage = !!sessionStorage.getItem("synchro-cle"); } catch (e) {}

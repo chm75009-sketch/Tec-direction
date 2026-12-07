@@ -44,6 +44,8 @@
     { page: "index.html", nom: "Accueil" },
     { page: "auditer.html", nom: "Audit et conformité" },
     { page: "gerer.html", nom: "Gestion du quotidien" },
+    /* La direction à part, au-dessus des salariés (7 décembre 2026). */
+    { page: "direction.html", nom: "La direction" },
     { page: "salaries.html", nom: "Salariés" },
     { page: "controle-urssaf.html", nom: "Contrôle URSSAF" },
     { page: "registre.html", nom: "Registre du personnel" },
