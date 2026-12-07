@@ -485,8 +485,18 @@
     var m = manques(p, f);
     return m.length ? { k: "c", m: m } : { k: "a" };
   }
-  var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["c", "Fiches à compléter"], ["r", "Fiches pas remplies"],
-    ["p", "Fiches perdues, à refaire remplir"]];
+  var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["c", "Fiches à compléter"], ["r", "Fiches pas remplies"]];
+  /* LES FICHES PERDUES LE 4 DÉCEMBRE 2026, UNE LISTE FIXE (7 décembre 2026).
+     Demande : « celles du 4 décembre, tu les mets à part, elles sont
+     constantes, elles ne bougeront pas. Et celles que je vais recevoir, c'est
+     à valider ». Ce sont les dix-sept salariés dont la fiche a été perdue et
+     n'a pu être relue (message « n'a pas pu être enregistrée » du
+     5 décembre). La liste ne change plus : un salarié qui renvoie sa fiche y
+     reste, et sa nouvelle fiche va dans « à valider ». Une fiche rétablie
+     encore vide n'est dans aucune autre liste. */
+  var PERDUES_4_DECEMBRE = ["alfa-zakaria", "attigui-nouri", "benzerouk-yani", "benzitouni-hamed", "bouabdellaoui-nabil",
+    "dahouz-abdelhaq", "diag-nabil", "diarra-mamadou", "gil-antunes-nihal", "gssime-younes", "nanai-mohamed",
+    "ndedi-koum-emmanuel", "pesovic-lachgar-redwane", "servais-lyannis", "tahir-ahsan", "clouqueur-andrea", "langlois-jordan"];
   /* Les volets ouverts restent ouverts au retour d'une page. */
   var ACC = {};
   try { ACC = JSON.parse(sessionStorage.getItem("salaries-volets") || "{}") || {}; } catch (e) { ACC = {}; }
@@ -502,16 +512,20 @@
   }
   function parNom(L) { return L.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, "fr"); }); }
   function groupeHtml(cle, titre, L) {
-    var E = {}; ETATS.forEach(function (x) { E[x[0]] = []; });
+    var E = { p: [] }; ETATS.forEach(function (x) { E[x[0]] = []; });
     parNom(L).forEach(function (p) { var e = etatDe(p); p._m = e.m; p._le = e.le; E[e.k].push(p); });
     var corps = ETATS.map(function (x) {
       var G = E[x[0]];
       return sous(cle + "-" + x[0], x[1], G.length,
         G.length ? G.map(function (p) {
-          return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : (x[0] === "p" ? "fiche du " + jj(p._le) + " perdue, à lui faire remplir de nouveau" : ""));
+          return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : "");
         }).join("")
           : '<p class="acc-rien">Aucune pour l\'instant.</p>', '<i class="dot ' + x[0] + '"></i>');
     }).join("");
+    var perdues = parNom(L.filter(function (p) { return PERDUES_4_DECEMBRE.indexOf(p.id) >= 0 || E.p.indexOf(p) >= 0; }));
+    corps += sous(cle + "-p4", "Fiches perdues le 4 décembre", perdues.length,
+      perdues.length ? perdues.map(function (p) { return ligneNom(p, ""); }).join("") : '<p class="acc-rien">Aucune.</p>',
+      '<i class="dot p"></i>');
     /* Les fiches reçues pas encore rangées, cinquième liste du groupe
        (6 décembre 2026) : fiches-recues.js la remplit. */
     corps += '<div class="fr-place" data-ranger="' + cle + '"></div>';
