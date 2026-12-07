@@ -88,26 +88,62 @@
     if (document.getElementById("alerte-permis-style")) return;
     var st = document.createElement("style");
     st.id = "alerte-permis-style";
+    /* UNE LIGNE, PAS UN PANNEAU (6 décembre 2026) : « tu n'es pas obligé de
+       le faire en très très gros ». Le premier nom, le nombre des autres ; on
+       la touche pour voir le détail. */
     st.textContent =
-      "#alerte-permis{margin:12px 0 16px;padding:14px 16px;border-radius:14px;background:#b3261e;color:#fff;" +
-      "box-shadow:0 2px 10px rgba(179,38,30,.25);font:400 15px/1.45 system-ui}" +
-      "#alerte-permis .ap-t{display:block;margin:0 0 8px;font:800 16px/1.3 system-ui;letter-spacing:.02em;text-transform:uppercase}" +
-      "#alerte-permis .ap-l{display:block;margin:8px 0 0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.14);" +
+      "#alerte-permis{margin:10px 0 12px;border-radius:12px;background:#b3261e;color:#fff;font:400 14.5px/1.4 system-ui}" +
+      "#alerte-permis>summary{list-style:none;display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;" +
+      "min-height:0;margin:0;color:#fff;font:700 15px/1.3 system-ui}" +
+      "#alerte-permis>summary::-webkit-details-marker{display:none}" +
+      "#alerte-permis>summary::marker{content:''}" +
+      "#alerte-permis>summary::before{content:none;display:none}" +
+      "#alerte-permis>summary .ap-q{flex:1;min-width:0}" +
+      "#alerte-permis>summary::after{content:'';flex:none;width:8px;height:8px;border-right:2px solid #fff;border-bottom:2px solid #fff;" +
+      "transform:rotate(45deg);margin:0 2px 3px 0}" +
+      "#alerte-permis[open]>summary::after{transform:rotate(-135deg);margin:3px 2px 0 0}" +
+      "#alerte-permis .ap-c{padding:0 10px 10px}" +
+      "#alerte-permis .ap-l{display:block;margin:6px 0 0;padding:9px 11px;border-radius:9px;background:rgba(255,255,255,.14);" +
       "color:#fff;text-decoration:none}" +
-      "#alerte-permis .ap-l b{display:block;font:700 16px/1.3 system-ui}" +
+      "#alerte-permis .ap-l b{display:block;font:700 15px/1.3 system-ui}" +
       "#alerte-permis .ap-l span{display:block;margin-top:2px}" +
-      "#alerte-permis .ap-l u{display:inline-block;margin-top:6px;font-weight:700}" +
-      "#alerte-permis .ap-n{margin:10px 0 0;font-size:13.5px;opacity:.92}";
+      "#alerte-permis .ap-l u{display:inline-block;margin-top:4px;font-weight:700}" +
+      "#alerte-permis .ap-n{margin:8px 2px 0;font-size:13px;opacity:.92}";
     document.head.appendChild(st);
   }
 
-  function rendre() {
+  /* L'iPhone ne garde pas la place de la lecture quand un cadre s'ajoute ou
+     grandit plus haut dans la page : tout descend d'un coup (relevé le
+     6 décembre 2026 sur la page des salariés). On repère ce qui est au milieu
+     de l'écran avant le changement, et on le remet au même endroit après.
+     En haut de la page, on laisse faire : l'alerte doit se voir. */
+  function hauteur(e) {
+    if (!e) return 0;
+    var cs = window.getComputedStyle(e);
+    return e.getBoundingClientRect().height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+  }
+  function sansSaut(faire) {
+    var y = window.scrollY || 0, e0 = document.getElementById("alerte-permis");
+    var h0 = hauteur(e0);
+    faire();
+    if (y <= 0) return;
+    var e1 = document.getElementById("alerte-permis");
+    var h1 = hauteur(e1);
+    var haut = e1 ? e1.getBoundingClientRect().top : (e0 ? -1 : 0);
+    /* L'alerte est en haut de la page : si on lit plus bas, on garde sa place. */
+    if (h1 !== h0 && haut < window.innerHeight / 2) window.scrollBy(0, h1 - h0);
+  }
+
+  function rendre() { sansSaut(rendreIci); }
+  function rendreIci() {
     var ancien = document.getElementById("alerte-permis");
     var U = urgences();
     if (!U.length) { if (ancien) ancien.remove(); return; }
     style();
-    var h = '<span class="ap-t">Urgent : permis suspendu ou retiré</span>' +
-      U.map(function (u) {
+    var autres = U.length - 1;
+    var h = '<summary><span class="ap-q">Alerte permis suspendu : ' + ech(U[0].nom) +
+      (autres ? " et " + autres + (autres > 1 ? " autres" : " autre") : "") + "</span></summary>" +
+      '<div class="ap-c">' + U.map(function (u) {
         var dit = u.rangee ? "le déclare dans sa fiche" : "le déclare dans sa fiche reçue, pas encore rangée";
         var dates = (u.depuis ? "depuis le " + enFrancais(u.depuis) : "") +
           (u.fin ? (u.depuis ? ", " : "") + "jusqu'au " + enFrancais(u.fin) : "");
@@ -115,11 +151,14 @@
           (dates ? " (" + ech(dates) + ")" : "") + ". À vérifier avant toute conduite.</span>" +
           "<u>Ouvrir sa fiche</u></a>";
       }).join("") +
-      '<p class="ap-n">L\'alerte s\'efface quand la réponse est corrigée dans sa fiche, après vérification.</p>';
-    var el = ancien || document.createElement("div");
+      '<p class="ap-n">L\'alerte s\'efface quand la réponse est corrigée dans sa fiche, après vérification.</p></div>';
+    if (ancien && ancien.tagName !== "DETAILS") { ancien.remove(); ancien = null; }
+    var ouvert = !!(ancien && ancien.open);
+    var el = ancien || document.createElement("details");
     el.id = "alerte-permis";
     el.setAttribute("role", "alert");
     el.innerHTML = h;
+    el.open = ouvert;
     Array.prototype.forEach.call(el.querySelectorAll("[data-ranger]"), function (l) {
       l.addEventListener("click", function () {
         try { window.sessionStorage.setItem("fiches-ranger-demande", l.getAttribute("data-ranger")); } catch (e) {}

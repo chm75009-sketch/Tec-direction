@@ -36,12 +36,12 @@
 -->
 
 <link rel="stylesheet" href="style.css?v=f53b7146">
-<link rel="stylesheet" href="fiche-salarie.css?v=10b29510">
+<link rel="stylesheet" href="fiche-salarie.css?v=3450de6e">
 <script src="droits.js?v=9e3215c6"></script>
 <script src="flotte.js?v=305995f8"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
-<script src="fiches-recues.js?v=21fb7b79" defer></script>
-<script src="alerte-permis.js?v=4a41fc74" defer></script>
+<script src="fiches-recues.js?v=518d578b" defer></script>
+<script src="alerte-permis.js?v=3db2b900" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=ef84888a"></script>
 <script src="echeances-salaries.js?v=b1495182"></script>
@@ -255,8 +255,6 @@
       <div class="acc-corps">
         <input type="search" class="cherche" id="acc-cherche" placeholder="Chercher un nom de famille" aria-label="Chercher un salarié" autocomplete="off">
         <div id="acc-res"></div>
-        <!-- les fiches reçues pas encore rangées, avec les autres listes (6 décembre 2026) -->
-        <div id="fiches-a-ranger"></div>
         <div id="sal-corps"></div>
       </div>
     </details>
@@ -500,6 +498,9 @@
         G.length ? G.map(function (p) { return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : ""); }).join("")
           : '<p class="acc-rien">Aucune pour l\'instant.</p>', '<i class="dot ' + x[0] + '"></i>');
     }).join("");
+    /* Les fiches reçues pas encore rangées, cinquième liste du groupe
+       (6 décembre 2026) : fiches-recues.js la remplit. */
+    corps += '<div class="fr-place" data-ranger="' + cle + '"></div>';
     if (cle === "roulant") corps += '<button type="button" class="btn-acte b2" data-verif="1">Fichier pour Vérif Permis</button>' +
       '<p class="mention" id="vp-dit2" hidden></p>';
     return sous(cle, titre, L.length, corps);
@@ -511,6 +512,7 @@
       : '<p class="acc-rien">Le registre du personnel est vide. <a href="registre.html">Ouvrir le registre</a> pour y porter vos salariés.</p>') +
       (ANCIENS.length ? sous("anciens", "🗄️ Anciens", ANCIENS.length, ANCIENS.map(function (p) { return ligneNom(p, p.dit); }).join("")) : "") +
       '<p class="mention">Le partage se fait d\'après l\'emploi écrit au registre du personnel, ou d\'après la réponse de la fiche.</p>';
+    if (window.FichesRecues && window.FichesRecues.rendre) window.FichesRecues.rendre();
     /* LES ÉCHÉANCES PAR DEGRÉ D'URGENCE (29 novembre 2026) : toutes les
        échéances datées des salariés, rangées en retard, aujourd'hui ou demain,
        dans la semaine, dans le mois, pas d'urgence ; puis les dates à saisir.
@@ -605,7 +607,6 @@
   function chercherAcc() {
     var q = cle($("acc-cherche").value);
     $("sal-corps").hidden = !!q;
-    if ($("fiches-a-ranger")) $("fiches-a-ranger").hidden = !!q;
     if (!q) { $("acc-res").innerHTML = ""; return; }
     var L = parNom(PERSONNES.concat(ANCIENS).filter(function (p) { return famille(p).indexOf(q) === 0; }));
     if (!L.length && q.length >= 3) L = proches(q, 6);

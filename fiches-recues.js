@@ -27,7 +27,11 @@
      la liste des fiches reçues pas encore rangées se range avec « à valider »
      et « à compléter », dans le volet des salariés. La page qui a ce second
      cadre l'y reçoit ; ailleurs, elle reste dans le cadre des fiches reçues. */
-  var hote2 = document.getElementById("fiches-a-ranger");
+  /* Le 6 décembre 2026, deuxième demande : la liste va dans « Roulants » et
+     dans « Non roulants », à côté de validées, à valider, à compléter et pas
+     remplies. salaries.html y pose une place vide (data-ranger) ; ce module la
+     remplit. hote2 est la liste des salariés qui les contient. */
+  var hote2 = document.getElementById("sal-corps");
   /* LE CHEF DE PARC SANS ACCÈS AUX CONDUCTEURS (27 novembre 2026) : les fiches
      reçues portent l'identité, le numéro de sécurité sociale et les papiers
      des chauffeurs. Elles ne s'écrivent pas dans sa page, même dans l'onglet
@@ -261,7 +265,7 @@
   }
 
   /* La suppression d'une fiche reçue, pour la page du salarié. */
-  window.FichesRecues = { retirer: retirer };
+  window.FichesRecues = { retirer: retirer, rendre: function () { if (typeof rendre === "function") rendre(); } };
 
   /* ─── l'affichage ─── */
   var ETAT = { liste: [], resumes: {}, ouvertes: {}, fiches: {}, msg: "", coches: {}, doublons: {}, groupes: {} };
@@ -336,23 +340,36 @@
      différentes, pas l'une dans l'autre »). Ses envois identiques plus
      anciens n'y paraissent pas. */
   var URG = '<span class="fr-urg">Permis suspendu ou retiré, déclaré</span>';
-  function listeAttente(faites) {
+  /* Roulant ou non : la réponse de sa fiche. Sans réponse lisible, roulant. */
+  function roulantDe(it) {
+    var F = ETAT.fiches[it.id], c = (F && F.champs) || {};
+    return c.roulant !== "non";
+  }
+  function dansGroupe(it, groupe) {
+    if (!groupe) return true;
+    return groupe === "roulant" ? roulantDe(it) : !roulantDe(it);
+  }
+  function listeAttente(faites, groupe) {
     var items = [];
-    ETAT.liste.forEach(function (it) { if (!ETAT.doublons[it.id]) items.push({ it: it }); });
+    ETAT.liste.forEach(function (it) {
+      var r = ETAT.resumes[it.id] || {};
+      if (groupe && r.type === "gerant") return;
+      if (!ETAT.doublons[it.id] && dansGroupe(it, groupe)) items.push({ it: it });
+    });
     if (!items.length) return { html: "", n: 0 };
     var horsRegistre = ETAT.liste.filter(function (it) {
       var r = ETAT.resumes[it.id] || {};
-      return !faites[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id) && !enAttenteDeVerif(it.id) && !ETAT.doublons[it.id];
+      return !faites[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id) && !enAttenteDeVerif(it.id) && !ETAT.doublons[it.id] && dansGroupe(it, groupe);
     });
-    var h = (hote2 ? "" : '<p class="fr-st">Reçues, pas encore rangées</p>');
+    var h = (groupe ? "" : '<p class="fr-st">Reçues, pas encore rangées</p>');
     if (horsRegistre.length) {
       /* CHOISIR QUI INSCRIRE (5 décembre 2026) : une case devant chaque
          salarié absent du registre, puis la sélection ou tous. */
       var n = horsRegistre.filter(function (it) { return ETAT.coches[it.id]; }).length;
       h += '<p class="fr-doux">Pas au registre : ' + horsRegistre.length + (horsRegistre.length > 1 ? " salariés" : " salarié") +
         ". Cochez ceux à inscrire, ou inscrivez-les tous. Leur ligne sera en rouge au registre : la date d\'entrée, l\'emploi et le contrat restent à compléter.</p>" +
-        '<div class="fr-2"><button type="button" class="fr-b" data-fr="inscrire-coches"' + (n ? "" : " disabled") + ">Inscrire la sélection" + (n ? " (" + n + ")" : "") + "</button>" +
-        '<button type="button" class="fr-b second" data-fr="inscrire-tous">Tout inscrire (' + horsRegistre.length + ")</button></div>";
+        '<div class="fr-2"><button type="button" class="fr-b" data-fr="inscrire-coches"' + (groupe ? ' data-groupe="' + groupe + '"' : "") + (n ? "" : " disabled") + ">Inscrire la sélection" + (n ? " (" + n + ")" : "") + "</button>" +
+        '<button type="button" class="fr-b second" data-fr="inscrire-tous"' + (groupe ? ' data-groupe="' + groupe + '"' : "") + '>Tout inscrire (' + horsRegistre.length + ")</button></div>";
     }
     h += items.map(function (x) { return ligneFiche(x.it, faites); }).join("");
     return { html: h, n: items.filter(function (x) { return !faites[x.it.id]; }).length };
@@ -382,18 +399,23 @@
   /* Le cadre « Fiches reçues à ranger », dans le volet des salariés. */
   function rendreRanger(faites) {
     if (!hote2) return;
-    var A = listeAttente(faites);
-    if (!A.n && !ETAT.msg) { hote2.innerHTML = ""; return; }
-    var ouvert = ETAT.gR;
-    if (ouvert === undefined) {
-      try { ouvert = !!(JSON.parse(window.sessionStorage.getItem("salaries-volets") || "{}") || {}).ranger; } catch (e) { ouvert = false; }
-    }
-    var urg = lire(CLE_URG, []).length > 0;
-    hote2.innerHTML = '<details class="sous fr-ranger" data-acc="ranger"' + (ouvert ? " open" : "") + "><summary>" +
-      '<i class="dot ' + (urg ? "r" : "a") + '"></i><span class="sn">Fiches reçues à ranger</span><span class="sc">' + A.n + "</span></summary>" +
-      '<div class="sous-corps">' + (ETAT.msg ? '<p class="fr-msg">' + ech(ETAT.msg) + "</p>" : "") + A.html + "</div></details>";
-    var d = hote2.querySelector("details");
-    d.addEventListener("toggle", function () { ETAT.gR = d.open; });
+    Array.prototype.forEach.call(hote2.querySelectorAll("[data-ranger]"), function (place) {
+      var g = place.getAttribute("data-ranger"), cle = g + "-r";
+      var A = listeAttente(faites, g);
+      var ouvert = ETAT["o-" + cle];
+      if (ouvert === undefined) {
+        try { ouvert = !!(JSON.parse(window.sessionStorage.getItem("salaries-volets") || "{}") || {})[cle]; } catch (e) { ouvert = false; }
+      }
+      var urg = lire(CLE_URG, []).some(function (u) {
+        return ETAT.liste.some(function (it) { return it.id === u.id && dansGroupe(it, g); });
+      });
+      place.innerHTML = '<details class="sous fr-ranger" data-acc="' + cle + '"' + (ouvert ? " open" : "") + "><summary>" +
+        '<i class="dot ' + (urg ? "r" : "g") + '"></i><span class="sn">Fiches à ranger</span><span class="sc">' + A.n + "</span></summary>" +
+        '<div class="sous-corps">' + (ETAT.msg && A.n ? '<p class="fr-msg">' + ech(ETAT.msg) + "</p>" : "") +
+        (A.n ? A.html : '<p class="acc-rien">Aucune pour l\'instant.</p>') + "</div></details>";
+      var d = place.querySelector("details");
+      d.addEventListener("toggle", function () { ETAT["o-" + cle] = d.open; });
+    });
   }
   /* Venu de l'alerte (salaries.html?ranger=<fiche>) : le volet et la fiche
      s'ouvrent. */
@@ -407,16 +429,48 @@
   function ouvrirDemande() {
     if (!DEMANDE || !hote2) return;
     var id = DEMANDE; DEMANDE = null;
-    var cle = id;
-    ETAT.ouvertes[cle] = true; ETAT.gR = true;
+    var it = null;
+    ETAT.liste.forEach(function (x) { if (x.id === id) it = x; });
+    if (!it) return;
+    var g = roulantDe(it) ? "roulant" : "non";
+    ETAT.ouvertes[id] = true; ETAT["o-" + g + "-r"] = true;
     var acc = document.getElementById("acc-sal"); if (acc) acc.open = true;
+    var grp = hote2.querySelector('details[data-acc="' + g + '"]'); if (grp) grp.open = true;
     window.setTimeout(function () {
-      var b = hote2.querySelector('[data-id="' + cle.replace(/"/g, "") + '"]');
+      var b = hote2.querySelector('[data-fr="voir"][data-id="' + id.replace(/"/g, "") + '"]');
       if (b) b.scrollIntoView({ block: "start" });
     }, 300);
   }
 
-  function rendre() {
+  /* Le cadre des fiches à ranger est en haut de la liste des salariés, et il
+     se redessine toutes les 30 secondes : sur iPhone, tout ce qui est
+     dessous sautait. Ce qui est au milieu de l'écran reste à sa place
+     (même règle qu'alerte-permis.js, 6 décembre 2026). */
+  /* Après un toucher dans la liste (ouvrir une fiche, cocher), c'est la
+     ligne touchée qui doit rester sous le doigt : on laisse faire. */
+  var GESTE = 0;
+  function sansSaut(faire) {
+    /* Chaque cadre redessiné qui est tout entier au-dessus du milieu de
+       l'écran pousse ce qu'on lit de la différence de sa hauteur : la page
+       remonte d'autant. Un cadre où l'on lit ne bouge pas l'écran. */
+    var y = window.scrollY || 0, milieu = window.innerHeight / 2, avant = [];
+    var cadres = [hote].concat(hote2 ? Array.prototype.slice.call(hote2.querySelectorAll("[data-ranger]")) : []);
+    if (y > 0 && Date.now() - GESTE > 4000) cadres.forEach(function (c, i) {
+      if (!c) return;
+      var r = c.getBoundingClientRect();
+      if (r.bottom <= milieu) avant.push({ i: i, h: r.height, cle: c.getAttribute && c.getAttribute("data-ranger") });
+    });
+    faire();
+    if (!avant.length) return;
+    var d = 0;
+    avant.forEach(function (a) {
+      var c = a.cle ? hote2.querySelector('[data-ranger="' + a.cle + '"]') : hote;
+      if (c) d += c.getBoundingClientRect().height - a.h;
+    });
+    if (Math.abs(d) > 1) window.scrollBy(0, d);
+  }
+  function rendre() { sansSaut(rendreIci); }
+  function rendreIci() {
     var faites = lire(CLE_FAITES, {});
     rendreRanger(faites);
     if (!hote) return;
@@ -446,7 +500,7 @@
         '<p class="fr-auto">Vérifié automatiquement toutes les 30 secondes' + (ETAT.vu ? ", dernière fois à " + ETAT.vu : "") + ".</p>";
       if (ETAT.msg) h += '<p class="fr-msg">' + ech(ETAT.msg) + "</p>";
       h += suivi();
-      if (!hote2) h += listeAttente(faites);
+      if (!hote2 || !hote2.querySelector("[data-ranger]")) h += listeAttente(faites).html;
     }
     hote.innerHTML = h + "</div>";
     Array.prototype.forEach.call(hote.querySelectorAll("details[data-g]"), function (d) {
@@ -1497,7 +1551,7 @@
       var ids = q === "inscrire" ? [id] : ETAT.liste.filter(function (it) {
         var r = ETAT.resumes[it.id] || {}, fa = lire(CLE_FAITES, {});
         return !fa[it.id] && r.nom && r.type !== "gerant" && !salarieDe(r, it.id) && !enAttenteDeVerif(it.id) && !ETAT.doublons[it.id] &&
-          (q === "inscrire-tous" || ETAT.coches[it.id]);
+          dansGroupe(it, b.getAttribute("data-groupe") || "") && (q === "inscrire-tous" || ETAT.coches[it.id]);
       }).map(function (it) { return it.id; });
       if (!ids.length) return;
       ids.forEach(function (x) { delete ETAT.coches[x]; });
@@ -1537,6 +1591,9 @@
     }
   }
   [hote, hote2].forEach(function (h) { if (h) h.addEventListener("click", surClic); });
+  [hote, hote2].forEach(function (h) {
+    if (h) h.addEventListener("pointerdown", function () { GESTE = Date.now(); }, true);
+  });
 
   function charger() {
     rendre();

@@ -200,7 +200,10 @@ fieldset.fn-verrou[disabled] button{opacity:.75;cursor:default}
 .fr-it,.fr-det,.fr-n{min-width:0}
 .fr-it.fr-cochable>.fr-det{width:100%;min-width:0}
 .fr-2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.fr-2 .fr-b{min-width:0;white-space:normal;line-height:1.25}
+.fr-2 .fr-b{min-width:0;white-space:normal;line-height:1.25;padding:8px 10px;height:auto}
 .fr-tab td,.fr-tab th{overflow-wrap:anywhere}
 .fr-urg{display:inline-block;margin:4px 0 0 8px;padding:2px 8px;border-radius:6px;background:var(--rouge);color:#fff;font:700 12.5px/1.35 system-ui;vertical-align:2px}
 .fr-ranger .fr-it:first-child{margin-top:4px}
+/* La place de « Fiches à ranger » garde la marge de son cadre : sa hauteur dit
+   exactement de combien elle pousse ce qui est dessous. */
+.fr-place{display:flow-root}
