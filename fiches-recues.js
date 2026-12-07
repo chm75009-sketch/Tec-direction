@@ -354,6 +354,8 @@
     ETAT.liste.forEach(function (it) {
       var r = ETAT.resumes[it.id] || {};
       if (groupe && r.type === "gerant") return;
+      /* Dans les listes des salariés, une fiche déjà rangée n'attend plus. */
+      if (groupe && faites[it.id]) return;
       if (!ETAT.doublons[it.id] && dansGroupe(it, groupe)) items.push({ it: it });
     });
     if (!items.length) return { html: "", n: 0 };
@@ -1568,6 +1570,7 @@
       }, Promise.resolve()).then(function () {
         ETAT.msg = faits.length ? "Inscrits au registre et fiche rangée : " + faits.join(", ") + ". Au registre, leur ligne est en rouge : date d'entrée, emploi et contrat à compléter." : "Aucune fiche n'a pu être rangée : rouvrez la page.";
         if (faits.length && window.Flotte && window.Flotte.rendre) window.Flotte.rendre();
+        if (faits.length && window.SalariesPage && window.SalariesPage.recharger) window.SalariesPage.recharger();
         charger();
       });
       return;
@@ -1618,6 +1621,7 @@
         var d = new Date(); ETAT.vu = ("0" + d.getHours()).slice(-2) + " h " + ("0" + d.getMinutes()).slice(-2);
         if (n && hote) ETAT.msg = n + " fiche" + (n > 1 ? "s rangées" : " rangée") + " dans la page du salarié.";
         if (n && window.Flotte && window.Flotte.rendre) window.Flotte.rendre();
+        if (n && window.SalariesPage && window.SalariesPage.recharger) window.SalariesPage.recharger();
         rendre();
       });
     }, function () { ETAT.msg = "La liste des fiches n'a pas pu être lue : vérifiez la connexion."; rendre(); });

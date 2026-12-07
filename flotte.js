@@ -2684,6 +2684,12 @@
   /* « rendre » : le module des fiches reçues redessine la liste quand il
      vient de ranger une fiche, sans recharger la page. */
   window.Flotte = { echeances: toutesEcheances, rendre: function () { try { rendre(); } catch (e) {} },
+    /* La liste des salariés avec la réponse « roulant » de leur fiche
+       (7 décembre 2026). conformite-transport.js la demandait déjà ici, mais
+       elle n'était pas donnée : la page des salariés rangeait alors un
+       salarié sans emploi écrit au registre dans « Non roulants », même quand
+       sa fiche disait qu'il conduit. */
+    salaries: function (tous) { return salaries(tous); },
     /* La fiche d'un salarié, dessinée dans sa page. « apres » est appelé à
        chaque nouveau dessin, pour que la page remette à jour ce qui en dépend. */
     ficheSalarie: function (hote, sid, conduit, apres, partie) {
