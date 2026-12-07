@@ -40,7 +40,7 @@
 <script src="droits.js?v=9e3215c6"></script>
 <script src="flotte.js?v=fe339e94"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
-<script src="fiches-recues.js?v=291fed83" defer></script>
+<script src="fiches-recues.js?v=92e25d53" defer></script>
 <script src="alerte-permis.js?v=3db2b900" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=ef84888a"></script>
@@ -765,6 +765,15 @@
     $("main").classList.toggle("large", !!p && !DETAIL);
     $("titre-page").textContent = p ? p.nom : (GROUPE === "roulant" ? "Personnel roulant" : (GROUPE === "non" ? "Personnel non roulant" : (GROUPE === "anciens" ? "Anciens salariés" : "Les salariés")));
     if (window.Flotte && window.Flotte.ficheSalarie) window.Flotte.ficheSalarie(null);
+    /* TOUT REPLIÉ À CHAQUE ARRIVÉE (7 décembre 2026) : « on déplie au fur et
+       à mesure de nos besoins et quand on quitte, on revient à la même page,
+       c'est-à-dire à page pliée, tous pliés ». Les listes ouvertes ne sont
+       plus gardées d'une visite à l'autre ; elles le restent tant qu'on est
+       sur la page. */
+    if (!p && !GROUPE) {
+      ACC = {}; garderVolets();
+      if (window.FichesRecues && window.FichesRecues.replier) window.FichesRecues.replier();
+    }
     if (DETAIL) peindreDetail(p);
     else if (p) peindreFiche(p); else if (GROUPE) peindreListe(); else peindreChoix();
     adresse();

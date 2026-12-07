@@ -265,7 +265,12 @@
   }
 
   /* La suppression d'une fiche reçue, pour la page du salarié. */
-  window.FichesRecues = { retirer: retirer, rendre: function () { if (typeof rendre === "function") rendre(); } };
+  window.FichesRecues = { retirer: retirer, rendre: function () { if (typeof rendre === "function") rendre(); },
+    /* La page des salariés se rouvre toute repliée (7 décembre 2026). */
+    replier: function () {
+      Object.keys(ETAT).forEach(function (k) { if (/^o-/.test(k)) delete ETAT[k]; });
+      ETAT.ouvertes = {};
+    } };
 
   /* ─── l'affichage ─── */
   var ETAT = { liste: [], resumes: {}, ouvertes: {}, fiches: {}, msg: "", coches: {}, doublons: {}, groupes: {} };
