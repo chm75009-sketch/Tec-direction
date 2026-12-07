@@ -116,6 +116,8 @@ fieldset.fn-verrou[disabled] button{opacity:.75;cursor:default}
 .fr-rouge .fr-pt,.fr-pt.fr-rouge{background:var(--rouge)}
 .fr-orange .fr-pt,.fr-pt.fr-orange{background:var(--ambre)}
 .fr-vert .fr-pt,.fr-pt.fr-vert{background:var(--vert)}
+.fr-perdue .fr-pt,.fr-pt.fr-perdue{background:#7a5af5}
+.fr-g-perdue > summary .fr-pt{background:#7a5af5}.fr-g-perdue{border-left-color:#7a5af5}
 .fr-leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 10px;font:400 var(--t1)/1.35 system-ui;color:var(--texte-2)}
 .fr-g{border:1px solid var(--filet);border-left-width:4px;border-radius:var(--r1);padding:0 12px;margin:0 0 8px}
 .fr-g-rouge > summary .fr-pt{background:var(--rouge)}.fr-g-orange > summary .fr-pt{background:var(--ambre)}.fr-g-vert > summary .fr-pt{background:var(--vert)}

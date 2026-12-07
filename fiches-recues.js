@@ -169,6 +169,10 @@
     return presents().map(function (p) {
       var f = T[p.sid] || {}, e = "rouge";
       if (f.recue) e = (f.validee && f.validee.id === f.recue.id) ? "vert" : "orange";
+      /* LES FICHES PERDUES LE 4 DÉCEMBRE, À PART (7 décembre 2026) : une fiche
+         rétablie après sa perte, et pas encore validée, n'est ni remplie ni à
+         vérifier comme les autres ; elle est à faire remplir de nouveau. */
+      if (e === "orange" && f.recue && f.recue.reparee) e = "perdue";
       if (attendus[p.sid]) e = "orange";
       p.etat = e; p.f = f; return p;
     });
@@ -177,13 +181,14 @@
   function suivi() {
     var E = etats();
     if (!E.length) return "";
-    var G = { orange: [], rouge: [], vert: [] };
+    var G = { orange: [], rouge: [], vert: [], perdue: [] };
     E.forEach(function (p) { G[p.etat].push(p); });
     function ligne(p) {
       var f = p.f, sous = p.emp;
       if (p.etat === "orange") sous = (f.maj && f.recue && f.maj.id === f.recue.id ? "mise à jour" : "nouvelle") +
         (f.recue ? " du " + enFrancais(f.recue.le) : ", en cours de rangement") + ", à vérifier";
       if (p.etat === "vert") sous = "validée le " + enFrancais(f.validee.le) + (f.validee.par ? " par " + f.validee.par : "");
+      if (p.etat === "perdue") sous = "fiche du " + enFrancais(f.recue.le) + " perdue, à faire remplir de nouveau";
       var lienF = p.etat === "rouge" ? "<b>" + ech(p.nom) + "</b>"
         : '<a href="salaries.html?s=' + encodeURIComponent(p.sid) + '&v=fiche"><b>' + ech(p.nom) + "</b></a>";
       return '<li class="fr-' + p.etat + '"><i class="fr-pt"></i><span class="fr-qui">' + lienF +
@@ -201,16 +206,20 @@
       return '<details class="fr-g fr-g-' + cle + '" data-g="' + cle + '"' + ((o === undefined ? ouvert : o) ? " open" : "") + ">" +
         '<summary><i class="fr-pt"></i>' + titre + " (" + G[cle].length + ")</summary>" +
         '<ul class="fr-liste">' + G[cle].map(ligne).join("") + "</ul>" +
-        (cle === "rouge" ? '<button type="button" class="fr-b second" data-fr="copier-nr">Copier la liste pour relancer</button>' : "") +
+        /* Chaque liste se copie, pour l'envoyer ou la coller ailleurs. */
+        '<button type="button" class="fr-b second" data-fr="copier-liste" data-g="' + cle + '">' +
+        (cle === "rouge" ? "Copier la liste pour relancer" : "Copier la liste") + "</button>" +
         "</details>";
     }
     return '<p class="fr-st">Suivi des réponses</p>' +
       '<p class="fr-leg"><span class="fr-rouge"><i class="fr-pt"></i>pas encore remplie</span>' +
       '<span class="fr-orange"><i class="fr-pt"></i>nouvelle ou mise à jour, à vérifier</span>' +
-      '<span class="fr-vert"><i class="fr-pt"></i>validée</span></p>' +
+      '<span class="fr-vert"><i class="fr-pt"></i>validée</span>' +
+      (G.perdue.length ? '<span class="fr-perdue"><i class="fr-pt"></i>perdue le 4 décembre, à refaire</span>' : "") + "</p>" +
       '<p class="fr-compte"><b>' + (G.orange.length + G.vert.length) + " sur " + E.length + "</b> salarié" +
       (E.length > 1 ? "s ont" : " a") + " rempli leur fiche.</p>" +
-      groupe("orange", "À vérifier", true) + groupe("rouge", "Pas encore remplie", false) + groupe("vert", "Validées", false);
+      groupe("orange", "À vérifier", true) + groupe("rouge", "Pas encore remplie", false) +
+      groupe("perdue", "Perdues le 4 décembre, à refaire remplir", false) + groupe("vert", "Validées", false);
   }
 
   /* Supprimer une fiche rangée. Si elle mettait à jour une fiche précédente,
@@ -1550,8 +1559,10 @@
     } else if (q === "retirer") {
       if (!window.confirm("Supprimer cette fiche ? Ses réponses sortent de la fiche du salarié, et ses photos et sa fiche signée de ses documents.")) return;
       retirer(id, b.getAttribute("data-sid")).then(function () { ETAT.msg = "Fiche supprimée."; rendre(); }, function () { rendre(); });
-    } else if (q === "copier-nr") {
-      var t = "Fiche chauffeur pas encore remplie :\n" + nonRemplis().map(function (p) { return "- " + p.nom; }).join("\n");
+    } else if (q === "copier-liste") {
+      var gq = b.getAttribute("data-g");
+      var TITRES = { rouge: "Fiche pas encore remplie", orange: "Fiche à vérifier", vert: "Fiche validée", perdue: "Fiche perdue le 4 décembre, à faire remplir de nouveau" };
+      var t = (TITRES[gq] || "Liste") + " :\n" + etats().filter(function (p) { return p.etat === gq; }).map(function (p) { return "- " + p.nom; }).join("\n");
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = "Liste copiée"; },
         function () { window.prompt("Copiez la liste :", t); });
     } else if (q === "inscrire" || q === "inscrire-tous" || q === "inscrire-coches") {
