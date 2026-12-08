@@ -1982,6 +1982,67 @@
         b.disabled = false;
       });
     });
+    sansNom(hote, z, sid);
+  }
+  /* LES PHOTOS SANS NOM DE LA CORBEILLE (8 décembre 2026) : un second bouton
+     les fait sortir toutes, avec leur date de retrait ; chacune s'affiche
+     ici, et un geste la met dans la fiche du salarié. Celles qui ne sont pas
+     à lui restent dans « Pièces retrouvées » (Mes documents). */
+  function sansNom(hote, z, sid) {
+    var FR = window.FichesRecues;
+    if (!FR || !FR.ressortir || !FR.photosRessorties || !FR.attribuer) return;
+    var cadre = z.querySelector(".fn-corb");
+    if (!cadre) return;
+    cadre.insertAdjacentHTML("beforeend", '<button type="button" class="second fn-corb-2" data-sans-nom>' +
+      "Ressortir les photos sans nom de la corbeille</button>" +
+      '<p class="fn-rien" data-sans-nom-dit hidden></p><div class="fn-sn" data-sans-nom-liste></div>');
+    var b = cadre.querySelector("[data-sans-nom]"), dit = cadre.querySelector("[data-sans-nom-dit]"),
+      liste = cadre.querySelector("[data-sans-nom-liste]");
+    function montrer() {
+      FR.photosRessorties().then(function (L) {
+        if (!L.length) { liste.innerHTML = ""; return; }
+        liste.innerHTML = '<p class="fn-sn-t">Photos sans nom de la corbeille (' + L.length + ") : touchez une photo pour la voir en grand.</p>" +
+          L.map(function (d) {
+            var leg = String(d.nom || "").replace(/^Photo de la corbeille n° [0-9a-f]{8},?\s*/, "").replace(/\.(jpe?g|png)$/i, "");
+            return '<div class="fn-sn-p"><button type="button" class="fn-sn-img" data-grand="' + ech(d.id) + '" aria-label="Voir la photo en grand">' +
+              '<img alt="" data-img="' + ech(d.id) + '"></button><span>' + ech(leg ? leg.charAt(0).toUpperCase() + leg.slice(1) : "Date de retrait inconnue") + "</span>" +
+              '<button type="button" class="second" data-mettre="' + ech(d.id) + '">La mettre dans sa fiche</button></div>';
+          }).join("");
+        Array.prototype.forEach.call(liste.querySelectorAll("[data-img]"), function (im) {
+          window.Documents.lire(im.getAttribute("data-img")).then(function (d) {
+            if (d && d.contenu) im.src = URL.createObjectURL(d.contenu instanceof Blob ? d.contenu : new Blob([d.contenu], { type: d.type || "" }));
+          });
+        });
+        Array.prototype.forEach.call(liste.querySelectorAll("[data-grand]"), function (x) {
+          x.addEventListener("click", function () { ouvrirGrand(x.getAttribute("data-grand")); });
+        });
+        Array.prototype.forEach.call(liste.querySelectorAll("[data-mettre]"), function (x) {
+          x.addEventListener("click", function () {
+            x.disabled = true; x.textContent = "Rangement...";
+            FR.attribuer(x.getAttribute("data-mettre"), sid).then(function () {
+              try { window.sessionStorage.setItem("corbeille-dit-" + sid, "Photo mise dans sa fiche."); } catch (e) {}
+              remplirPhotos(hote, sid);
+            }, function () { x.disabled = false; x.textContent = "La mettre dans sa fiche"; });
+          });
+        });
+      });
+    }
+    montrer();
+    b.addEventListener("click", function () {
+      b.disabled = true; dit.hidden = false;
+      var parler = function (t) { dit.textContent = t; };
+      parler("Recherche...");
+      FR.ressortir(parler).then(function (r) {
+        parler(r.nouvelles ? r.nouvelles + (r.nouvelles > 1 ? " photos sans nom sorties de la corbeille." : " photo sans nom sortie de la corbeille.") +
+          " Elles sont ci-dessous, et dans « Pièces retrouvées » (Mes documents)."
+          : (r.deja ? "Toutes les photos sans nom de la corbeille sont déjà sorties." : "La corbeille du serveur ne garde aucune photo sans nom."));
+        b.disabled = false;
+        montrer();
+      }, function (e) {
+        parler("La recherche n'a pas pu se faire (" + String((e && e.message) || e || "erreur").slice(0, 80) + "). Réessayez dans un instant.");
+        b.disabled = false;
+      });
+    });
   }
   /* SES PHOTOS ET SA SIGNATURE : les images rangées dans son coffre fort par
      sa fiche, en vignettes. Une vignette ouvre la pièce en grand. */

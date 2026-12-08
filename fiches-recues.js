@@ -1597,6 +1597,92 @@
     }).then(function () { return bilan; });
   }
   window.FichesRecues.retrouver = retrouver;
+
+  /* LES PHOTOS SANS NOM DE LA CORBEILLE (8 décembre 2026). Demande : faire
+     sortir de la corbeille du serveur toutes les photos dont le nom est
+     perdu, avec leur date de retrait, pour que T.E.C reconnaisse celles d'un
+     salarié et les mette dans sa fiche. Elles vont dans « Pièces
+     retrouvées ». Chacune porte un repère tiré de son contenu : une photo
+     déjà sortie, ou déjà mise dans la fiche d'un salarié, ne ressort pas une
+     seconde fois. */
+  var RUB_SANS_NOM = "pieces-retrouvees", DEBUT_SANS_NOM = "Photo de la corbeille n° ";
+  function repereDe(nom) { var m = /corbeille n° ([0-9a-f]{8})/.exec(String(nom || "")); return m ? m[1] : ""; }
+  function quandRetire(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return "";
+    return enFrancais(isoDu(d)) + " à " + d.getHours() + " h " + ("0" + d.getMinutes()).slice(-2);
+  }
+  function ressortir(parler) {
+    parler = parler || dire;
+    if (!window.Synchro || !window.Synchro.photosSansNom || !window.Documents) return Promise.reject(new Error("pas disponible sur cet appareil"));
+    var deja = {}, parTaille = {}, bilan = { nouvelles: 0, deja: 0, corbeille: 0 };
+    /* Une photo de la corbeille dont le contenu est déjà dans un document
+       (même taille, puis même empreinte) est déjà là : elle ne ressort pas. */
+    function dejaLa(x, code) {
+      var ids = parTaille[x.octets.length] || [];
+      return ids.reduce(function (pr, id) {
+        return pr.then(function (vu) {
+          if (vu) return true;
+          return window.Documents.lire(id).then(function (d) {
+            if (!d || !d.contenu || !d.contenu.arrayBuffer) return false;
+            return d.contenu.arrayBuffer().then(function (a) { return S.digest("SHA-256", a); })
+              .then(function (h) { return hex(h).slice(0, 8) === code; });
+          }).catch(function () { return false; });
+        });
+      }, Promise.resolve(false));
+    }
+    return window.Documents.rubriques().then(function (R) {
+      return Promise.all((R || []).map(function (r) { return window.Documents.liste(r).catch(function () { return []; }); }));
+    }).then(function (LL) {
+      LL.forEach(function (L) {
+        L.forEach(function (d) {
+          var c = repereDe(d.nom); if (c) deja[c] = 1;
+          if (d.taille) (parTaille[d.taille] = parTaille[d.taille] || []).push(d.id);
+        });
+      });
+      return window.Synchro.photosSansNom(parler);
+    }).then(function (res) {
+      bilan.corbeille = res.corbeille;
+      return res.trouves.reduce(function (pr, x) {
+        var code;
+        return pr.then(function () { return S.digest("SHA-256", x.octets); }).then(function (h) {
+          code = hex(h).slice(0, 8);
+          return deja[code] ? true : dejaLa(x, code);
+        }).then(function (vu) {
+          if (vu) { bilan.deja++; return; }
+          deja[code] = 1;
+          var q = quandRetire(x.retire);
+          var nom = DEBUT_SANS_NOM + code + (q ? ", retirée le " + q : "") + (x.type === "image/png" ? ".png" : ".jpg");
+          return window.Documents.enregistrer(RUB_SANS_NOM, { nom: nom, sorte: "depose", type: x.type, contenu: new Blob([x.octets], { type: x.type }) })
+            .then(function () { bilan.nouvelles++; });
+        });
+      }, Promise.resolve());
+    }).then(function () { return bilan; });
+  }
+  function photosRessorties() {
+    if (!window.Documents) return Promise.resolve([]);
+    return window.Documents.liste(RUB_SANS_NOM).then(function (L) {
+      return L.filter(function (d) { return String(d.nom || "").indexOf(DEBUT_SANS_NOM) === 0; })
+        .sort(function (a, b) { return String(a.nom) < String(b.nom) ? -1 : 1; });
+    }, function () { return []; });
+  }
+  /* La photo reconnue va dans la fiche du salarié, sous son nom, et sort des
+     pièces retrouvées. */
+  function attribuer(docId, sid) {
+    var sal = null;
+    registre().forEach(function (s) { if (sidDe(s) === sid) sal = s; });
+    var qui = sal ? ((sal.nom || "").trim() + " " + (sal.pre || "").trim()).trim() : sid.replace(/-/g, " ").toUpperCase();
+    return window.Documents.lire(docId).then(function (d) {
+      if (!d || !d.contenu) throw new Error("photo introuvable");
+      var ext = /\.png$/i.test(d.nom || "") ? ".png" : ".jpg";
+      return window.Documents.enregistrer("salarie-" + sid, { nom: qui + ", photo retrouvée à la corbeille n° " + repereDe(d.nom) + ext,
+        sorte: "depose", type: d.type || "image/jpeg", contenu: d.contenu instanceof Blob ? d.contenu : new Blob([d.contenu], { type: d.type || "image/jpeg" }) })
+        .then(function () { return window.Documents.supprimer(docId); });
+    });
+  }
+  window.FichesRecues.ressortir = ressortir;
+  window.FichesRecues.photosRessorties = photosRessorties;
+  window.FichesRecues.attribuer = attribuer;
   window.FichesRecues.fouiller = fouiller;
   window.FichesRecues.reparer = reparer;
   window.FichesRecues.relire = relire;

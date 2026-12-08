@@ -1179,9 +1179,76 @@
     });
   }
 
+  /* LES PHOTOS SANS NOM DE LA CORBEILLE (8 décembre 2026). Une pièce revenue
+     puis retirée dans la même journée n'est dans aucune copie de l'état : la
+     corbeille garde son contenu, personne ne sait plus son nom. Demande :
+     les ressortir toutes, avec leur date de retrait, pour que T.E.C y
+     reconnaisse celles d'un salarié. Seules les images sont rendues ; rien
+     n'est écrit ni retiré ici. */
+  function photosSansNom(dire) {
+    dire = dire || function () {};
+    var E, info = {};
+    return preparer().then(function (pret) {
+      E = pret && ESPACES.filter(function (x) { return x.nom === "commun"; })[0];
+      if (!E) throw new Error("le partage n'est pas ouvert sur cet appareil");
+      return Promise.resolve(enCours).catch(function () {});
+    }).then(function () {
+      dire("Lecture de la corbeille du serveur...");
+      return appel(E, "GET", "sauvegardes");
+    }).then(function (buf) {
+      var L = lireJSON(buf) || [];
+      var corb = L.filter(function (x) { return /^corbeille:doc:[0-9a-f]{32}$/.test(x.nom); })
+        .map(function (x) { return { u: x.nom.slice(14), retire: (x.info && x.info.retire) || "" }; });
+      var saus = L.filter(function (x) { return /^sauvegarde:etat:/.test(x.nom); }).map(function (x) { return x.nom; }).sort().reverse();
+      var reste = corb.map(function (c) { return c.u; });
+      return saus.reduce(function (pr, nom, i) {
+        return pr.then(function () {
+          if (!reste.length) return;
+          dire("Lecture des copies du serveur : " + (i + 1) + " sur " + saus.length + "...");
+          return appel(E, "GET", nom).then(function (b) {
+            if (!b) return;
+            return dechiffrer(E, b).then(function (c) {
+              var D = (lireJSON(c) || {}).docs || {};
+              reste = reste.filter(function (u) {
+                var s = D[u];
+                if (s && !s.supprime && s.rubrique) { info[u] = s; return false; }
+                return true;
+              });
+            });
+          }).catch(function () {});
+        });
+      }, Promise.resolve()).then(function () { return lireEtat(E); }).then(function (etat) {
+        var sans = corb.filter(function (c) {
+          var s = etat.docs[c.u];
+          if (s && s.rubrique && !s.supprime) return false;   /* toujours là, avec son nom */
+          return !info[c.u] && !(s && s.rubrique);
+        });
+        var trouves = [];
+        return sans.reduce(function (pr, c, i) {
+          return pr.then(function () {
+            dire("Photos sans nom de la corbeille : " + (i + 1) + " sur " + sans.length + "...");
+            return appel(E, "GET", "corbeille:doc:" + c.u).then(function (b) {
+              if (!b) return;
+              return dechiffrer(E, b).then(function (cc) {
+                var t = new Uint8Array(cc), n = new DataView(t.buffer).getUint32(0);
+                var meta = JSON.parse(new TextDecoder().decode(t.slice(4, 4 + n)));
+                var o = t.slice(4 + n);
+                if (meta.texte) return;
+                var png = o[0] === 0x89 && o[1] === 0x50, jpg = o[0] === 0xff && o[1] === 0xd8;
+                if (!png && !jpg) return;
+                trouves.push({ uid: c.u, retire: c.retire, type: png ? "image/png" : "image/jpeg", octets: o });
+              });
+            }).catch(function () {});
+          });
+        }, Promise.resolve()).then(function () { return { corbeille: corb.length, trouves: trouves }; });
+      });
+    });
+  }
+
   window.Synchro = {
     maintenant: function () { return synchroniser(false); },
     retrouverDocs: retrouverDocs,
+    photosSansNom: photosSansNom,
     pret: function () { return premier; },
     /* Les marques de retrait d'une donnée fusionnée : entrées retirées (x)
        et fiches supprimées (f), avec leur heure. */
