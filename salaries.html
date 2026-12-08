@@ -522,7 +522,12 @@
         }).join("")
           : '<p class="acc-rien">Aucune pour l\'instant.</p>', '<i class="dot ' + x[0] + '"></i>');
     }).join("");
-    var perdues = parNom(L.filter(function (p) { return PERDUES_4_DECEMBRE.indexOf(p.id) >= 0 || E.p.indexOf(p) >= 0; }));
+    /* Un salarié de la liste qui a renvoyé sa fiche, et dont la nouvelle
+       fiche est validée, en sort (demande du 8 décembre 2026). */
+    var perdues = parNom(L.filter(function (p) {
+      if (E.v.indexOf(p) >= 0) return false;
+      return PERDUES_4_DECEMBRE.indexOf(p.id) >= 0 || E.p.indexOf(p) >= 0;
+    }));
     corps += sous(cle + "-p4", "Fiches perdues le 4 décembre", perdues.length,
       perdues.length ? perdues.map(function (p) { return ligneNom(p, ""); }).join("") : '<p class="acc-rien">Aucune.</p>',
       '<i class="dot p"></i>');
