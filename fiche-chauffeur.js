@@ -627,5 +627,26 @@
     var b = document.querySelector('[data-choix="roulant"] [data-v="oui"]');
     if (b) b.click();
   })();
+  /* LE LIEN PRÉ-REMPLI (8 décembre 2026). Demande : envoyer à un salarié
+     dont la fiche a été perdue un lien qui porte déjà ce que T.E.C sait de
+     lui ; il n'ajoute que ce qui manque, ses photos et sa signature. Les
+     réponses viennent après le # du lien : elles ne partent jamais vers le
+     serveur avec la page. Le salarié peut tout corriger avant d'envoyer. */
+  (function () {
+    var CASES = ["nais", "naisLieu", "adresse", "tel", "nir", "nat", "courriel", "visiteTravail"];
+    var CHOIX = ["roulant", "sexe", "ue"];
+    try {
+      location.hash.replace(/^#/, "").split("&").forEach(function (x) {
+        var i = x.indexOf("="); if (i < 0) return;
+        var k = x.slice(0, i), v = decodeURIComponent(x.slice(i + 1).replace(/\+/g, " "));
+        if (!v) return;
+        if (CASES.indexOf(k) >= 0 && $(k)) $(k).value = v;
+        if (CHOIX.indexOf(k) >= 0) {
+          var b = document.querySelector('[data-choix="' + k + '"] [data-v="' + v.replace(/"/g, "") + '"]');
+          if (b) b.click();
+        }
+      });
+    } catch (e) {}
+  })();
   aller(1);
 })();
