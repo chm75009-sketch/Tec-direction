@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=2b26328d"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=950dcf6c"></script>
+<script src="verrou.js?v=7432a11c"></script>
+<title>Maintenance du parc</title>
+<meta name="description" content="Les problèmes signalés et les ordres de travail du parc : garage, immobilisation, facture et clôture.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16233a">
+<link rel="stylesheet" href="style.css?v=f53b7146">
+<link rel="stylesheet" href="parc-pages.css?v=aa026619">
+<script src="barre.js?v=7bc4ca62"></script>
+<script src="installer.js?v=9fa48eb1"></script>
+</head>
+<body>
+<main class="wrap">
+
+  <div class="haut">
+    <a class="retour" href="parc-tableau.html">&larr; Retour</a>
+    <b>Maintenance</b>
+    <span class="ent" id="ent"></span>
+  </div>
+
+  <p class="aide">Un problème se signale, devient un ordre de travail, part au garage, puis se clôt avec sa facture.
+    Un véhicule immobilisé est indisponible jusqu'à sa date de retour.</p>
+
+  <div id="m-compte"></div>
+
+  <div class="barre-a">
+    <button type="button" id="m-signaler">+ Signaler un problème</button>
+    <a class="bt sec" href="parc-inspection.html">Faire une inspection</a>
+  </div>
+
+  <div class="filtres">
+    <label><span>Afficher</span><select id="m-f-statut">
+      <option value="ouverts">Les ordres ouverts</option>
+      <option value="">Tous</option>
+    </select></label>
+    <label><span>Véhicule</span><select id="m-f-veh"><option value="">Tout le parc</option></select></label>
+  </div>
+
+  <div class="liste" id="m-liste"></div>
+
+  <h2 class="st" id="m-defauts-t" hidden>Défauts relevés aux inspections, sans ordre de travail</h2>
+  <div class="lignes" id="m-defauts" hidden></div>
+
+</main>
+
+<script>window.RUBRIQUE_DOCS = "flotte";</script>
+<script src="base-documents.js?v=b1f7a781"></script>
+<script src="profil.js?v=4c39503f"></script>
+<script src="version.js?v=59c6f299"></script>
+<script src="parc-parametres.js?v=a1fac9de"></script>
+<script src="parc-commun.js?v=53885cd8"></script>
+<script src="parc-maintenance.js?v=b5a4cc55"></script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("maintenance"); } catch (e) {}</script>
+</body>
+</html>

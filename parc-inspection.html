@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=2b26328d"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=950dcf6c"></script>
+<script src="verrou.js?v=7432a11c"></script>
+<title>Inspection d'un véhicule</title>
+<meta name="description" content="Le tour du véhicule sur le téléphone : point par point, avec photos, et les défauts qui deviennent un ordre de travail.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16233a">
+<link rel="stylesheet" href="style.css?v=f53b7146">
+<link rel="stylesheet" href="parc-pages.css?v=aa026619">
+<script src="barre.js?v=7bc4ca62"></script>
+<script src="installer.js?v=9fa48eb1"></script>
+<style>
+  .pt{background:#fff;border:1px solid var(--db-filet);border-radius:14px;padding:12px 14px;margin:10px 0 0}
+  .pt .lib{font:700 15px/1.3 system-ui}
+  .pt .q{font:400 13px/1.4 system-ui;color:var(--db-encre-2);margin-top:2px}
+  .choix2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0}
+  .choix2 button{min-height:46px;border-radius:10px;border:1px solid #d6dce5;background:#fff;font:600 15px system-ui;color:var(--db-encre)}
+  .choix2 button[aria-pressed="true"].ok{background:var(--db-vert);border-color:var(--db-vert);color:#fff}
+  .choix2 button[aria-pressed="true"].df{background:var(--db-rouge);border-color:var(--db-rouge);color:#fff}
+  .pt .def{margin-top:10px}
+  .pt textarea{width:100%;box-sizing:border-box;min-height:64px;font-size:16px;padding:9px 12px;border:1px solid #d6dce5;border-radius:10px}
+  .pt .nbph{font:500 13px system-ui;color:var(--db-encre-2);margin-left:8px}
+  .coche{display:flex;gap:10px;align-items:flex-start;margin:14px 0 0;font:400 15px/1.4 system-ui}
+  .coche input{width:22px;height:22px;flex:none;margin-top:1px}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <div class="haut">
+    <a class="retour" href="parc-maintenance.html">&larr; Retour</a>
+    <b>Inspection d'un véhicule</b>
+    <span class="ent" id="ent"></span>
+  </div>
+
+  <p class="aide">Faites le tour du véhicule et répondez point par point. Un défaut se photographie sur place ;
+    il devient un ordre de travail à l'enregistrement.</p>
+
+  <div id="i-form">
+    <div class="gr" style="margin-top:14px">
+      <label class="large"><span>Véhicule</span><select id="i-veh"><option value="">- choisir le véhicule -</option></select></label>
+      <label><span>Kilométrage au compteur</span><input id="i-km" type="text" inputmode="numeric"></label>
+      <label><span>Inspection faite par</span><input id="i-par" type="text"></label>
+    </div>
+    <div id="i-points"></div>
+    <label class="fichier">Photos générales du véhicule<input type="file" accept="image/*" capture="environment" multiple hidden data-sans-base="1" id="i-photos"></label>
+    <span class="nbph" id="i-nbph"></span>
+    <label class="coche"><input type="checkbox" id="i-ot" checked><span>Ouvrir un ordre de travail pour les défauts relevés</span></label>
+    <div class="barre-a"><button type="button" id="i-enregistrer">Enregistrer l'inspection</button></div>
+    <p class="dit" id="i-dit"></p>
+  </div>
+
+  <div id="i-fait" hidden></div>
+
+  <h2 class="st">Les dernières inspections</h2>
+  <div class="lignes" id="i-dernieres"></div>
+
+</main>
+
+<script>window.RUBRIQUE_DOCS = "flotte";</script>
+<script src="base-documents.js?v=b1f7a781"></script>
+<script src="profil.js?v=4c39503f"></script>
+<script src="version.js?v=59c6f299"></script>
+<script src="parc-parametres.js?v=a1fac9de"></script>
+<script src="parc-commun.js?v=53885cd8"></script>
+<script src="parc-inspection.js?v=c9336141"></script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("maintenance"); } catch (e) {}</script>
+</body>
+</html>

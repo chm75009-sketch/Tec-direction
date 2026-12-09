@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=1fd94226"></script>
+<script src="synchro.js?v=2b26328d"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=950dcf6c"></script>
@@ -68,7 +68,7 @@
 
 <link rel="stylesheet" href="style.css?v=f53b7146">
 <link rel="stylesheet" href="fiche-salarie.css?v=a3fb4f0f">
-<script src="barre.js?v=e390d564"></script>
+<script src="barre.js?v=7bc4ca62"></script>
 <script src="champ-fichier.js?v=1190b9c8"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
@@ -307,6 +307,10 @@
   :root[data-role="parc"] .droit-parc{display:none}
   :root[data-role="gestion"] .onglets{display:none}
   :root[data-role="gestion"] #t-flotte-c{display:none}
+  .gestes-parc{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+  .gestes-parc .btn-gp{flex:1 1 160px;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--accent,#2f6df0);color:var(--accent,#2f6df0);background:#fff;text-decoration:none;font:600 14.5px/1.2 system-ui;text-align:center}
+  .indispo{display:block;margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fdecec;color:#8c1d1d;text-decoration:none;font:400 14px/1.4 system-ui}
+  .indispo b{font-weight:700}
 </style>
 <script>
   try {
@@ -491,9 +495,10 @@
 <script src="tableur-export.js?v=c41750d9"></script>
 <script src="lire-classeur.js?v=8eed8dc2"></script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=de759cac"></script>
+<script src="version.js?v=59c6f299"></script>
 <script src="parc-parametres.js?v=a1fac9de"></script>
-<script src="flotte.js?v=f29c4e14"></script>
+<script src="parc-commun.js?v=53885cd8"></script>
+<script src="flotte.js?v=7b96f189"></script>
 <script src="fiches-recues.js?v=031ba1b9"></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
 <script>
@@ -509,5 +514,6 @@
 })();
 </script>
 <script src="assistant.js?v=e0c79611" defer></script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("parc"); } catch (e) {}</script>
 </body>
 </html>

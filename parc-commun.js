@@ -1,0 +1,289 @@
+/* LE SOCLE COMMUN DE LA GESTION DU PARC (9 décembre 2026).
+
+   Demande, d'après un avis extérieur relu avec l'utilisatrice : séparer le
+   parc en sept rubriques (Parc, Conducteurs, Conformité, Maintenance, Coûts,
+   Sinistres, Rapports), et ajouter le suivi préventif, les alertes à 7, 30 et
+   60 jours, les ordres de travail, l'historique par véhicule, les
+   inspections avec photos, l'export, les droits d'accès et un journal des
+   modifications.
+
+   Ce fichier porte ce que toutes les pages du parc partagent :
+   - la barre des rubriques, en haut de chaque page ;
+   - le journal des modifications (« parc-journal ») : qui a fait quoi, quand,
+     sur quel véhicule ; il ne s'efface pas depuis l'application ;
+   - les droits : le chef de parc crée et modifie, il ne supprime pas ; seuls
+     T.E.C et le cabinet suppriment ;
+   - les ordres de travail (« parc-ordres ») et les inspections
+     (« parc-inspections »), rangés par identifiant pour que deux appareils
+     qui écrivent en même temps ne s'écrasent pas (synchro.js, FUSION) ;
+   - l'historique d'un véhicule, tiré de tout ce qui précède. */
+"use strict";
+(function (window, document) {
+  var ls = window.localStorage;
+  var CLE_J = "parc-journal", CLE_OT = "parc-ordres", CLE_INS = "parc-inspections";
+  var MAX_J = 1500;
+  var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+    "septembre", "octobre", "novembre", "décembre"];
+
+  function ech(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function lire(c, d) { try { var v = JSON.parse(ls.getItem(c) || "null"); return v == null ? d : v; } catch (e) { return d; } }
+  function garder(c, v) { try { ls.setItem(c, JSON.stringify(v)); } catch (e) {} }
+  function net(v) { return String(v == null ? "" : v).trim(); }
+  function fnum(x) { var n = parseFloat(String(x == null ? "" : x).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; }
+  function euros(n) {
+    var s = (Math.round(n * 100) / 100).toFixed(2).replace(".", ","); var p = s.split(",");
+    p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, " "); return p.join(",") + " €";
+  }
+  function entier(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " "); }
+  function deux(n) { return ("0" + n).slice(-2); }
+  function iso(d) { d = d || new Date(); return d.getFullYear() + "-" + deux(d.getMonth() + 1) + "-" + deux(d.getDate()); }
+  function enFrancais(isoDate) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(net(isoDate)); if (!m) return "";
+    var j = parseInt(m[3], 10); return (j === 1 ? "1er" : j) + " " + MOIS[parseInt(m[2], 10) - 1] + " " + m[1];
+  }
+  function heureFr(isoDT) {
+    var d = new Date(isoDT); if (isNaN(d.getTime())) return "";
+    return enFrancais(iso(d)) + " à " + d.getHours() + " h " + deux(d.getMinutes());
+  }
+  function joursAvant(isoDate) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(net(isoDate)); if (!m) return null;
+    var d = new Date(+m[1], +m[2] - 1, +m[3]), n = new Date(); n.setHours(0, 0, 0, 0);
+    return Math.round((d - n) / 86400000);
+  }
+  function idNeuf(prefixe) {
+    var r = window.crypto && window.crypto.getRandomValues ? window.crypto.getRandomValues(new Uint8Array(4)) : [Math.random() * 255, 0, 0, 0];
+    return prefixe + "-" + Date.now().toString(36) + "-" + Array.prototype.map.call(r, function (x) { return ("0" + (x & 255).toString(16)).slice(-2); }).join("");
+  }
+
+  /* ─── qui est là, et ce qu'il peut faire ─── */
+  function role() {
+    try { return window.sessionStorage.getItem("seance-role") || ls.getItem("seance-role") || "tec"; } catch (e) { return "tec"; }
+  }
+  function qui() {
+    if (role() === "parc") return "le chef de parc";
+    var q = ""; try { q = ls.getItem("journal-qui") || ""; } catch (e) {}
+    return q === "lea" ? "le cabinet" : "T.E.C";
+  }
+  /* LES DROITS. Le chef de parc tient le parc au quotidien : il crée et
+     modifie véhicules, ordres de travail, inspections et sinistres. Il ne
+     supprime rien : une suppression efface une preuve, elle revient à T.E.C
+     ou au cabinet. Le journal, lui, ne s'efface pour personne. */
+  function peutSupprimer() { return role() !== "parc"; }
+  function conducteursVisibles() {
+    if (role() !== "parc") return true;
+    try { return ls.getItem("parc-conducteurs-visibles") === "oui"; } catch (e) { return false; }
+  }
+
+  /* ─── le journal des modifications ─── */
+  function journal() { var J = lire(CLE_J, {}); return (J && typeof J === "object" && !Array.isArray(J)) ? J : {}; }
+  function noter(quoi, detail, veh) {
+    var J = journal(), id = idNeuf("j");
+    J[id] = { id: id, le: new Date().toISOString(), qui: qui(), quoi: net(quoi), detail: net(detail), veh: net(veh) };
+    var ids = Object.keys(J);
+    if (ids.length > MAX_J) {
+      ids.sort(function (a, b) { return String(J[a].le) < String(J[b].le) ? -1 : 1; })
+        .slice(0, ids.length - MAX_J).forEach(function (k) { delete J[k]; });
+    }
+    garder(CLE_J, J);
+  }
+  /* Une case qu'on tape s'enregistre à chaque lettre : on ne garde qu'une
+     ligne par case, par véhicule et par personne, tant qu'on y écrit (trois
+     minutes), avec la valeur d'avant et la dernière. */
+  function noterChamp(quoi, veh, nom, avant, apres) {
+    var J = journal(), dernier = null, now = Date.now(), moi = qui();
+    Object.keys(J).forEach(function (k) {
+      var e = J[k];
+      if (e.veh === veh && e.quoi === quoi && e.qui === moi && e.champ && (!dernier || e.le > dernier.le)) dernier = e;
+    });
+    if (dernier && now - Date.parse(dernier.le) < 180000) {
+      dernier.apres = apres; dernier.le = new Date().toISOString();
+      dernier.detail = nom + " : " + dernier.avant + " → " + apres;
+      J[dernier.id] = dernier; garder(CLE_J, J); return;
+    }
+    var id = idNeuf("j");
+    J[id] = { id: id, le: new Date().toISOString(), qui: moi, quoi: quoi, veh: net(veh), champ: 1,
+      avant: avant, apres: apres, detail: nom + " : " + avant + " → " + apres };
+    garder(CLE_J, J);
+  }
+  function entreesJournal(veh) {
+    var J = journal();
+    return Object.keys(J).map(function (k) { return J[k]; })
+      .filter(function (e) { return !veh || e.veh === veh; })
+      .sort(function (a, b) { return String(a.le) < String(b.le) ? 1 : -1; });
+  }
+
+  /* ─── les véhicules ─── */
+  function vehicules() { var L = lire("flotte-vehicules", []); return Array.isArray(L) ? L : []; }
+  function vehicule(id) { var r = null; vehicules().forEach(function (v) { if (String(v.id) === String(id)) r = v; }); return r; }
+  function immat(v) { return (v && net(v.immat)) || "véhicule sans immatriculation"; }
+  function estRemorque(v) { return /^(remorque|semi|rem)$/.test((v && v.genre) || ""); }
+
+  /* ─── les ordres de travail ─── */
+  var STATUTS_OT = ["Signalé", "Ordre émis", "Au garage", "Terminé", "Clos", "Annulé"];
+  function ordres() { var O = lire(CLE_OT, {}); return (O && typeof O === "object" && !Array.isArray(O)) ? O : {}; }
+  function listeOrdres() {
+    var O = ordres();
+    return Object.keys(O).map(function (k) { return O[k]; })
+      .sort(function (a, b) { return String(a.signaleLe || "") < String(b.signaleLe || "") ? 1 : -1; });
+  }
+  function garderOrdre(o) { var O = ordres(); O[o.id] = o; garder(CLE_OT, O); }
+  function ouvert(o) { return o && o.statut !== "Clos" && o.statut !== "Annulé"; }
+  /* Un véhicule est indisponible tant qu'un ordre de travail ouvert le tient
+     immobilisé : la date d'immobilisation est passée, la date de remise en
+     service ne l'est pas encore. */
+  function immobilise(o) {
+    if (!o || o.statut === "Annulé" || !net(o.immoDebut)) return false;
+    var d = joursAvant(o.immoDebut); if (d === null || d > 0) return false;
+    if (net(o.immoFin)) { var f = joursAvant(o.immoFin); return f !== null && f > 0; }
+    return o.statut !== "Clos";
+  }
+  function indisponibles() {
+    var par = {};
+    listeOrdres().forEach(function (o) { if (immobilise(o)) par[o.vehicule] = o; });
+    return par;
+  }
+
+  /* ─── les inspections ─── */
+  function inspections() { var I = lire(CLE_INS, {}); return (I && typeof I === "object" && !Array.isArray(I)) ? I : {}; }
+  function listeInspections() {
+    var I = inspections();
+    return Object.keys(I).map(function (k) { return I[k]; })
+      .sort(function (a, b) { return String(a.le || "") < String(b.le || "") ? 1 : -1; });
+  }
+  function garderInspection(x) { var I = inspections(); I[x.id] = x; garder(CLE_INS, I); }
+  /* Les défauts relevés et pas encore pris en charge par un ordre de travail. */
+  function defautsOuverts() {
+    var out = [];
+    listeInspections().forEach(function (x) {
+      (x.points || []).forEach(function (p) {
+        if (p.etat === "defaut" && !p.ot) out.push({ inspection: x, point: p });
+      });
+    });
+    return out;
+  }
+
+  /* ─── les coûts ─── */
+  function coutIntervention(it) { return fnum(it.heures) * fnum(it.taux) + fnum(it.pieces) + fnum(it.sous); }
+  /* Le coût au kilomètre : ce qui a été dépensé, divisé par les kilomètres
+     parcourus entre le plus ancien et le plus récent relevé connu (fiche,
+     interventions, inspections, ordres de travail). Sans deux relevés, il ne
+     se calcule pas. */
+  function coutParKm(v) {
+    var kms = [];
+    function k(x) { var n = parseInt(String(x == null ? "" : x).replace(/\s/g, ""), 10); if (isFinite(n) && n > 0) kms.push(n); }
+    k(v.km);
+    (v.interventions || []).forEach(function (it) { k(it.km); });
+    listeInspections().forEach(function (x) { if (x.vehicule === v.id) k(x.km); });
+    listeOrdres().forEach(function (o) { if (o.vehicule === v.id) k(o.km); });
+    var total = (v.interventions || []).reduce(function (s, it) { return s + coutIntervention(it); }, 0);
+    if (kms.length < 2) return { total: total, km: 0, parKm: null };
+    var parcourus = Math.max.apply(null, kms) - Math.min.apply(null, kms);
+    return { total: total, km: parcourus, parKm: parcourus > 0 ? total / parcourus : null };
+  }
+
+  /* ─── l'historique d'un véhicule ─── */
+  function historique(vid) {
+    var v = vehicule(vid); if (!v) return [];
+    var H = [];
+    (v.interventions || []).forEach(function (it) {
+      H.push({ le: net(it.date), genre: "Entretien", texte: (it.objet || "Intervention") + (it.par ? ", par " + it.par : ""),
+        km: it.km, cout: coutIntervention(it) });
+    });
+    listeOrdres().forEach(function (o) {
+      if (o.vehicule !== vid) return;
+      (o.suivi || []).forEach(function (s) {
+        H.push({ le: net(s.le).slice(0, 10), heure: s.le, genre: "Ordre de travail", texte: (o.objet || "Ordre de travail") + " : " + s.statut + (s.qui ? " (" + s.qui + ")" : "") });
+      });
+      if (!(o.suivi || []).length) H.push({ le: net(o.signaleLe), genre: "Ordre de travail", texte: (o.objet || "Ordre de travail") + " : " + (o.statut || "Signalé") });
+    });
+    listeInspections().forEach(function (x) {
+      if (x.vehicule !== vid) return;
+      var d = (x.points || []).filter(function (p) { return p.etat === "defaut"; }).length;
+      H.push({ le: net(x.le).slice(0, 10), heure: x.le, genre: "Inspection", km: x.km,
+        texte: (d ? d + " défaut" + (d > 1 ? "s" : "") + " relevé" + (d > 1 ? "s" : "") : "aucun défaut") + (x.par ? ", par " + x.par : "") });
+    });
+    (lire("parc-sinistres", []) || []).forEach(function (s) {
+      if (net(s.vehicule) !== net(v.immat)) return;
+      H.push({ le: net(s.date), genre: "Sinistre", texte: (s.type || "Sinistre") + ", " + (s.statut || "En cours"), cout: fnum(s.montant) || null });
+    });
+    entreesJournal(vid).forEach(function (e) {
+      H.push({ le: net(e.le).slice(0, 10), heure: e.le, genre: "Modification", texte: e.quoi + (e.detail ? " : " + e.detail : "") + " (" + e.qui + ")" });
+    });
+    H.sort(function (a, b) {
+      var x = (a.le || "") + (a.heure || ""), y = (b.le || "") + (b.heure || "");
+      return x < y ? 1 : (x > y ? -1 : 0);
+    });
+    return H;
+  }
+  function historiqueHtml(vid) {
+    var H = historique(vid);
+    if (!H.length) return '<p class="pc-rien">Rien encore dans l\'historique de ce véhicule.</p>';
+    return '<div class="pc-hist">' + H.map(function (h) {
+      return '<div class="pc-h"><span class="pc-hd">' + ech(h.le ? enFrancais(h.le) : "sans date") + "</span>" +
+        '<span class="pc-hg">' + ech(h.genre) + "</span>" +
+        '<span class="pc-ht">' + ech(h.texte) + (h.km ? " · " + ech(entier(fnum(h.km))) + " km" : "") +
+        (h.cout ? " · " + ech(euros(h.cout)) : "") + "</span></div>";
+    }).join("") + "</div>";
+  }
+
+  /* ─── la barre des rubriques ─── */
+  function rubriques() {
+    var R = [
+      { id: "accueil", nom: "Tableau de bord", href: "parc-tableau.html" },
+      { id: "parc", nom: "Parc", href: "flotte.html" },
+      { id: "conducteurs", nom: "Conducteurs", href: role() === "parc" ? "flotte.html?vue=conducteurs" : "salaries.html?g=roulant" },
+      { id: "conformite", nom: "Conformité", href: "parc-conformite.html" },
+      { id: "maintenance", nom: "Maintenance", href: "parc-maintenance.html" },
+      { id: "couts", nom: "Coûts", href: "parc-depenses.html" },
+      { id: "sinistres", nom: "Sinistres", href: "parc-sinistres.html" },
+      { id: "rapports", nom: "Rapports", href: "parc-rapports.html" },
+    ];
+    return R.filter(function (r) { return r.id !== "conducteurs" || conducteursVisibles(); });
+  }
+  function style() {
+    if (document.getElementById("pc-style")) return;
+    var s = document.createElement("style"); s.id = "pc-style";
+    s.textContent =
+      ".pc-nav{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:12px 0 4px;margin:0 0 4px;scrollbar-width:none}" +
+      ".pc-nav::-webkit-scrollbar{display:none}" +
+      ".pc-nav a{flex:none;display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border-radius:999px;" +
+      "border:1px solid #d6dce5;background:#fff;color:#16233a;text-decoration:none;font:600 14px/1 system-ui;white-space:nowrap}" +
+      ".pc-nav a.ici{background:#16233a;border-color:#16233a;color:#fff}" +
+      ".pc-hist{display:flex;flex-direction:column;border:1px solid #e6eaf0;border-radius:12px;overflow:hidden;background:#fff}" +
+      ".pc-h{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px 12px;border-top:1px solid #e6eaf0;font:400 14px/1.4 system-ui}" +
+      ".pc-h:first-child{border-top:0}" +
+      ".pc-hd{font-weight:600;color:#16233a;white-space:nowrap}.pc-hg{color:#5b6676;font-size:12.5px;text-align:right}" +
+      ".pc-ht{grid-column:1/-1;color:#16233a}" +
+      ".pc-rien{color:#8893a3;font:400 14px/1.5 system-ui}";
+    document.head.appendChild(s);
+  }
+  function nav(actif) {
+    style();
+    if (document.querySelector(".pc-nav")) return;
+    var h = '<nav class="pc-nav" aria-label="Rubriques du parc">' + rubriques().map(function (r) {
+      return '<a href="' + r.href + '"' + (r.id === actif ? ' class="ici" aria-current="page"' : "") + ">" + ech(r.nom) + "</a>";
+    }).join("") + "</nav>";
+    var haut = document.querySelector("main .haut") || document.querySelector(".haut");
+    if (haut) haut.insertAdjacentHTML("afterend", h);
+    else { var m = document.querySelector("main"); if (m) m.insertAdjacentHTML("afterbegin", h); }
+    var ici = document.querySelector(".pc-nav a.ici");
+    if (ici && ici.scrollIntoView) try { ici.scrollIntoView({ block: "nearest", inline: "center" }); } catch (e) {}
+  }
+
+  window.ParcCommun = {
+    ech: ech, lire: lire, garder: garder, net: net, fnum: fnum, euros: euros, entier: entier,
+    iso: iso, enFrancais: enFrancais, heureFr: heureFr, joursAvant: joursAvant, idNeuf: idNeuf,
+    role: role, qui: qui, peutSupprimer: peutSupprimer, conducteursVisibles: conducteursVisibles,
+    noter: noter, noterChamp: noterChamp, journal: entreesJournal,
+    vehicules: vehicules, vehicule: vehicule, immat: immat, estRemorque: estRemorque,
+    STATUTS_OT: STATUTS_OT, ordres: listeOrdres, ordre: function (id) { return ordres()[id] || null; },
+    garderOrdre: garderOrdre, ouvert: ouvert, immobilise: immobilise, indisponibles: indisponibles,
+    inspections: listeInspections, inspection: function (id) { return inspections()[id] || null; },
+    garderInspection: garderInspection, defautsOuverts: defautsOuverts,
+    coutIntervention: coutIntervention, coutParKm: coutParKm,
+    historique: historique, historiqueHtml: historiqueHtml, nav: nav, style: style,
+  };
+})(window, document);

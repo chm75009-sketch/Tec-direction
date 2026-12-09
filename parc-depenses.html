@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=1fd94226"></script>
+<script src="synchro.js?v=2b26328d"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=950dcf6c"></script>
 <script src="verrou.js?v=7432a11c"></script>
-<title>Dépenses du parc</title>
+<title>Coûts du parc</title>
 <meta name="description" content="Le détail des dépenses d'entretien du parc, filtrable par véhicule.">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16233a">
 <link rel="stylesheet" href="style.css?v=f53b7146">
-<script src="barre.js?v=e390d564"></script>
+<script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
   :root{--db-fond:#eef1f5;--db-carte:#fff;--db-encre:#16233a;--db-encre-2:#5b6676;--db-encre-3:#8893a3;
@@ -52,6 +52,16 @@
   .rien{margin:16px 0 0;font:400 var(--t2)/1.5 system-ui;color:var(--db-encre-3)}
   .note{margin:16px 0 0;font:400 var(--t1)/1.5 system-ui;color:var(--db-encre-3)}
   .note a{color:var(--db-accent)}
+  .sst{margin:20px 0 0;font:700 15px/1.3 system-ui}
+  .aj{margin:14px 0 0;background:var(--db-carte);border:1px solid var(--db-filet);border-radius:14px;padding:0 14px}
+  .aj summary{min-height:48px;display:flex;align-items:center;font:600 15px system-ui;cursor:pointer}
+  .gr2{display:grid;grid-template-columns:1fr;gap:10px}
+  @media (min-width:560px){.gr2{grid-template-columns:1fr 1fr}}
+  .gr2 label{display:flex;flex-direction:column;gap:5px}
+  .gr2 label>span{font:600 11px/1.2 system-ui;letter-spacing:.05em;text-transform:uppercase;color:var(--db-encre-3)}
+  .gr2 input,.gr2 select{font-size:16px;min-height:46px;padding:9px 12px;border:1px solid #d6dce5;border-radius:10px;background:#fff}
+  .aj-ok{margin:12px 0 0;min-height:46px;padding:8px 16px;border-radius:10px;border:0;background:var(--db-encre);color:#fff;font:600 15px system-ui}
+  .aj-dit{margin:8px 0 14px;font:400 14px system-ui;color:var(--db-encre-2)}
   [hidden]{display:none !important}
 </style>
 </head>
@@ -60,22 +70,26 @@
 
   <div class="haut">
     <a class="retour" href="parc-tableau.html">&larr; Retour</a>
-    <b>Dépenses du parc</b>
+    <b>Coûts du parc</b>
     <span class="ent" id="ent"></span>
   </div>
 
+  <div id="ajout"></div>
   <div id="filtre"></div>
   <div id="compte"></div>
   <div id="liste"></div>
 
-  <p class="note">Les interventions se créent et se modifient sur la fiche de chaque véhicule,
+  <p class="note">Les réparations se créent sur la fiche de chaque véhicule ou par un ordre de travail clos,
     dans <a href="flotte.html">la liste des véhicules</a>.</p>
 
 </main>
 
 <script>window.RUBRIQUE_DOCS = "flotte";</script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=de759cac"></script>
-<script src="parc-depenses.js?v=d4b0e28b"></script>
+<script src="version.js?v=59c6f299"></script>
+<script src="parc-parametres.js?v=a1fac9de"></script>
+<script src="parc-commun.js?v=53885cd8"></script>
+<script src="parc-depenses.js?v=dd5ebc7d"></script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("couts"); } catch (e) {}</script>
 </body>
 </html>

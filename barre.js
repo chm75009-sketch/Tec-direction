@@ -55,6 +55,8 @@
     { page: "contrats-transport.html", nom: "Contrats du transport" },
     { page: "heures.html", nom: "Décompte des heures" },
     { page: "forfait.html", nom: "Forfait en jours" },
+    /* La gestion du parc et ses rubriques (9 décembre 2026). */
+    { page: "parc-tableau.html", nom: "Gestion du parc" },
     { page: "flotte.html", nom: "Flotte et conducteurs" },
     { page: "parc-parametres.html", nom: "Paramètres du parc" },
     { page: "agenda.html", nom: "Agenda social" },
@@ -164,9 +166,13 @@
       window.localStorage.getItem("seance-role")) === "parc"; } catch (e) { parc = false; }
     var liste = parc ? [
       { page: "parc-tableau.html", nom: "Tableau de bord du parc" },
-      { page: "flotte.html", nom: "Liste des véhicules" },
-      { page: "parc-depenses.html", nom: "Dépenses" },
+      { page: "flotte.html", nom: "Parc : les véhicules" },
+      { page: "parc-conformite.html", nom: "Conformité" },
+      { page: "parc-maintenance.html", nom: "Maintenance" },
+      { page: "parc-inspection.html", nom: "Faire une inspection" },
+      { page: "parc-depenses.html", nom: "Coûts" },
       { page: "parc-sinistres.html", nom: "Sinistres" },
+      { page: "parc-rapports.html", nom: "Rapports" },
     ] : MODULES;
     liste.forEach(function (m) {
       var ici = m.page === page ? ' class="ici" aria-current="page"' : "";

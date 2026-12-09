@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=2b26328d"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=950dcf6c"></script>
+<script src="verrou.js?v=7432a11c"></script>
+<title>Rapports du parc</title>
+<meta name="description" content="Échéances, véhicules indisponibles, coûts, anomalies et journal des modifications, à exporter en Excel ou en PDF.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16233a">
+<link rel="stylesheet" href="style.css?v=f53b7146">
+<link rel="stylesheet" href="parc-pages.css?v=aa026619">
+<script src="barre.js?v=7bc4ca62"></script>
+<script src="installer.js?v=9fa48eb1"></script>
+</head>
+<body>
+<main class="wrap">
+  <div class="haut">
+    <a class="retour" href="parc-tableau.html">&larr; Retour</a>
+    <b>Rapports du parc</b>
+    <span class="ent" id="ent"></span>
+  </div>
+
+  <div class="barre-a">
+    <button type="button" id="r-excel">Télécharger en Excel</button>
+    <button type="button" class="sec" id="r-pdf">Imprimer ou enregistrer en PDF</button>
+  </div>
+  <p class="dit" id="r-dit"></p>
+
+  <h2 class="st" id="r-echeances">Les échéances</h2>
+  <div id="r-ech"></div>
+
+  <h2 class="st">Les véhicules indisponibles</h2>
+  <div id="r-indispo"></div>
+
+  <h2 class="st">Les coûts</h2>
+  <div id="r-couts"></div>
+
+  <h2 class="st">Les anomalies</h2>
+  <div id="r-anomalies"></div>
+
+  <h2 class="st">Le journal des modifications</h2>
+  <div class="filtres no-print"><label><span>Véhicule</span><select id="r-j-veh"><option value="">Tout le parc</option></select></label></div>
+  <div id="r-journal"></div>
+
+  <h2 class="st">Qui peut faire quoi</h2>
+  <div class="defile"><table class="tab" id="r-droits"></table></div>
+</main>
+
+<script>window.RUBRIQUE_DOCS = "flotte";</script>
+<script src="tableur-export.js?v=c41750d9"></script>
+<script src="profil.js?v=4c39503f"></script>
+<script src="version.js?v=59c6f299"></script>
+<script src="parc-parametres.js?v=a1fac9de"></script>
+<script src="parc-commun.js?v=53885cd8"></script>
+<script src="flotte.js?v=7b96f189"></script>
+<script src="parc-rapports.js?v=a8e72eb5"></script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("rapports"); } catch (e) {}</script>
+</body>
+</html>

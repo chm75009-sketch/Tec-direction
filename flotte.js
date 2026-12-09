@@ -243,6 +243,12 @@
     { c: "revision", lib: "Prochaine révision, au plus tard le", t: "date" },
     { c: "revisionKm", lib: "ou au kilométrage", t: "num" },
     { c: "extincteur", lib: "Échéance de l'extincteur", t: "date" },
+    /* LE TRANSPORT DE MATIÈRES DANGEREUSES (9 décembre 2026). Demande : la
+       conformité du parc doit couvrir l'ADR. Le véhicule qui en transporte, et
+       l'échéance de son certificat d'agrément quand il en a un. */
+    { c: "adr", lib: "Transporte des matières dangereuses (ADR)", t: "select",
+      opts: [["", "- à préciser -"], ["oui", "Oui"], ["non", "Non"]] },
+    { c: "adrFin", lib: "Échéance du certificat d'agrément ADR", t: "date" },
     /* LES CHAMPS DU SUIVI DE PARC. Demande du 10 novembre 2026, d'après le
        modèle Avrios : le carburant, le nombre de places, la date d'achat, le
        numéro de contrat d'assurance et le mode de financement. Le financement
@@ -415,7 +421,47 @@
   }
 
   function vehicules() { return lire(CLE_V, []); }
-  function garderVehicules(L) { garder(CLE_V, L); }
+  /* LE JOURNAL DES MODIFICATIONS (9 décembre 2026) : chaque changement d'un
+     véhicule s'inscrit, champ par champ, avec qui et quand. */
+  var LIB_CHAMP = null;
+  function libChamp(c) {
+    if (!LIB_CHAMP) { LIB_CHAMP = {}; CHAMPS_V.forEach(function (ch) { LIB_CHAMP[ch.c] = ch.lib; }); }
+    return LIB_CHAMP[c] || c;
+  }
+  function valJ(x) {
+    if (x == null || x === "") return "vide";
+    if (typeof x === "object") return "";
+    var t = String(x); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? enFrancais(t) : (t.length > 60 ? t.slice(0, 58) + "…" : t);
+  }
+  function journaliser(avant, apres) {
+    var J = window.ParcCommun; if (!J) return;
+    var A = {}; (avant || []).forEach(function (v) { if (v && v.id) A[v.id] = v; });
+    var vus = {};
+    (apres || []).forEach(function (v) {
+      if (!v || !v.id) return; vus[v.id] = 1;
+      var a = A[v.id];
+      if (!a) { J.noter("Véhicule ajouté", net(v.immat), v.id); return; }
+      var cles = {}; Object.keys(a).concat(Object.keys(v)).forEach(function (k) { cles[k] = 1; });
+      Object.keys(cles).forEach(function (k) {
+        if (k === "id" || k === "photo") return;
+        var x = a[k], y = v[k];
+        if (JSON.stringify(x == null ? "" : x) === JSON.stringify(y == null ? "" : y)) return;
+        if (k === "interventions") {
+          var n0 = (x || []).length, n1 = (y || []).length;
+          J.noter(n1 > n0 ? "Intervention ajoutée" : (n1 < n0 ? "Intervention retirée" : "Intervention modifiée"), immatJ(v), v.id);
+        } else if (k === "bord" || k === "pieces" || typeof x === "object" || typeof y === "object") {
+          J.noter(k === "bord" ? "Contrôle des papiers à bord" : "Fiche modifiée", immatJ(v) + (k === "pieces" ? ", pièces" : ""), v.id);
+        } else J.noterChamp(libChamp(k), v.id, immatJ(v), valJ(x), valJ(y));
+      });
+    });
+    Object.keys(A).forEach(function (id) { if (!vus[id]) J.noter("Véhicule retiré", net(A[id].immat), id); });
+  }
+  function immatJ(v) { return net(v.immat) || "sans immatriculation"; }
+  function garderVehicules(L) {
+    var avant = null; try { avant = JSON.parse(window.localStorage.getItem(CLE_V) || "null"); } catch (e) { avant = null; }
+    garder(CLE_V, L);
+    try { journaliser(avant || [], L); } catch (e) {}
+  }
 
   function sansAccent(s) {
     try {
@@ -470,6 +516,15 @@
 
   /* ───────────────────────────── les échéances ──────────────────────────── */
 
+  function paliersKm() {
+    var P = [];
+    try {
+      var e = JSON.parse(window.localStorage.getItem("parc-parametres") || "null");
+      P = ((e && e.maintenanceKm) || [15000, 30000, 45000, 60000, 90000]).map(function (x) { return parseInt(String(x).replace(/\s/g, ""), 10); })
+        .filter(function (x) { return isFinite(x) && x > 0; }).sort(function (a, b) { return a - b; });
+    } catch (e) { P = []; }
+    return P;
+  }
   function echeancesVehicule(v) {
     var L = [];
     /* Le fondement accompagne l'échéance : c'est lui que l'agenda social
@@ -489,13 +544,28 @@
     pose("Copie conforme", v.licenceFin);
     pose("Révision", v.revision);
     pose("Extincteur", v.extincteur);
+    pose("Agrément ADR", v.adr === "non" ? "" : v.adrFin);
     /* La révision au kilométrage n'a pas de date : elle se compare au dernier
        relevé, et se dit en kilomètres. */
     var seuil = parseInt(v.revisionKm, 10), km = parseInt(v.km, 10);
+    /* LE SUIVI PRÉVENTIF AU KILOMÈTRE (9 décembre 2026). Sans seuil écrit sur
+       la fiche, le prochain palier d'entretien des paramètres du parc sert de
+       seuil : le plus petit palier au-dessus du kilométrage relevé, la liste
+       se répétant au-delà du dernier palier. */
+    var parPalier = false;
+    if (!seuil && !isNaN(km) && km > 0 && !estRemorque(v)) {
+      var P = paliersKm();
+      if (P.length) {
+        var dernier = P[P.length - 1], tour = Math.floor(km / dernier) * dernier;
+        for (var pi = 0; pi < P.length && !seuil; pi++) if (tour + P[pi] > km) seuil = tour + P[pi];
+        if (!seuil) seuil = tour + dernier + P[0];
+        parPalier = true;
+      }
+    }
     if (seuil && !isNaN(km)) {
       var reste = seuil - km;
       L.push({
-        quoi: "Révision", km: true, reste: reste,
+        quoi: "Révision", km: true, reste: reste, seuil: seuil, palier: parPalier,
         etat: reste < 0 ? "passe" : (reste <= 1000 ? "rouge" : (reste <= 3000 ? "ambre" : "vert")),
       });
     }
@@ -797,8 +867,9 @@
      dans Infos ; l'entretien et les pièces ont chacun le leur. */
   var GR_ECH = { ct: 1, ctMois: 1, lim: 1, limMois: 1, chrono: 1, chronoMois: 1,
     telecUnite: 1, telecUniteJours: 1, assur: 1, assurContrat: 1, licence: 1, licenceFin: 1,
-    revision: 1, revisionKm: 1, extincteur: 1 };
-  var VTABS = [["infos", "Infos"], ["ech", "Échéances"], ["bord", "À bord"], ["entretien", "Entretien"], ["pieces", "Documents"]];
+    revision: 1, revisionKm: 1, extincteur: 1, adr: 1, adrFin: 1 };
+  var VTABS = [["infos", "Infos"], ["ech", "Échéances"], ["bord", "À bord"], ["entretien", "Entretien"], ["pieces", "Documents"],
+    ["hist", "Historique"]];
 
   var tabParDefaut = "";   /* l'onglet sur lequel ouvrir une fiche, venu de la recherche */
 
@@ -874,6 +945,7 @@
         si: function (v) { return v.genre !== "vl"; } },
       { k: "revision", titre: "Révision", ech: ["Révision"], champs: ["revision", "revisionKm"] },
       { k: "extincteur", titre: "Extincteur", ech: ["Extincteur"], champs: ["extincteur"] },
+      { k: "adr", titre: "Matières dangereuses (ADR)", ech: ["Agrément ADR"], champs: ["adr", "adrFin"] },
     ],
   };
   /* Le chauffeur attitré n'a pas de sens sur une remorque : il ne paraît pas,
@@ -924,11 +996,16 @@
     }
     if (sec.k === "assur" && net(v.assurContrat)) morceaux.push("contrat " + v.assurContrat);
     if (sec.k === "licence" && net(v.licence)) morceaux.push("n° " + v.licence);
+    if (sec.k === "adr") morceaux.push(v.adr === "oui" ? "transporte des matières dangereuses" : (v.adr === "non" ? "pas de matières dangereuses" : "à préciser"));
     (sec.ech || []).forEach(function (quoi) {
       E.forEach(function (e) {
         if (e.quoi !== quoi) return;
         etatSec = pireEtat(etatSec, e.etat);
-        if (e.km) { morceaux.push(e.reste < 0 ? "dépassée de " + (-e.reste) + " km" : "dans " + e.reste + " km"); return; }
+        if (e.km) {
+          morceaux.push((e.reste < 0 ? "dépassée de " + (-e.reste) + " km" : "dans " + e.reste + " km") +
+            (e.palier ? " (palier de " + String(e.seuil).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " km)" : ""));
+          return;
+        }
         var dite = e.jours < 0 ? dit(e.jours) : "avant le " + enFrancais(e.date);
         if (quoi === "Chronotachygraphe") morceaux.push("contrôle " + dite);
         else if (quoi === "Téléchargement de l'unité embarquée") {
@@ -1184,6 +1261,19 @@
     });
   }
 
+  /* SIGNALER, INSPECTER (9 décembre 2026) : les deux gestes du quotidien,
+     depuis la fiche du véhicule. */
+  function gestesParc(v) {
+    return '<div class="gestes-parc"><a class="btn-gp" href="parc-maintenance.html?nouveau=' + encodeURIComponent(v.id) + '">Signaler un problème</a>' +
+      '<a class="btn-gp" href="parc-inspection.html?v=' + encodeURIComponent(v.id) + '">Faire une inspection</a></div>';
+  }
+  function indispoHtml(v) {
+    var o = window.ParcCommun ? window.ParcCommun.indisponibles()[v.id] : null;
+    if (!o) return "";
+    return '<a class="indispo" href="parc-maintenance.html?ot=' + encodeURIComponent(o.id) + '"><b>Indisponible</b> : immobilisé depuis le ' +
+      ech(enFrancais(o.immoDebut)) + (o.garage ? ", chez " + ech(o.garage) : "") + (net(o.immoFin) ? ", retour prévu le " + ech(enFrancais(o.immoFin)) : "") + "</a>";
+  }
+  function peutSupprimer() { return !window.ParcCommun || window.ParcCommun.peutSupprimer(); }
   function corpsVehicule(v) {
     var tab = vtabActif[v.id] || tabParDefaut || "infos";
     var onglets = '<div class="vtabs" role="tablist">' + VTABS.map(function (t) {
@@ -1194,10 +1284,13 @@
     if (tab === "infos") pan = sectionsHtml(v, "infos");
     else if (tab === "ech") pan = sectionsHtml(v, "ech");
     else if (tab === "bord") pan = bordHtml(v);
-    else if (tab === "entretien") pan = interventionsHtml(v);
-    else pan = piecesHtml(v) + '<div class="actions"><button type="button" class="second" data-sup="' +
-      ech(v.id) + '">Retirer ce véhicule</button></div>';
-    return '<div class="corps">' + photoHtml(v) + onglets + '<div class="vpan">' + pan + "</div></div>";
+    else if (tab === "entretien") pan = gestesParc(v) + interventionsHtml(v);
+    else if (tab === "hist") pan = gestesParc(v) + (window.ParcCommun ? window.ParcCommun.historiqueHtml(v.id) : "");
+    /* Le chef de parc ne retire pas un véhicule (9 décembre 2026) : une
+       suppression efface une preuve, elle revient à T.E.C ou au cabinet. */
+    else pan = piecesHtml(v) + (peutSupprimer() ? '<div class="actions"><button type="button" class="second" data-sup="' +
+      ech(v.id) + '">Retirer ce véhicule</button></div>' : "");
+    return '<div class="corps">' + photoHtml(v) + indispoHtml(v) + onglets + '<div class="vpan">' + pan + "</div></div>";
   }
 
   function prochaineEch(v) {

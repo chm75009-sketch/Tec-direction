@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=1fd94226"></script>
+<script src="synchro.js?v=2b26328d"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=950dcf6c"></script>
@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16233a">
 <link rel="stylesheet" href="style.css?v=f53b7146">
-<script src="barre.js?v=e390d564"></script>
+<script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
   :root{
@@ -177,8 +177,9 @@
 
   <div class="liens">
     <a class="pri" href="flotte.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Liste des véhicules</a>
-    <a class="sec" href="parc-depenses.html">Dépenses</a>
-    <a class="sec" href="parc-sinistres.html">Sinistres</a>
+    <a class="sec" href="parc-maintenance.html">Maintenance</a>
+    <a class="sec" href="parc-inspection.html">Faire une inspection</a>
+    <a class="sec" href="parc-rapports.html">Rapports</a>
   </div>
 
   <div class="grid">
@@ -190,6 +191,8 @@
 
     <section class="carte span2"><h2><span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10.5 21a1.8 1.8 0 0 0 3 0"/></svg></span>Surveillance des échéances</h2><div id="surveillance"></div></section>
 
+    <section class="carte span2"><h2><span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-2.5 2.5 2 2L17 7a4 4 0 0 1-5 5l-6 6 3 3 6-6a4 4 0 0 1 5-5z"/></svg></span>Maintenance et disponibilité</h2><div id="maintenance"></div></section>
+
     <section class="carte span2"><h2><span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-7"/></svg></span>Coûts d'entretien</h2><div id="couts"></div></section>
 
     <section class="carte span2"><h2><span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.3 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.3a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>Sinistres</h2><div id="sinistres"></div></section>
@@ -199,10 +202,11 @@
 
 <script>window.RUBRIQUE_DOCS = "flotte";</script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=de759cac"></script>
+<script src="version.js?v=59c6f299"></script>
 <script src="parc-parametres.js?v=a1fac9de"></script>
-<script src="flotte.js?v=f29c4e14"></script>
-<script src="parc-tableau.js?v=0f7cc1f4"></script>
+<script src="parc-commun.js?v=53885cd8"></script>
+<script src="flotte.js?v=7b96f189"></script>
+<script src="parc-tableau.js?v=f9fbf1b5"></script>
 <script src="recherche-parc.js?v=38c7a8aa"></script>
 <script>
 (function () {
@@ -230,5 +234,6 @@
   });
 })();
 </script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("accueil"); } catch (e) {}</script>
 </body>
 </html>

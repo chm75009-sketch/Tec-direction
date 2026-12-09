@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=1fd94226"></script>
+<script src="synchro.js?v=2b26328d"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=950dcf6c"></script>
@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16233a">
 <link rel="stylesheet" href="style.css?v=f53b7146">
-<script src="barre.js?v=e390d564"></script>
+<script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
   :root{--db-fond:#eef1f5;--db-carte:#fff;--db-encre:#16233a;--db-encre-2:#5b6676;--db-encre-3:#8893a3;
@@ -54,6 +54,10 @@
   .actions{margin:14px 0 0}
   .lien{background:none;border:0;color:var(--db-rouge);font:600 var(--t2) system-ui;padding:0;cursor:pointer;text-decoration:underline}
   .rien{margin:16px 0 0;font:400 var(--t2)/1.5 system-ui;color:var(--db-encre-3)}
+  .fichier-s{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;margin-top:12px;border-radius:10px;border:1px dashed #9aa6b8;background:#fafbfd;font:600 14px system-ui;cursor:pointer}
+  .vigs-s{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
+  .vigs-s img{width:100%;height:80px;object-fit:cover;border-radius:8px;border:1px solid var(--db-filet)}
+  .vigs-s .pj{font:500 12.5px system-ui;color:var(--db-encre-2)}
   [hidden]{display:none !important}
 </style>
 </head>
@@ -75,9 +79,12 @@
 </main>
 
 <script>window.RUBRIQUE_DOCS = "flotte";</script>
+<script src="base-documents.js?v=b1f7a781"></script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=de759cac"></script>
+<script src="version.js?v=59c6f299"></script>
 <script src="parc-parametres.js?v=a1fac9de"></script>
-<script src="parc-sinistres.js?v=c90feea8"></script>
+<script src="parc-commun.js?v=53885cd8"></script>
+<script src="parc-sinistres.js?v=178ac922"></script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("sinistres"); } catch (e) {}</script>
 </body>
 </html>

@@ -206,6 +206,11 @@
     var avecEch = {}; E.forEach(function (e) { avecEch[e.qui] = true; });
     var sansDate = V.filter(function (v) { return !avecEch[v.immat || "x"]; }).length;
     var nPasse = E.filter(function (e) { return e.etat === "passe"; }).length;
+    /* LES ALERTES À 7, 30 ET 60 JOURS (9 décembre 2026) : comptées sur le
+       nombre de jours restants, en plus de la couleur que donnent les délais
+       d'alerte des paramètres. */
+    function dans(min, max) { return E.filter(function (e) { return e.jours != null && e.jours >= min && e.jours <= max; }).length; }
+    var n7 = dans(0, 7), n30 = dans(8, 30), n60 = dans(31, 60);
     var nRouge = E.filter(function (e) { return e.etat === "rouge"; }).length;
     var nAmbre = E.filter(function (e) { return e.etat === "ambre"; }).length;
     var aSurveiller = E.filter(function (e) { return e.etat === "passe" || e.etat === "rouge" || e.etat === "ambre"; });
@@ -241,13 +246,32 @@
     }
 
     $("surveillance").innerHTML =
-      '<div class="tiles">' + tile(nPasse, "Dépassées", "rouge", null, "flotte.html?etat=depasse") +
-      tile(nRouge, "Sous 30 jours", "rouge", null, "flotte.html?etat=proche") +
-      tile(nAmbre, "Sous 60 jours", "ambre", null, "flotte.html?etat=proche") + "</div>" + alertesHtml +
+      '<div class="tiles">' + tile(nPasse, "Dépassées", "rouge", null, "parc-rapports.html#r-echeances") +
+      tile(n7, "Sous 7 jours", n7 ? "rouge" : "", null, "parc-rapports.html#r-echeances") +
+      tile(n30, "Sous 30 jours", n30 ? "ambre" : "", null, "parc-rapports.html#r-echeances") +
+      tile(n60, "Sous 60 jours", "", null, "parc-rapports.html#r-echeances") + "</div>" + alertesHtml +
       (prochaines.length ? '<div class="surv">' + ligne + "</div>"
         : (sansDate ? '<p class="rien">Aucune échéance calculable : ' + sansDate + " véhicule" + (sansDate > 1 ? "s" : "") +
           " doivent encore être complétés (dates de contrôle technique, d'assurance...).</p>"
           : '<p class="ok">Aucune échéance dépassée ni proche.</p>'));
+
+    /* Maintenance et disponibilité (9 décembre 2026). */
+    if ($("maintenance") && window.ParcCommun) {
+      var PC = window.ParcCommun, OT = PC.ordres(), IND = PC.indisponibles(), DEF = PC.defautsOuverts();
+      var nSig = OT.filter(function (o) { return o.statut === "Signalé"; }).length;
+      var nCours = OT.filter(function (o) { return PC.ouvert(o) && o.statut !== "Signalé"; }).length;
+      var nInd = Object.keys(IND).length;
+      $("maintenance").innerHTML = '<div class="tiles">' +
+        tile(nInd, "Véhicule" + (nInd > 1 ? "s" : "") + " indisponible" + (nInd > 1 ? "s" : ""), nInd ? "rouge" : "", "truck", "parc-maintenance.html") +
+        tile(nSig, "Signalé" + (nSig > 1 ? "s" : "") + ", à traiter", nSig ? "rouge" : "", "wrench", "parc-maintenance.html") +
+        tile(nCours, "Ordre" + (nCours > 1 ? "s" : "") + " en cours", nCours ? "ambre" : "", "wrench", "parc-maintenance.html") +
+        tile(DEF.length, "Défaut" + (DEF.length > 1 ? "s" : "") + " d'inspection sans suite", DEF.length ? "ambre" : "", null, "parc-maintenance.html") + "</div>" +
+        (nInd ? '<div class="surv">' + Object.keys(IND).map(function (vid) {
+          var o = IND[vid], v = PC.vehicule(vid);
+          return '<div class="surv-l rouge"><span class="q"><b>' + ech(v ? PC.immat(v) : (o.immat || "")) + "</b> " + ech(o.objet || "") + "</span>" +
+            '<span class="rt"><span class="d">depuis le ' + ech(enFrancais(o.immoDebut)) + '</span><span class="j">' + ech(o.immoFin ? "retour le " + enFrancais(o.immoFin) : "retour à fixer") + "</span></span></div>";
+        }).join("") + "</div>" : "");
+    }
 
     /* Coûts */
     var total = 0, nbInt = 0, recentes = [];

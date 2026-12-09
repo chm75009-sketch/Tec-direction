@@ -65,6 +65,7 @@
     else if (ch.t === "salarie") h += sel(salaries(), "- conducteur -");
     else if (ch.t === "parc") h += sel(parcListe(ch.parc), "- à préciser -");
     else if (ch.t === "statut") h += sel(STATUTS, "");
+    else if (ch.t === "choix") h += sel(ch.opts, "- à préciser -");
     else if (ch.t === "textarea") h += '<textarea id="' + id + '" data-ch="' + ch.c + '">' + ech(valeur) + "</textarea>";
     else h += '<input type="' + (ch.t === "date" ? "date" : "text") + '" id="' + id + '" data-ch="' + ch.c + '" value="' + ech(valeur) + '"' + (ch.t === "dec" ? ' inputmode="decimal"' : "") + ">";
     return h + "</label>";
@@ -78,12 +79,45 @@
     { c: "montant", lib: "Coût estimé, en euros", t: "dec" },
     { c: "statut", lib: "Statut", t: "statut" },
     { c: "note", lib: "Description et circonstances", t: "textarea", large: true },
+    /* LE SINISTRE JUSQU'À SA CLÔTURE (9 décembre 2026) : l'assurance, la
+       responsabilité, l'indemnisation et la date de clôture, avec les photos. */
+    { c: "lieu", lib: "Lieu", t: "text" },
+    { c: "tiers", lib: "Tiers en cause", t: "text" },
+    { c: "assureur", lib: "Assureur", t: "text" },
+    { c: "dossier", lib: "Numéro de dossier ou de sinistre", t: "text" },
+    { c: "constat", lib: "Constat amiable", t: "choix", opts: ["Oui", "Non"] },
+    { c: "responsabilite", lib: "Responsabilité", t: "choix", opts: ["À déterminer", "Non responsable", "Partagée", "Responsable"] },
+    { c: "indemnite", lib: "Indemnisation reçue, en euros", t: "dec" },
+    { c: "indemniseLe", lib: "Indemnisé le", t: "date" },
+    { c: "closLe", lib: "Clos le", t: "date" },
   ];
 
   var ouvert = {};
 
+  function peutSupprimer() { return !window.ParcCommun || window.ParcCommun.peutSupprimer(); }
+  function noter(quoi, s) {
+    if (!window.ParcCommun) return;
+    var vid = ""; vehicules().forEach(function (v) { if ((v.immat || "sans immatriculation") === s.vehicule) vid = v.id; });
+    window.ParcCommun.noter(quoi, [s.vehicule, s.type, s.date ? enFrancais(s.date) : ""].filter(Boolean).join(", "), vid);
+  }
+  function vignettes(id) {
+    var z = document.querySelector('[data-svigs="' + id + '"]');
+    if (!z || !window.Documents) return;
+    window.Documents.liste("parc-sinistre-" + id).then(function (L) {
+      z.innerHTML = L.map(function (d) { return /^image\//.test(d.type || "") ? '<img alt="" data-img="' + ech(d.id) + '">' : '<span class="pj">' + ech(d.nom) + "</span>"; }).join("");
+      Array.prototype.forEach.call(z.querySelectorAll("[data-img]"), function (im) {
+        window.Documents.lire(im.getAttribute("data-img")).then(function (d) {
+          if (d && d.contenu) im.src = URL.createObjectURL(d.contenu instanceof Blob ? d.contenu : new Blob([d.contenu], { type: d.type || "" }));
+        });
+      });
+    }, function () {});
+  }
   function rendre() {
     var L = sinistres();
+    /* Un identifiant à chaque sinistre, pour y ranger ses photos. */
+    var sansId = false;
+    L.forEach(function (s, i) { if (!s.id) { s.id = "sin-" + Date.now().toString(36) + "-" + i; sansId = true; } });
+    if (sansId) garderS(L);
     var enCours = L.filter(function (s) { return (s.statut || "En cours") === "En cours"; }).length;
     var clos = L.length - enCours;
     var cout = L.reduce(function (t, s) { var x = parseFloat(String(s.montant || "").replace(/\s/g, "").replace(",", ".")); return t + (isFinite(x) ? x : 0); }, 0);
@@ -103,10 +137,13 @@
         '<span class="sous">' + ech(sous || "à compléter") + "</span></span>" +
         '<span class="st ' + (statut === "Clos" ? "clos" : "cours") + '">' + ech(statut) + "</span></div>" +
         (est ? '<div class="corps"><div class="gr">' + CHAMPS.map(function (ch) { return champ(ch, s[ch.c], "s" + i); }).join("") + "</div>" +
-          '<div class="actions"><button type="button" class="lien" data-sup="' + i + '">Supprimer ce sinistre</button></div></div>' : "") +
+          '<label class="fichier-s">Ajouter des photos ou le constat<input type="file" accept="image/*,application/pdf" multiple hidden data-sans-base="1" data-sph="' + ech(s.id) + '"></label>' +
+          '<div class="vigs-s" data-svigs="' + ech(s.id) + '"></div>' +
+          (peutSupprimer() ? '<div class="actions"><button type="button" class="lien" data-sup="' + i + '">Supprimer ce sinistre</button></div>' : "") + "</div>" : "") +
         "</div>";
     }).join("");
 
+    L.forEach(function (s, i) { if (ouvert[i]) vignettes(s.id); });
     L.forEach(function (s, i) {
       if (!ouvert[i]) return;
       var cadre = hote.querySelector('[data-i="' + i + '"]');
@@ -114,7 +151,10 @@
       Array.prototype.forEach.call(cadre.querySelectorAll("[data-ch]"), function (el) {
         var quand = (el.tagName === "SELECT" || el.type === "date") ? "change" : "input";
         el.addEventListener(quand, function () {
-          var T = sinistres(); if (!T[i]) return; T[i][el.getAttribute("data-ch")] = el.value; garderS(T);
+          var T = sinistres(); if (!T[i]) return; var ch0 = el.getAttribute("data-ch"); T[i][ch0] = el.value;
+          if (ch0 === "statut" && el.value === "Clos" && !T[i].closLe) T[i].closLe = iso(new Date());
+          garderS(T);
+          if (quand === "change") noter("Sinistre modifié", T[i]);
           if (el.getAttribute("data-ch") === "statut" || el.getAttribute("data-ch") === "vehicule" ||
             el.getAttribute("data-ch") === "type" || el.getAttribute("data-ch") === "montant") rendre();
         });
@@ -129,7 +169,8 @@
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";
 
     $("ajouter").addEventListener("click", function () {
-      var L = sinistres(); L.unshift({ date: iso(new Date()), statut: "En cours" }); garderS(L);
+      var L = sinistres(); L.unshift({ id: "sin-" + Date.now().toString(36), date: iso(new Date()), statut: "En cours" }); garderS(L);
+      noter("Sinistre déclaré", L[0]);
       ouvert = { 0: true }; rendre();
       window.scrollTo(0, 0);
     });
@@ -140,10 +181,22 @@
       var s = ev.target.closest ? ev.target.closest("[data-sup]") : null;
       if (s) {
         if (!window.confirm("Supprimer ce sinistre ? Cette action ne se rattrape pas.")) return;
-        var L = sinistres(); L.splice(parseInt(s.getAttribute("data-sup"), 10), 1); garderS(L); ouvert = {}; rendre();
+        if (!peutSupprimer()) return;
+        var L = sinistres(), k0 = parseInt(s.getAttribute("data-sup"), 10); if (L[k0]) noter("Sinistre supprimé", L[k0]);
+        L.splice(k0, 1); garderS(L); ouvert = {}; rendre();
       }
     });
 
+    document.addEventListener("change", function (ev) {
+      var t = ev.target; if (!t.getAttribute || !t.getAttribute("data-sph") || !window.Documents) return;
+      var id = t.getAttribute("data-sph"), F = Array.prototype.slice.call(t.files || []); if (!F.length) return;
+      var s0 = null; sinistres().forEach(function (x) { if (x.id === id) s0 = x; });
+      Promise.all(F.map(function (f, k) {
+        return window.Documents.enregistrer("parc-sinistre-" + id, { nom: ((s0 && s0.vehicule) ? s0.vehicule + ", " : "") + "sinistre, " + (f.name || "photo " + (k + 1)),
+          sorte: "depose", type: f.type || "image/jpeg", contenu: f });
+      })).then(function () { if (s0) noter("Photo ajoutée à un sinistre", s0); vignettes(id); });
+      t.value = "";
+    });
     rendre();
   }
 

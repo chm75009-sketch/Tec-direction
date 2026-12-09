@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=2b26328d"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=950dcf6c"></script>
+<script src="verrou.js?v=7432a11c"></script>
+<title>Conformité du parc</title>
+<meta name="description" content="Pour chaque véhicule : contrôle technique, chronotachygraphe et téléchargements, limiteur, copie conforme de licence, assurance et ADR.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16233a">
+<link rel="stylesheet" href="style.css?v=f53b7146">
+<link rel="stylesheet" href="parc-pages.css?v=aa026619">
+<script src="barre.js?v=7bc4ca62"></script>
+<script src="installer.js?v=9fa48eb1"></script>
+<style>
+  .mx td.c{white-space:nowrap;font-weight:600}
+  .mx td.passe{background:#fdecec;color:#c0392b}.mx td.rouge{background:#fff1ec;color:#b4441f}
+  .mx td.ambre{background:#fff4e0;color:#a86500}.mx td.vert{color:#2f8a56}.mx td.vide{color:#9aa6b8;font-weight:400}
+  .mx td a{color:inherit}
+  .legende{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 0;font:400 13px system-ui;color:var(--db-encre-2)}
+  .legende i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="haut">
+    <a class="retour" href="parc-tableau.html">&larr; Retour</a>
+    <b>Conformité du parc</b>
+    <span class="ent" id="ent"></span>
+  </div>
+
+  <p class="aide">La prochaine échéance de chaque contrôle, véhicule par véhicule. Touchez une immatriculation pour ouvrir ses échéances.</p>
+  <div id="c-compte"></div>
+
+  <h2 class="st">Les véhicules</h2>
+  <div class="legende"><span><i style="background:#fdecec"></i>dépassée</span><span><i style="background:#fff1ec"></i>dans le délai d'alerte</span>
+    <span><i style="background:#fff4e0"></i>à surveiller</span><span><i style="background:#e7f5ec"></i>à jour</span></div>
+  <div class="defile"><table class="tab mx" id="c-mx"></table></div>
+
+  <h2 class="st" id="c-con-t">Les conducteurs</h2>
+  <div id="c-con"></div>
+
+  <h2 class="st">Contrôles et suivi</h2>
+  <div class="lignes" id="c-liens"></div>
+</main>
+
+<script>window.RUBRIQUE_DOCS = "flotte";</script>
+<script src="profil.js?v=4c39503f"></script>
+<script src="version.js?v=59c6f299"></script>
+<script src="parc-parametres.js?v=a1fac9de"></script>
+<script src="parc-commun.js?v=53885cd8"></script>
+<script src="flotte.js?v=7b96f189"></script>
+<script src="parc-conformite.js?v=99482430"></script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("conformite"); } catch (e) {}</script>
+</body>
+</html>

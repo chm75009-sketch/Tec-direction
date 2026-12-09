@@ -39,13 +39,70 @@
     lire("flotte-vehicules", []).forEach(function (v) {
       (v.interventions || []).forEach(function (it) {
         out.push({ immat: v.immat || "sans immatriculation", date: it.date, objet: it.objet,
-          par: it.par, cout: coutInter(it) });
+          par: it.par, cout: coutInter(it), vid: v.id });
       });
     });
     out.sort(function (a, b) { return net(b.date).localeCompare(net(a.date)); });
     return out;
   }
 
+  /* LES COÛTS PAR POSTE ET PAR VÉHICULE (9 décembre 2026). Demande : voir le
+     carburant, l'entretien, l'assurance, les pneus, et le coût au kilomètre.
+     Le poste est celui de la dépense (liste des paramètres) ; le coût au
+     kilomètre se calcule entre le plus ancien et le plus récent relevé. */
+  function parType(vis) {
+    var T = {};
+    vis.forEach(function (x) { var k = net(x.objet) || "Autre"; T[k] = (T[k] || 0) + x.cout; });
+    var K = Object.keys(T).sort(function (a, b) { return T[b] - T[a]; });
+    if (!K.length) return "";
+    return '<div class="sst">Par poste</div><div class="dl">' + K.map(function (k) {
+      return '<div class="dl-l"><span class="q"><b>' + ech(k) + '</b></span><span class="rt"><span class="m">' + ech(euros(T[k])) + "</span></span></div>";
+    }).join("") + "</div>";
+  }
+  function parVehicule() {
+    if (!window.ParcCommun || filtre) return "";
+    var P = window.ParcCommun;
+    var R = P.vehicules().map(function (v) { var c = P.coutParKm(v); return { v: v, c: c }; })
+      .filter(function (r) { return r.c.total > 0; }).sort(function (a, b) { return b.c.total - a.c.total; });
+    if (!R.length) return "";
+    return '<div class="sst">Par véhicule, et au kilomètre</div><div class="dl">' + R.map(function (r) {
+      return '<div class="dl-l"><span class="q"><b>' + ech(P.immat(r.v)) + '</b><span class="sb">' +
+        ech(r.c.parKm != null ? P.euros(r.c.parKm) + " par km, sur " + P.entier(r.c.km) + " km relevés" : "coût au km : il faut deux relevés de kilométrage") +
+        '</span></span><span class="rt"><span class="m">' + ech(euros(r.c.total)) + "</span></span></div>";
+    }).join("") + "</div>";
+  }
+  /* UNE DÉPENSE QUI N'EST PAS UNE RÉPARATION : carburant, péage, assurance,
+     pneus... Elle s'inscrit dans l'entretien du véhicule, au poste choisi. */
+  function formulaire() {
+    var P = window.ParcCommun; if (!P || !$("ajout")) return;
+    var postes = [];
+    try { postes = (window.ParcParametres ? window.ParcParametres.lire().typeDepense : []) || []; } catch (e) { postes = []; }
+    $("ajout").innerHTML = '<details class="aj"><summary>+ Ajouter une dépense (carburant, péage, assurance, pneus...)</summary><div class="gr2">' +
+      '<label><span>Véhicule</span><select id="a-veh"><option value="">- choisir -</option>' + P.vehicules().map(function (v) {
+        return '<option value="' + ech(v.id) + '">' + ech(P.immat(v)) + "</option>"; }).join("") + "</select></label>" +
+      '<label><span>Poste</span><select id="a-poste">' + postes.map(function (x) { return '<option value="' + ech(x) + '">' + ech(x) + "</option>"; }).join("") + "</select></label>" +
+      '<label><span>Date</span><input id="a-date" type="date" value="' + P.iso() + '"></label>' +
+      '<label><span>Montant, en euros</span><input id="a-montant" type="text" inputmode="decimal"></label>' +
+      '<label><span>Kilométrage</span><input id="a-km" type="text" inputmode="numeric"></label>' +
+      '<label><span>Fournisseur</span><input id="a-par" type="text"></label></div>' +
+      '<button type="button" id="a-ok" class="aj-ok">Enregistrer la dépense</button><p class="aj-dit" id="a-dit"></p></details>';
+    $("a-ok").addEventListener("click", function () {
+      var vid = $("a-veh").value, m = P.fnum($("a-montant").value), dit = $("a-dit");
+      if (!vid || !(m > 0)) { dit.textContent = "Choisissez le véhicule et indiquez le montant."; return; }
+      var L = P.vehicules();
+      L.forEach(function (v) {
+        if (v.id !== vid) return;
+        v.interventions = (v.interventions || []).concat([{ date: $("a-date").value, km: net($("a-km").value).replace(/\s/g, ""),
+          objet: $("a-poste").value, par: net($("a-par").value), sous: String(m).replace(".", ",") }]);
+        if (P.fnum($("a-km").value) > P.fnum(v.km)) { v.km = net($("a-km").value).replace(/\s/g, ""); v.kmLe = $("a-date").value; }
+      });
+      try { window.localStorage.setItem("flotte-vehicules", JSON.stringify(L)); } catch (e) {}
+      var v0 = P.vehicule(vid);
+      P.noter("Dépense ajoutée", P.immat(v0) + " : " + $("a-poste").value + ", " + P.euros(m), vid);
+      $("a-montant").value = ""; $("a-km").value = ""; $("a-par").value = "";
+      dit.textContent = "Dépense enregistrée."; rendre();
+    });
+  }
   function rendre() {
     var L = toutes();
     var immats = {};
@@ -63,8 +120,8 @@
     $("f-veh").addEventListener("change", function () { filtre = this.value; rendre(); });
 
     $("compte").innerHTML = '<div class="tiles">' +
-      '<div class="tile"><div class="v">' + vis.length + '</div><div class="l">Intervention' + (vis.length > 1 ? "s" : "") + "</div></div>" +
-      '<div class="tile"><div class="v">' + ech(euros(total)) + '</div><div class="l">Total</div></div></div>';
+      '<div class="tile"><div class="v">' + vis.length + '</div><div class="l">Dépense' + (vis.length > 1 ? "s" : "") + "</div></div>" +
+      '<div class="tile"><div class="v">' + ech(euros(total)) + '</div><div class="l">Total</div></div></div>' + parType(vis) + parVehicule();
 
     if (!vis.length) {
       $("liste").innerHTML = '<p class="rien">Aucune intervention ' + (filtre ? "pour ce véhicule" : "enregistrée") +
@@ -94,6 +151,7 @@
     var p = null;
     try { p = (window.Profil && window.Profil.lire) ? window.Profil.lire() : lire("profil-entreprise", {}); } catch (e) { p = {}; }
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";
+    formulaire();
     rendre();
   }
 
