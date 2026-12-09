@@ -147,6 +147,12 @@
        que T.E.C tranche (fiches-recues.js, 6 décembre 2026). */
     "fiches-a-verifier": "objet",
     "heures-reference": "objet",
+    /* Le parc (9 décembre 2026) : ordres de travail, inspections et journal
+       des modifications, rangés par identifiant. T.E.C et le chef de parc y
+       écrivent en même temps sans s'écraser. */
+    "parc-ordres": "objet",
+    "parc-inspections": "objet",
+    "parc-journal": "objet",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue
