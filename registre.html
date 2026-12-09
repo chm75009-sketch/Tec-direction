@@ -210,6 +210,7 @@
     .feuille{border:0;padding:0}
     .sal{break-inside:avoid}
   }
+  .r-parti{margin:4px 0 12px}.r-parti b{display:block;margin-bottom:8px;color:var(--texte-2);font-weight:600}.r-parti button{width:auto;min-height:40px;padding:8px 14px}
 </style>
 </head>
 <body>
@@ -1464,6 +1465,17 @@ DURAND&#9;Sophie&#9;05/02/2026&#9;Comptable&#9;Niveau 4&#9;CDD"></textarea>
     });
   }
 
+  /* NE FAIT PLUS PARTIE DU PERSONNEL (9 décembre 2026). Demande : le bouton
+     de la fiche du salarié, aussi ici, sous la date de sortie. Il ne porte
+     aucune date de sortie, qui serait fausse : seulement l'année du départ
+     (« sorAn »). Le salarié sort des listes de l'application ; sa ligne reste
+     au registre, où sa date de sortie s'écrira quand on l'aura. */
+  function partiHtml(s) {
+    if (s.ex || String(s.sor || "").trim()) return "";
+    if (String(s.sorAn || "").trim()) return '<div class="r-parti"><b>Ne fait plus partie du personnel : parti en ' + ech(s.sorAn) +
+      ', date de sortie à préciser.</b><button type="button" class="second" data-reparti="' + ech(s.id) + '">Annuler : il fait encore partie du personnel</button></div>';
+    return '<div class="r-parti"><button type="button" class="second" data-parti="' + ech(s.id) + '">Ne fait plus partie du personnel</button></div>';
+  }
   function rendreRegistre() {
     rappelFiche();
     /* Une ligne à ajouter, toujours : un registre vide ouvre sur une carte
@@ -1478,7 +1490,7 @@ DURAND&#9;Sophie&#9;05/02/2026&#9;Comptable&#9;Niveau 4&#9;CDD"></textarea>
         '" data-sal="' + ech(s.id) + '" data-num="' + (i + 1) + '">' +
         '<div class="tete" data-ouvrir="' + ech(s.id) + '">' + teteHtml(s, i + 1) + "</div>" +
         '<div class="corps">' +
-        '<div class="champs">' + COLONNES.map(function (col) { return champ(s, col); }).join("") + "</div>" +
+        '<div class="champs">' + COLONNES.map(function (col) { return champ(s, col); }).join("") + "</div>" + partiHtml(s) +
         '<details class="loi"' + (ouvert ? " open" : "") + ' data-plier="' + ech(s.id) + '"><summary>Mentions particulières (D. 1221-23, 7° à 13°)</summary>' +
         detail(s) + "</details>" +
         '<div class="barre"><button type="button" class="second" data-sup="' + ech(s.id) + '">Retirer cette ligne</button></div>' +
@@ -1513,6 +1525,22 @@ DURAND&#9;Sophie&#9;05/02/2026&#9;Comptable&#9;Niveau 4&#9;CDD"></textarea>
         var carte = t.parentNode;
         if (deplie[id]) { delete deplie[id]; carte.classList.remove("ouverte"); }
         else { deplie[id] = true; carte.classList.add("ouverte"); }
+      });
+    });
+    Array.prototype.forEach.call($("registre").querySelectorAll("[data-parti]"), function (b) {
+      b.addEventListener("click", function () {
+        var x = parId(b.getAttribute("data-parti")); if (!x) return;
+        var an = String(new Date().getFullYear());
+        var nom = (String(x.nom || "") + " " + String(x.pre || "")).trim();
+        if (!window.confirm(nom + " ne fait plus partie du personnel ? Il sort des listes, noté « parti en " + an + ", date de sortie à préciser ». " +
+          "Aucune date de sortie n'est portée au registre du personnel.")) return;
+        x.sorAn = an; garder(); rendreRegistre();
+      });
+    });
+    Array.prototype.forEach.call($("registre").querySelectorAll("[data-reparti]"), function (b) {
+      b.addEventListener("click", function () {
+        var x = parId(b.getAttribute("data-reparti")); if (!x) return;
+        delete x.sorAn; garder(); rendreRegistre();
       });
     });
     Array.prototype.forEach.call($("registre").querySelectorAll("[data-sup]"), function (b) {
