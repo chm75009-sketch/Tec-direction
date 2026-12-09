@@ -192,7 +192,7 @@
       .map(function (s) {
         var nom = (net(s.nom) + " " + net(s.pre)).trim();
         return { id: sansAccent(nom) || "salarie", nom: nom, emp: net(s.emp),
-          ent: net(s.ent), sor: net(s.sor), conduit: CONDUIT.test(net(s.emp)) };
+          ent: net(s.ent), sor: net(s.sor), sorAn: net(s.sorAn), conduit: CONDUIT.test(net(s.emp)) };
       });
     return L;
   }
@@ -201,8 +201,8 @@
      plutôt qu'un écran vide, et c'est à l'utilisateur de voir. */
   function salariesRegistre() {
     var L = salariesTous();
-    var C = L.filter(function (s) { return s.conduit && !net(s.sor); });
-    var base = C.length ? C : L.filter(function (s) { return !net(s.sor); });
+    var C = L.filter(function (s) { return s.conduit && !net(s.sor) && !net(s.sorAn); });
+    var base = C.length ? C : L.filter(function (s) { return !net(s.sor) && !net(s.sorAn); });
     var out = base.map(function (s) {
       return { id: s.id, nom: s.nom, poste: s.emp || s.poste || "",
         conduit: s.conduit !== false, poidsLourd: POIDS_LOURD.test(net(s.emp || s.poste)) };

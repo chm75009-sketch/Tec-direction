@@ -254,6 +254,8 @@
          registre. Relevé le 27 septembre 2026. Elle s'inscrit à la date de la
          sortie, et reste visible deux mois : passé ce délai, elle n'a plus à
          encombrer l'agenda, mais elle a été dite. */
+      /* Parti sans date de sortie connue (9 décembre 2026) : plus rien à suivre. */
+      if (!net(s.sor) && net(s.sorAn)) return;
       if (net(s.sor)) {
         var depuis = joursEntre(net(s.sor), d0);
         if (depuis !== null && depuis >= -62 && depuis <= 1) {

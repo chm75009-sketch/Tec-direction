@@ -38,13 +38,13 @@
 <link rel="stylesheet" href="style.css?v=f53b7146">
 <link rel="stylesheet" href="fiche-salarie.css?v=a3fb4f0f">
 <script src="droits.js?v=9e3215c6"></script>
-<script src="flotte.js?v=33a53c9e"></script>
+<script src="flotte.js?v=49a13692"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
-<script src="fiches-recues.js?v=5fb9340c" defer></script>
-<script src="alerte-permis.js?v=3db2b900" defer></script>
+<script src="fiches-recues.js?v=031ba1b9" defer></script>
+<script src="alerte-permis.js?v=d63360e1" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
-<script src="conformite-transport.js?v=ef84888a"></script>
-<script src="echeances-salaries.js?v=b1495182"></script>
+<script src="conformite-transport.js?v=7acbf716"></script>
+<script src="echeances-salaries.js?v=42070dc9"></script>
 <script src="barre.js?v=e390d564"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
@@ -357,7 +357,7 @@
       (parNom[k] = parNom[k] || []).push(e);
     });
     var L = (CT && CT.tousSalaries) ? CT.tousSalaries() : [];
-    PERSONNES = L.filter(function (s) { return !net(s.sor); }).map(function (s) {
+    PERSONNES = L.filter(function (s) { return !net(s.sor) && !net(s.sorAn); }).map(function (s) {
       var mes = (parNom[cle(s.nom)] || []).map(function (e) {
         var j = (e.inconnu || !e.date) ? null : joursAvant(e.date);
         return { quoi: e.quoi, date: e.date, j: j, feu: feuDe(j) };
@@ -378,9 +378,13 @@
     PERSONNES.sort(function (a, b) { return rang[a.feu] - rang[b.feu] || (a.nom < b.nom ? -1 : 1); });
     /* Les salariés partis : une date de sortie au registre. Plus d'échéance,
        plus de voyant ; leur fiche et leur coffre fort restent lisibles. */
-    ANCIENS = L.filter(function (s) { return !!net(s.sor); }).map(function (s) {
-      return { id: s.id, nom: s.nom, poste: net(s.emp), ent: net(s.ent), sor: net(s.sor), conduit: !!s.conduit,
-        roulantFiche: s.roulantFiche || "", mes: [], faits: 0, feu: "g", dit: "parti le " + jj(net(s.sor)), ancien: true };
+    /* Ceux qui ne viennent plus, date de sortie inconnue (9 décembre 2026) :
+       l'année seule, « parti en 2026, date de sortie à préciser ». */
+    ANCIENS = L.filter(function (s) { return !!net(s.sor) || !!net(s.sorAn); }).map(function (s) {
+      var sor = net(s.sor), an = net(s.sorAn);
+      return { id: s.id, nom: s.nom, poste: net(s.emp), ent: net(s.ent), sor: sor || an, sorAn: sor ? "" : an, conduit: !!s.conduit,
+        roulantFiche: s.roulantFiche || "", mes: [], faits: 0, feu: "g",
+        dit: sor ? "parti le " + jj(sor) : "parti en " + an + ", date de sortie à préciser", ancien: true };
     }).sort(function (a, b) { return a.sor < b.sor ? 1 : a.sor > b.sor ? -1 : (a.nom < b.nom ? -1 : 1); });
   }
 
@@ -696,14 +700,15 @@
     if (p.ancien) {
       $("fiche").innerHTML = '<div class="org-haut"><div class="org-nom"><span class="rond">' + ech(ini) + '</span><span><b>' + ech(p.nom) + '</b><span>' +
         ech([p.poste, p.ent ? "entré le " + (jj(p.ent) || p.ent) : ""].filter(Boolean).join(" · ")) + '</span></span></div></div>' +
-        '<div class="arch"><b>Archivé : parti le ' + ech(jj(p.sor)) + '.</b>Sa fiche et son coffre fort se lisent ; rien ne s\'y modifie.</div>' +
+        '<div class="arch"><b>Archivé : ' + ech(p.dit) + '.</b>Sa fiche et son coffre fort se lisent ; rien ne s\'y modifie.</div>' +
         lien("#fiche", "Sa fiche", "en lecture seule") +
         lien("mes-documents.html?r=" + encodeURIComponent("salarie-" + p.id), "Coffre fort", "en lecture seule") +
         '<button type="button" class="btn-acte b2" id="desarchiver" style="margin-top:16px">Désarchiver : il fait encore partie de l\'entreprise</button>';
       $("desarchiver").addEventListener("click", function () {
-        if (!window.confirm("Désarchiver " + p.nom + " ? Sa date de sortie (" + jj(p.sor) + ") sera retirée du registre du personnel, et il reviendra parmi vos salariés.")) return;
+        if (!window.confirm("Désarchiver " + p.nom + " ? " + (p.sorAn ? "La mention « parti en " + p.sorAn + " » sera retirée"
+          : "Sa date de sortie (" + jj(p.sor) + ") sera retirée du registre du personnel") + ", et il reviendra parmi vos salariés.")) return;
         var R = {}; try { R = JSON.parse(localStorage.getItem("registre-personnel") || "{}") || {}; } catch (e) { R = {}; }
-        (R.salaries || []).forEach(function (x) { if (cle((x.nom || "") + " " + (x.pre || "")) === cle(p.nom)) x.sor = ""; });
+        (R.salaries || []).forEach(function (x) { if (cle((x.nom || "") + " " + (x.pre || "")) === cle(p.nom)) { x.sor = ""; delete x.sorAn; } });
         try { localStorage.setItem("registre-personnel", JSON.stringify(R)); } catch (e) {}
         charger();
         var q = PERSONNES.filter(function (x) { return x.id === p.id; })[0];
@@ -897,7 +902,7 @@
           if (!e.hasAttribute("data-grand")) e.disabled = true;
         });
         Array.prototype.forEach.call(z.querySelectorAll(".fp-gestes, .fp-verrou, .fp-valider, .actions"), function (e) { e.remove(); });
-        if (!z.querySelector(".arch")) z.insertAdjacentHTML("afterbegin", '<div class="arch"><b>Archivé : parti le ' + ech(jj(p.sor)) + '.</b>Cette fiche se lit ; rien ne s\'y modifie.</div>');
+        if (!z.querySelector(".arch")) z.insertAdjacentHTML("afterbegin", '<div class="arch"><b>Archivé : ' + ech(p.dit) + '.</b>Cette fiche se lit ; rien ne s\'y modifie.</div>');
       }
     }, DETAIL);
     else $("fiche-s").innerHTML = '<p class="vide">Cette page n\'a pas pu s\'ouvrir. Rechargez la page.</p>';

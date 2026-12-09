@@ -59,7 +59,7 @@
     var R = (lire("registre-personnel", {}) || {}).salaries || [], qui = {};
     R.forEach(function (s) {
       var nom = (net(s.nom) + " " + net(s.pre)).trim();
-      qui[sansAccent(nom) || "salarie"] = { nom: nom, sorti: !!net(s.sor) };
+      qui[sansAccent(nom) || "salarie"] = { nom: nom, sorti: !!net(s.sor) || !!net(s.sorAn) };
     });
     var T = lire("flotte-conducteurs", {}) || {};
     Object.keys(T).forEach(function (sid) {

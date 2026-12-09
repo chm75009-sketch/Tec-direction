@@ -150,7 +150,7 @@
   function presents() {
     var reg = lire("registre-personnel", {}) || {};
     return (reg.salaries || []).filter(function (s) {
-      return !String(s.sor || "").trim() && (String(s.nom || "").trim() || String(s.pre || "").trim());
+      return !String(s.sor || "").trim() && !String(s.sorAn || "").trim() && (String(s.nom || "").trim() || String(s.pre || "").trim());
     }).map(function (s) {
       var nom = (String(s.nom || "").trim() + " " + String(s.pre || "").trim()).trim();
       return { sid: sansAccent(nom) || "salarie", nom: nom, emp: String(s.emp || "").trim() };
