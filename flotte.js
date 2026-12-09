@@ -1758,7 +1758,7 @@
         '<button type="button" class="fp-rouge" data-supprimer-fiche="' + ech(s.id) + '">Supprimer</button>' +
         '<button type="button" class="fp-rouge" data-raz-fiche="' + ech(s.id) + '">Remettre à zéro</button>' +
         '<button type="button" data-archiver="' + ech(s.id) + '">Archiver</button>' +
-        '<button type="button" data-parti="' + ech(s.id) + '">Ne vient plus</button></div>' +
+        '<button type="button" data-parti="' + ech(s.id) + '">Ne fait plus partie du personnel</button></div>' +
         (ouv ? '<p class="fp-verrou">Les cases sont ouvertes : corrigez, puis touchez « Terminer ».</p>'
           : '<p class="fp-verrou">Ses réponses sont verrouillées. Touchez « Modifier » pour les corriger.</p>');
     }
@@ -2113,7 +2113,7 @@
     return ficheNette(s, f, conduit) + (etatFiche(f) === "vert" ? "" :
       '<div class="actions"><button type="button" class="second" data-raz-fiche="' + ech(s.id) + '">Remettre la fiche à zéro</button>' +
       '<button type="button" class="second" data-archiver="' + ech(s.id) + '">Archiver : le salarié a quitté T.E.C</button>' +
-      '<button type="button" class="second" data-parti="' + ech(s.id) + '">Ne vient plus, date de sortie inconnue</button></div>');
+      '<button type="button" class="second" data-parti="' + ech(s.id) + '">Ne fait plus partie du personnel</button></div>');
   }
   function brancherConducteur(cadre, s) {
     brancher(cadre, "c" + s.id,
@@ -2192,7 +2192,7 @@
       garder(CLE_REG, R);
       location.href = "salaries.html?g=anciens&s=" + encodeURIComponent(s.id);
     });
-    /* NE VIENT PLUS, DATE DE SORTIE INCONNUE (9 décembre 2026). Demande : sortir
+    /* NE FAIT PLUS PARTIE DU PERSONNEL, DATE DE SORTIE INCONNUE (9 décembre 2026). Demande : sortir
        des listes un salarié qui n'est plus là sans connaître la date de fin de
        son contrat. Le registre ne reçoit aucune date de sortie, qui serait
        fausse : il garde seulement l'année où il est parti (« sorAn »), et la
@@ -2200,7 +2200,7 @@
     var bp = cadre.querySelector("[data-parti]");
     if (bp) bp.addEventListener("click", function () {
       var an = String(new Date().getFullYear());
-      if (!window.confirm("Sortir " + s.nom + " des listes ? Il sera noté « parti en " + an + ", date de sortie à préciser ». " +
+      if (!window.confirm(s.nom + " ne fait plus partie du personnel ? Il sort des listes, noté « parti en " + an + ", date de sortie à préciser ». " +
         "Aucune date de sortie n'est portée au registre du personnel.")) return;
       var R = lire(CLE_REG, {}) || {}, trouve = false;
       (R.salaries || []).forEach(function (x) {
