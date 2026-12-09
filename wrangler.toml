@@ -17,6 +17,12 @@
 # redirection ne gêne plus, puisque le service worker qui la refusait a été
 # retiré, alors que « none » faisait répondre 404 à l'adresse d'accueil, ce
 # qui est bien pire. Mesuré en ligne le 25 septembre 2026.
+#
+# Depuis le 9 décembre 2026, toute requête passe d'abord par le Worker
+# (run_worker_first) : il sert les pages « .html » sans la redirection 307, et
+# laisse le téléphone garder les scripts appelés avec leur empreinte « ?v= ».
+# Le reste est rendu tel que l'hébergeur le sert. Voir worker.js,
+# « fichierDuSite ».
 
 name = "tec-direction"
 main = "worker.js"
@@ -26,6 +32,7 @@ compatibility_date = "2026-09-23"
 directory = "./"
 binding = "ASSETS"
 not_found_handling = "none"
+run_worker_first = true
 
 # Le registre des ouvertures vit ici. Tant que cette liaison n'est pas en
 # place, la porte /journal répond mais n'enregistre rien, et le site tourne

@@ -470,12 +470,52 @@ async function fiches(request, env, chemin) {
   return erreurSynchro(404, "chemin", "adresse inconnue");
 }
 
+/* LES PAGES ET LES FICHIERS DU SITE, PLUS VITE SUR TÉLÉPHONE (9 décembre 2026).
+
+   Relevé ce jour-là : sur un téléphone au signal faible, un bouton de la page
+   « Gérer » semblait parfois ne pas répondre. Les boutons marchaient ; c'est
+   la page suivante qui tardait, pour deux raisons.
+
+   La redirection. Les liens visent « lettres.html », et l'hébergeur répond par
+   une redirection 307 vers « /lettres » : un aller-retour de plus avant même
+   de recevoir la page. On sert donc directement la page demandée, sans
+   redirection. Si l'adresse sans extension ne répond pas par la page, on rend
+   la réponse habituelle.
+
+   Le cache. Chaque script et chaque feuille de style était redemandé au serveur
+   à chaque page (« max-age=0 »), une vingtaine de fois par écran. Or les pages
+   les appellent avec « ?v=<empreinte du contenu> », que synchroniser.py
+   recalcule à chaque mise à jour : un fichier modifié change d'adresse. Le
+   téléphone peut donc garder sans risque ceux qui portent cette empreinte. Les
+   pages elles-mêmes, et tout fichier appelé sans empreinte, restent redemandés
+   à chaque fois : une mise à jour arrive toujours à la page suivante. */
+async function fichierDuSite(request, env, url) {
+  const lecture = request.method === "GET" || request.method === "HEAD";
+  if (lecture && /\.html$/.test(url.pathname)) {
+    const sans = new URL(url.toString());
+    sans.pathname = /(^|\/)index\.html$/.test(url.pathname)
+      ? url.pathname.replace(/index\.html$/, "")
+      : url.pathname.replace(/\.html$/, "");
+    const r = await env.ASSETS.fetch(new Request(sans.toString(), request));
+    if (r.status === 200 || r.status === 304) return r;
+    return env.ASSETS.fetch(request);
+  }
+  const rep = await env.ASSETS.fetch(request);
+  if (lecture && rep.status === 200 && /^[0-9a-f]{8}$/.test(url.searchParams.get("v") || "") &&
+      /\.(js|css)$/.test(url.pathname)) {
+    const h = new Headers(rep.headers);
+    h.set("cache-control", "public, max-age=31536000, immutable");
+    return new Response(rep.body, { status: rep.status, statusText: rep.statusText, headers: h });
+  }
+  return rep;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/journal") return journal(request, env);
     if (url.pathname.indexOf("/synchro/") === 0) return synchro(request, env, url.pathname.slice(9));
     if (url.pathname.indexOf("/fiches/") === 0) return fiches(request, env, url.pathname.slice(8));
-    return env.ASSETS.fetch(request);
+    return fichierDuSite(request, env, url);
   },
 };
