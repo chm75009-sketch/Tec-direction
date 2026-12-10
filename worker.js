@@ -97,15 +97,18 @@ export class Reserve extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS fiche (cle TEXT PRIMARY KEY, md TEXT, fin INTEGER, efface INTEGER NOT NULL DEFAULT 0)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS morceau (cle TEXT NOT NULL, n INTEGER NOT NULL, b BLOB, PRIMARY KEY (cle, n))");
+    /* D'où vient l'entrée : « copie » (le déménagement) ou « ecrit » (une
+       écriture de l'application). Sert à la vérification du déménagement. */
+    try { this.sql.exec("ALTER TABLE fiche ADD COLUMN origine TEXT"); } catch (e) { /* déjà là */ }
   }
-  ecrire(cle, valeur, md, fin) {
+  ecrire(cle, valeur, md, fin, origine) {
     const u = new Uint8Array(valeur);
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM morceau WHERE cle = ?", cle);
       for (let i = 0, n = 0; i < u.length || n === 0; i += MORCEAU, n++) {
         this.sql.exec("INSERT INTO morceau (cle, n, b) VALUES (?, ?, ?)", cle, n, u.slice(i, i + MORCEAU).buffer);
       }
-      this.sql.exec("INSERT OR REPLACE INTO fiche (cle, md, fin, efface) VALUES (?, ?, ?, 0)", cle, JSON.stringify(md || null), fin || null);
+      this.sql.exec("INSERT OR REPLACE INTO fiche (cle, md, fin, efface, origine) VALUES (?, ?, ?, 0, ?)", cle, JSON.stringify(md || null), fin || null, origine || "ecrit");
     });
     return true;
   }
@@ -149,7 +152,7 @@ export class Reserve extends DurableObject {
   }
   ecrireSiAbsent(cle, valeur, md, fin) {
     if (this.connait(cle)) return false;
-    this.ecrire(cle, valeur, md, fin);
+    this.ecrire(cle, valeur, md, fin, "copie");
     return true;
   }
   /* Les entrées expirées (sauvegardes, corbeille, marques) s'effacent. */
@@ -230,6 +233,61 @@ export class Coffre extends Reserve {
     this.regler("lus", (Number(this.reglage("lus")) || 0) + 1);
     if (v === null) return;
     this.ecrireSiAbsent(k.name, v, k.metadata || null, k.expiration ? k.expiration * 1000 : null);
+  }
+  /* LA VÉRIFICATION DU DÉMÉNAGEMENT (10 décembre 2026), en lecture seule.
+     Chaque entrée de l'ancien stockage (« kv » ou « reserve ») est comparée
+     à celle du coffre : contenu (empreinte SHA-256), informations jointes et
+     date d'expiration. Rien n'est modifié ; seuls les noms des entrées qui
+     diffèrent sont rendus, jamais leur contenu. */
+  async verifier(source, curseur) {
+    const t = Date.now();
+    if (!curseur) {
+      const d = Number(this.reglage("verif:" + source)) || 0;
+      if (t - d < 2 * 60 * 1000) return { refuse: "une vérification vient d'être lancée, réessayez dans deux minutes" };
+      this.regler("verif:" + source, t);
+    }
+    const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b))).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+    const out = { source: source, vus: 0, identiques: 0, retires: 0, expires: 0, manquants: [], differents: [], fini: false, curseur: null };
+    const comparer = async (nom, v, md, fin) => {
+      out.vus++;
+      const row = this.sql.exec("SELECT md, fin, efface, origine FROM fiche WHERE cle = ?", nom).toArray()[0];
+      if (!row) { out.manquants.push({ nom: nom, taille: v.byteLength }); return; }
+      if (row.efface) { out.retires++; return; }
+      if (row.fin && row.fin <= t) { out.expires++; return; }
+      const c = super.lire(nom).valeur;
+      const memeContenu = !!c && (await sha(v)) === (await sha(c));
+      const memesInfos = JSON.stringify(md || null) === (row.md || "null");
+      const memeFin = (fin || null) === (row.fin || null);
+      if (memeContenu && memesInfos && memeFin) out.identiques++;
+      else out.differents.push({ nom: nom, ancien: v.byteLength, coffre: c ? c.byteLength : null, memeContenu: memeContenu, memesInfos: memesInfos, memeFin: memeFin, origine: row.origine || "avant" });
+    };
+    if (source === "kv") {
+      const o = { limit: 200 };
+      if (curseur) o.cursor = curseur;
+      const L = await this.env.JOURNAL.list(o);
+      for (const k of L.keys) {
+        const v = await this.env.JOURNAL.get(k.name, { type: "arrayBuffer" });
+        if (v === null) continue;   /* expirée entre la liste et la lecture */
+        await comparer(k.name, v, k.metadata, k.expiration ? k.expiration * 1000 : null);
+      }
+      out.fini = !!L.list_complete;
+      out.curseur = L.list_complete ? null : L.cursor;
+    } else if (source === "reserve") {
+      const A = this.env.RESERVE.get(this.env.RESERVE.idFromName("tec"));
+      for (const k of await A.lister("")) {
+        if (k.efface) {
+          out.vus++;
+          const row = this.sql.exec("SELECT efface FROM fiche WHERE cle = ?", k.name).toArray()[0];
+          if (row && row.efface) out.retires++;
+          else out.differents.push({ nom: k.name, retraitPerdu: true, origine: row ? "present" : "absent" });
+          continue;
+        }
+        const r = await A.lire(k.name);
+        if (r && r.connu && r.valeur) await comparer(k.name, r.valeur, k.metadata, k.fin);
+      }
+      out.fini = true;
+    }
+    return out;
   }
   async alarm() {
     const t = Date.now();
@@ -851,6 +909,12 @@ export default {
     if (url.pathname === "/sante") {
       const C = coffreDe(env);
       let r = { coffre: "absent" };
+      const verif = url.searchParams.get("verif");
+      if (C && (verif === "kv" || verif === "reserve")) {
+        try { r = await C.verifier(verif, url.searchParams.get("curseur") || ""); }
+        catch (e) { r = { erreur: String((e && e.message) || e).slice(0, 200) }; }
+        return new Response(JSON.stringify(r), { headers: JSONH });
+      }
       if (C) { try { r = await C.sante(); r.coffre = "ok"; } catch (e) { r = { coffre: "erreur", message: String((e && e.message) || e).slice(0, 200) }; } }
       return new Response(JSON.stringify(r), { headers: JSONH });
     }
