@@ -50,6 +50,24 @@
   .banniere svg{width:22px;height:22px;flex:0 0 auto}
   .banniere span{min-width:0}
   .banniere.rouge{background:var(--db-rouge-bg);color:var(--db-rouge)}
+  /* LES URGENCES (10 décembre 2026) : tout ce qui tombe dans les trente jours,
+     par paliers, trente, dix, sept et deux jours, avec ce qui est déjà
+     dépassé. Le titre clignote en rouge, comme sur la fiche du salarié. */
+  .urg{margin:12px 0 0;border:2px solid #b3261e;border-radius:16px;background:#fff;overflow:hidden}
+  .urg-t{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:#b3261e;color:#fff;
+    font:800 16px/1.2 system-ui;letter-spacing:.04em;text-transform:uppercase;animation:urg-clig 1.1s steps(1,end) infinite}
+  .urg-t span{font:600 13.5px/1.2 system-ui;text-transform:none;letter-spacing:0;opacity:.95}
+  @keyframes urg-clig{0%,49%{opacity:1}50%,100%{opacity:.45}}
+  @media (prefers-reduced-motion:reduce){.urg-t{animation:none}}
+  .urg-g{padding:8px 16px 4px}
+  .urg-g h3{margin:6px 0 4px;font:800 13px/1.2 system-ui;letter-spacing:.06em;text-transform:uppercase;color:#b3261e}
+  .urg-g.p30 h3{color:#9a6400}
+  .urg-l{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #f0d6d3;text-decoration:none;color:#16233a;font:400 14.5px/1.35 system-ui}
+  .urg-l:first-of-type{border-top:0}
+  .urg-l b{font-weight:700}
+  .urg-l .j{flex:none;font-weight:700;color:#b3261e;white-space:nowrap}
+  .urg-g.p30 .urg-l .j{color:#9a6400}
+  .urg-ok{margin:12px 0 0;padding:12px 16px;border-radius:16px;background:#e6f4ea;color:#1e6b3a;font:600 15px/1.4 system-ui}
   .banniere.ambre{background:var(--db-ambre-bg);color:var(--db-ambre)}
   .banniere.vert{background:var(--db-vert-bg);color:var(--db-vert)}
   /* Le lien de la bannière portait la classe « bl », celle des étiquettes du
@@ -174,6 +192,7 @@
   <div id="recherche-parc"></div>
 
   <div id="banniere"></div>
+  <div id="urgences"></div>
 
   <div class="liens">
     <a class="pri" href="flotte.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Liste des véhicules</a>
@@ -202,11 +221,11 @@
 
 <script>window.RUBRIQUE_DOCS = "flotte";</script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=3e18f6a1"></script>
+<script src="version.js?v=9058e05b"></script>
 <script src="parc-parametres.js?v=93938e83"></script>
 <script src="parc-commun.js?v=57eec080"></script>
 <script src="flotte.js?v=acdda25a"></script>
-<script src="parc-tableau.js?v=f9fbf1b5"></script>
+<script src="parc-tableau.js?v=939b2663"></script>
 <script src="recherche-parc.js?v=38c7a8aa"></script>
 <script>
 (function () {

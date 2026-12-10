@@ -240,6 +240,33 @@
     else if (nAmbre) { bcls = "ambre"; btxt = nAmbre + " échéance" + (nAmbre > 1 ? "s" : "") + " à surveiller bientôt."; blien = "flotte.html"; }
     else if (sansDate) { bcls = "ambre"; btxt = sansDate + " véhicule" + (sansDate > 1 ? "s" : "") +
       " à compléter : aucune échéance n'est encore calculable."; blien = "flotte.html"; }
+    /* LES URGENCES, PAR PALIERS (10 décembre 2026). Demande de ce jour : « un
+       truc qui clignote en rouge pour voir toutes les urgences, on commence à
+       30, 10, une semaine et 2 jours, qu'il ait le temps de se retourner ». */
+    if ($("urgences")) {
+      var immats = {}; V.forEach(function (v) { if (net(v.immat)) immats[net(v.immat).toUpperCase()] = 1; });
+      var P = [
+        { c: "passe", t: "Dépassées", f: function (j) { return j < 0; } },
+        { c: "p2", t: "Dans les 2 jours", f: function (j) { return j >= 0 && j <= 2; } },
+        { c: "p7", t: "Dans la semaine", f: function (j) { return j > 2 && j <= 7; } },
+        { c: "p10", t: "Dans les 10 jours", f: function (j) { return j > 7 && j <= 10; } },
+        { c: "p30", t: "Dans le mois", f: function (j) { return j > 10 && j <= 30; } },
+      ];
+      var U = E.filter(function (e) { return e.jours != null && e.jours <= 30; })
+        .sort(function (a, b) { return a.jours - b.jours; });
+      if (!U.length) $("urgences").innerHTML = '<div class="urg-ok">Aucune urgence dans les trente jours.</div>';
+      else $("urgences").innerHTML = '<div class="urg"><div class="urg-t">Urgences<span>' + U.length + " à traiter</span></div>" +
+        P.map(function (p) {
+          var L = U.filter(function (e) { return p.f(e.jours); });
+          if (!L.length) return "";
+          return '<div class="urg-g ' + p.c + '"><h3>' + ech(p.t) + " (" + L.length + ")</h3>" + L.map(function (e) {
+            var dit = e.jours < 0 ? "dépassée de " + (-e.jours) + " j" : (e.jours === 0 ? "aujourd'hui" : "dans " + e.jours + " j");
+            var veh = immats[net(e.qui).toUpperCase()];
+            var inner = "<span><b>" + ech(e.quoi) + "</b> · " + ech(e.qui) + ", le " + ech(enFrancais(e.date)) + '</span><span class="j">' + ech(dit) + "</span>";
+            return veh ? '<a class="urg-l" href="flotte.html?immat=' + encodeURIComponent(e.qui) + '">' + inner + "</a>" : '<div class="urg-l">' + inner + "</div>";
+          }).join("") + "</div>";
+        }).join("") + "</div>";
+    }
     if ($("banniere")) {
       var bin = '<div class="banniere ' + bcls + '">' + BELL + "<span>" + ech(btxt) + "</span></div>";
       $("banniere").innerHTML = blien ? '<a href="' + blien + '" class="ban-lien">' + bin + "</a>" : bin;
