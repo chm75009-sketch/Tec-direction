@@ -46,6 +46,7 @@
 <script src="conformite-transport.js?v=7acbf716"></script>
 <script src="echeances-salaries.js?v=42070dc9"></script>
 <script src="courriers-echeances.js?v=ca618be1"></script>
+<script src="pieces-pdf.js?v=bbacab3b"></script>
 <script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
@@ -170,7 +171,13 @@
      des traits. Sur un écran large, les quatre côte à côte ; sur un
      téléphone, deux par rangée, sans les traits. */
   main.wrap.large{max-width:1240px}
-  .org-haut{display:flex;justify-content:center;margin:14px 0 0}
+  .org-haut{display:flex;flex-direction:column;align-items:center;margin:14px 0 0}
+  /* SES PIÈCES EN PDF, d'un geste, sous son nom (10 décembre 2026). */
+  .pdf-pieces{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0 0;max-width:520px}
+  .pdf-pieces button{width:auto;min-height:44px;margin:0;padding:0 14px;border-radius:12px;border:1.5px solid #1f3864;
+    background:#fff;color:#1f3864;font:600 14.5px/1.2 system-ui;cursor:pointer}
+  .pdf-pieces button[aria-busy="true"]{opacity:.6}
+  .pdf-dit{flex:1 1 100%;margin:2px 0 0;text-align:center;font:400 13.5px/1.4 system-ui;color:var(--texte-2)}
   .org-nom{display:flex;align-items:center;gap:12px;background:#1f3864;color:#fff;border-radius:16px;padding:12px 20px}
   .org-nom .rond{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;color:#1f3864;display:flex;
     align-items:center;justify-content:center;font:700 16px/1 system-ui}
@@ -794,7 +801,13 @@
     /* EN ORGANIGRAMME (26 novembre 2026) : « il faut que je voie tout d'un
        coup ». Le salarié en haut, ses quatre parties côte à côte dessous. */
     var h = '<div class="org-haut"><div class="org-nom"><span class="rond">' + ech(ini) + '</span><span><b>' + ech(p.nom) + '</b><span>' +
-      ech([p.poste, p.ent ? "entré le " + (jj(p.ent) || p.ent) : ""].filter(Boolean).join(" · ")) + '</span></span></div></div>';
+      ech([p.poste, p.ent ? "entré le " + (jj(p.ent) || p.ent) : ""].filter(Boolean).join(" · ")) + '</span></span></div>' +
+      /* Ses pièces en PDF, sans ouvrir le coffre fort : demande du gérant,
+         10 décembre 2026. */
+      '<div class="pdf-pieces"><button type="button" data-pdf="identite">Pièce d\'identité en PDF</button>' +
+      '<button type="button" data-pdf="vitale">Carte Vitale en PDF</button>' +
+      (roulant(p) ? '<button type="button" data-pdf="permis">Permis en PDF</button>' : "") +
+      '<p class="pdf-dit" id="pdf-dit" aria-live="polite"></p></div></div>';
     var ef = "rouge";
     try { ef = window.Flotte.etatFiche(p.id); } catch (e) {}
     /* FERMÉES D'ABORD (26 novembre 2026) : « Déroule pas tout de suite.
@@ -861,6 +874,15 @@
     var n = (h.match(/<details class="part/g) || []).length;
     h = h.replace('<details class="part p-fiche"', '<div class="org-cols n' + n + '"><details class="part p-fiche"') + '</div>';
     $("fiche").innerHTML = h;
+    Array.prototype.forEach.call($("fiche").querySelectorAll("[data-pdf]"), function (b) {
+      b.addEventListener("click", function () {
+        if (!window.PiecesPdf || b.getAttribute("aria-busy") === "true") return;
+        b.setAttribute("aria-busy", "true"); $("pdf-dit").textContent = "Préparation du PDF...";
+        window.PiecesPdf.telecharger(p.id, b.getAttribute("data-pdf"), p.nom).then(function (r) {
+          b.removeAttribute("aria-busy"); $("pdf-dit").textContent = r.dit;
+        });
+      });
+    });
   }
 
   /* TROIS ÉCRANS : le choix roulant ou non roulant, la liste du groupe, la
