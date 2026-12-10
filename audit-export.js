@@ -401,7 +401,7 @@
   }
   function paragrapheLogo(L) {
     var cx = 1620000, cy = Math.round(cx * L.h / L.l);
-    return '<w:p><w:pPr><w:spacing w:before="0" w:after="200"/></w:pPr><w:r><w:drawing>' +
+    return '<w:p><w:pPr><w:spacing w:before="0" w:after="200"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing>' +
       '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/>' +
       '<wp:docPr id="1" name="Logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
       '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
@@ -478,7 +478,7 @@
     ].concat(LOGO ? [{ nom: "word/media/logo.png", contenu: LOGO.octets }] : []));
     /* Les octets écrits gardent avec eux le rendu qui leur correspond : c'est
        lui que l'aperçu montrera au moment d'enregistrer. */
-    if (window.Apercu) window.Apercu.poser(octets, { titre: titre, html: (LOGO && LOGO.url ? '<p><img alt="" src="' + ech(LOGO.url) + '" style="width:4.5cm;height:auto"></p>' : "") + htmlApercu(items, titre) });
+    if (window.Apercu) window.Apercu.poser(octets, { titre: titre, html: (LOGO && LOGO.url ? '<p style="text-align:center"><img alt="" src="' + ech(LOGO.url) + '" style="width:4.5cm;height:auto"></p>' : "") + htmlApercu(items, titre) });
     return octets;
   }
 
@@ -554,12 +554,28 @@
       if (p && p.classList && p.classList.contains("logo-courrier")) return;
       var im = global.document.createElement("img");
       im.className = "logo-courrier"; im.alt = ""; im.src = L.url;
-      im.style.cssText = "display:block;width:4.5cm;max-width:45%;height:auto;margin:0 0 10px";
+      im.style.cssText = "display:block;width:4.5cm;max-width:45%;height:auto;margin:0 auto 10px";
       c.parentNode.insertBefore(im, c);
     });
   }
+  /* À L'IMPRESSION, LE COURRIER SEUL (10 décembre 2026). Le navigateur
+     ajoutait en haut et en bas de page la date, le titre de l'onglet et
+     l'adresse de la page, avec le nom du salarié : un courrier qui part à un
+     partenaire ne les porte pas. Une page sans marge les retire ; la marge de
+     la lettre est remise sur la page elle-même. */
+  function styleImpression() {
+    if (!global.COURRIER_LOGO || global.document.getElementById("imp-courrier")) return;
+    var st = global.document.createElement("style"); st.id = "imp-courrier";
+    st.textContent = "@page{size:A4;margin:0}@media print{html,body{margin:0 !important;background:#fff !important}" +
+      "body{padding:14mm 16mm !important}#barre-bas,.barre-bas,header.site,#synchro-bandeau,#fr-reparation,[role=status],#barre-menu{display:none !important}}";
+    global.document.head.appendChild(st);
+  }
   if (typeof global.document !== "undefined") {
     global.addEventListener("logo-courrier", poserLogos);
+    /* La page dit qu'elle écrit des courriers après avoir chargé ce fichier :
+       on attend qu'elle soit lue. */
+    if (global.document.readyState === "loading") global.document.addEventListener("DOMContentLoaded", styleImpression);
+    else global.setTimeout(styleImpression, 0);
     var attente = null;
     var surveiller = function () {
       if (typeof MutationObserver !== "function" || !global.document.body) return;

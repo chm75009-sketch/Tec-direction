@@ -234,7 +234,7 @@
   [hidden]{display:none !important}
 
   @media print{
-    .haut,.champs,.dates,.barre,details.loi,.refus,.alerte,.aide,.maj-dispo{display:none !important}
+    .haut,.champs,.dates,.barre,details.loi,.refus,.alerte,.aide,.maj-dispo,#d-reprise,#d-bloque,#d-avis{display:none !important}
     main.wrap,main.wrap.large{max-width:none;padding:0}
     .feuille{padding:0;border:0}
   }
@@ -365,7 +365,7 @@
 <script src="listes-valeurs.js?v=86b8eae2"></script>
 <script src="listes-auto.js?v=cc647c6a"></script>
 <script src="apercu.js?v=0d8afe7c"></script>
-<script src="audit-export.js?v=80ca7d3f"></script>
+<script src="audit-export.js?v=0a8fdd55"></script>
 <script>window.COURRIER_LOGO = true; /* le logo de l'entreprise en tête des courriers Word (10 décembre 2026) */</script>
 <!-- OUVERT DEPUIS UNE PROCÉDURE DISCIPLINAIRE (10 décembre 2026) :
      « gerer.html?s=<salarié>&proc=<procédure>#faute ». Le Word de la lettre se
@@ -1014,7 +1014,17 @@
       if (b[i] && b[i].t !== undefined && estIdentite(b[i].t)) { b.splice(i, 1); continue; }
       break;
     }
-    var tete = lignesIdentite().map(function (t) { return { k: "sur", t: t }; });
+    /* UN COURRIER QUI PART AU-DEHORS NE PORTE QUE L'ESSENTIEL (10 décembre
+       2026). Demande de ce jour, sur un avertissement imprimé : « virer
+       toutes les informations inutiles comme représentant, etc. C'est un
+       courrier qui va partir. » Une lettre, celle qui porte un « Objet : »,
+       garde la dénomination, l'adresse et le SIRET ; le représentant, le
+       courriel, l'effectif et la convention collective restent sur les
+       contrats, les registres et les autres documents. */
+    var courrier = b.slice(0, 30).some(function (x) { return x && /^Objet\s*:/.test(String(x.t || "").trim()); });
+    var L = lignesIdentite();
+    if (courrier) L = L.filter(function (t) { return !/^(Représentée par |Effectif\s*:|Convention collective\s*:)/.test(t) && !/^[\w.+-]+@[\w.-]+\.\w+$/.test(t); });
+    var tete = L.map(function (t) { return { k: "sur", t: t }; });
     return tete.concat([{ k: "trait" }]).concat(b);
   }
   /* L'ASSISTANCE DU SALARIÉ : DEUX CAS, ET LA FICHE DIT LEQUEL.
@@ -1365,9 +1375,13 @@
     var iT = -1;
     for (var k = 0; k < blocs.length && k < 14 && iT < 0; k++)
       if (blocs[k].k === "t1") iT = k;
-    var t = iT >= 0 ? blocs.splice(iT, 1)[0].t : titre;
+    /* Un courrier garde l'ordre de la feuille : le logo, l'expéditeur, puis
+       le titre (10 décembre 2026). Les autres documents s'ouvrent sur leur
+       titre, comme avant. */
+    var courrier = blocs.slice(0, 30).some(function (x) { return x && /^Objet\s*:/.test(String(x.t || "").trim()); });
+    var t = iT >= 0 ? (courrier ? blocs[iT].t : blocs.splice(iT, 1)[0].t) : titre;
     window.AuditExport.telecharger(
-      window.AuditExport.docx(window.FeuilleDoc.items(blocs), t), fichier,
+      window.AuditExport.docx(window.FeuilleDoc.items(blocs), t, courrier ? { sansTitre: true } : undefined), fichier,
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
   }
   function slug(s) {
