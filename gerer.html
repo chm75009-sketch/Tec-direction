@@ -1963,8 +1963,32 @@
   /* L'adresse vient de la fiche du salarié, au registre du personnel, où elle
      se saisit une fois. Sans fiche correspondante, le crochet reste : il se
      voit, et c'est ce qu'on veut. */
+  /* L'ADRESSE DE SA FICHE D'ABORD (10 décembre 2026). Relevé ce jour sur un
+     avertissement à M. DOUAI : la lettre ne prenait que l'adresse du
+     registre, et laissait de côté celle que le salarié a donnée sur sa fiche.
+     On prend désormais celle de la fiche, puis celle du registre, comme les
+     lettres écrites dans la procédure. La fiche se trouve par le salarié de
+     l'adresse (« ?s= »), sinon par son nom. */
+  function cleSalarie(t) {
+    try { t = String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) { t = String(t || ""); }
+    return t.toLowerCase().replace(/^(monsieur|madame|m\.|mme)\s+/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  }
+  function adresseFiche(nomS) {
+    var T = {}; try { T = JSON.parse(localStorage.getItem("flotte-conducteurs") || "{}") || {}; } catch (e) { T = {}; }
+    var c = cleSalarie(nomS), m = c.split("-"), ids = [];
+    if (c) { ids.push(c); if (m.length === 2) ids.push(m[1] + "-" + m[0]); }
+    /* Sans nom saisi, le salarié de l'adresse (« ?s= »). Avec un nom, c'est le
+       nom qui décide : on n'écrit pas l'adresse d'un autre. */
+    else { try { var q = new URLSearchParams(location.search).get("s"); if (q) ids.push(q); } catch (e) {} }
+    for (var i = 0; i < ids.length; i++) {
+      var f = T[ids[i]];
+      if (f && String(f.adresse || "").trim()) return String(f.adresse).trim();
+    }
+    return "";
+  }
   function adresseDe(nomS) {
-    var a = (window.ListesAuto && window.ListesAuto.adresse) ? window.ListesAuto.adresse(nomS) : "";
+    var a = adresseFiche(nomS);
+    if (!a && window.ListesAuto && window.ListesAuto.adresse) a = window.ListesAuto.adresse(nomS);
     return a || "[adresse du salarié]";
   }
   function enTete(b, nomS, objet, envoi, le) {
