@@ -821,7 +821,10 @@
       /* Les documents qu'on lui a transmis, avec leur date (10 décembre 2026). */
       lien("remises.html?s=" + encodeURIComponent(p.id), "Documents transmis", remisesDe(p.id)) +
       /* Ses procédures disciplinaires et le suivi de leurs lettres (10 décembre 2026). */
-      lien("procedures.html?s=" + encodeURIComponent(p.id), "Procédures disciplinaires", proceduresDe(p.id).dit, proceduresDe(p.id).puce));
+      lien("procedures.html?s=" + encodeURIComponent(p.id), "Procédures disciplinaires", proceduresDe(p.id).dit, proceduresDe(p.id).puce) +
+      /* Les courriers types, déjà à son nom, rangés dans son coffre-fort une
+         fois téléchargés (10 décembre 2026). */
+      lien("courriers.html?f=salarie&s=" + encodeURIComponent(p.id), "Courriers types", "congés, attestation, acompte, consigne, visite... à son nom"));
     if (transport && roulant(p)) {
       var c = "conformite-transport.html?c=" + encodeURIComponent(p.id) + "&e=";
       h += part("tachy", "Suivi de la carte conducteur", p.faits ? pu("o", p.faits + " à traiter") : "",

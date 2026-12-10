@@ -205,6 +205,15 @@
 <script src="apercu.js?v=0d8afe7c"></script>
 <script src="profil.js?v=4c39503f"></script>
 <script src="audit-export.js?v=890d7345"></script>
+<!-- OUVERT DEPUIS LA FICHE D'UN SALARIÉ (10 décembre 2026) :
+     « courriers.html?f=salarie&s=<salarié> ». La lettre est à son nom, et le
+     Word téléchargé se range dans son coffre-fort plutôt que sous « courriers ». -->
+<script>
+(function () {
+  var s = new URLSearchParams(location.search).get("s");
+  if (s && /^[a-z0-9-]+$/.test(s)) window.RUBRIQUE_DOCS = "salarie-" + s;
+})();
+</script>
 <script src="base-documents.js?v=b1f7a781"></script>
 <script src="carnet.js?v=766a1ee6"></script>
 <script src="courriers-modeles.js?v=e9dc9bef"></script>
@@ -848,7 +857,23 @@
   }
 
   rendreFamilles();
-  proposerBrouillon();
+  /* Depuis la fiche d'un salarié : sa famille, lui comme destinataire, puis
+     la liste des courriers qu'on peut lui écrire. */
+  (function () {
+    var Q = new URLSearchParams(location.search), f = Q.get("f"), sid = Q.get("s");
+    if (!f) return;
+    function slug(x) {
+      try { return String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+      catch (e) { return String(x || "").toLowerCase(); }
+    }
+    CM.FAMILLES.forEach(function (x) { if (x.cle === f) FAM = x; });
+    if (!FAM) return;
+    DEST = null;
+    if (sid && window.Carnet && window.Carnet.pour) window.Carnet.pour(f).forEach(function (d) { if (!DEST && slug(d.nom) === sid) DEST = d; });
+    MOD = null;
+    ouvrirModeles();
+  })();
+  if (!new URLSearchParams(location.search).get("f")) proposerBrouillon();
   brouillonPret = true;
 })();
 </script>
