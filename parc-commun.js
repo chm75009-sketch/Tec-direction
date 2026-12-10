@@ -408,6 +408,90 @@
     if (ici && ici.scrollIntoView) try { ici.scrollIntoView({ block: "nearest", inline: "center" }); } catch (e) {}
   }
 
+  /* LA DICTÉE PARTOUT DANS LE PARC (10 décembre 2026). Demande de ce jour :
+     « chaque fois que cela est possible, le micro, qu'il puisse parler et
+     que ça s'écrive : déclarer un sinistre, les entretiens... ». Chaque champ
+     de texte reçoit le micro de l'application (micro-champ.js, par
+     data-micro) ; chaque zone de texte reçoit un bouton « Dicter » qui écrit
+     à la suite de ce qui est déjà là. Un champ fermé (la fiche d'un camion
+     en lecture, avant « Modifier ») n'en reçoit pas : on ne dicte que là où
+     l'on peut écrire. */
+  var MICRO_D = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M8 21h8"/></svg>';
+  var ARRET_D = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+  function styleDictee() {
+    if (document.getElementById("pc-dictee-style")) return;
+    var st = document.createElement("style"); st.id = "pc-dictee-style";
+    st.textContent = "button.pc-dicter{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin:6px 0 0;padding:8px 14px;" +
+      "border-radius:10px;border:1px solid #d6dce5 !important;background:#eef1f7 !important;color:#1F3864 !important;font:600 15px/1.2 system-ui;cursor:pointer;-webkit-appearance:none;appearance:none;box-shadow:none}" +
+      "button.pc-dicter span{font:inherit;color:inherit;text-transform:none;letter-spacing:0;margin:0}" +
+      "button.pc-dicter svg{width:20px;height:20px;flex:0 0 auto}button.pc-dicter.on{background:#fde7e7 !important;border-color:#b3261e !important;color:#b3261e !important}" +
+      ".pc-dicter-msg{display:block;margin:4px 0 0;font:400 13.5px/1.4 system-ui;color:#5b6676;text-transform:none;letter-spacing:0}";
+    document.head.appendChild(st);
+  }
+  function brancherDicter(zone) {
+    var IOS_AUTRE = /(CriOS|FxiOS|EdgiOS|OPiOS|GSA)\//.test(navigator.userAgent || "");
+    var SR = IOS_AUTRE ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
+    var btn = document.createElement("button"); btn.type = "button"; btn.className = "pc-dicter"; btn.innerHTML = MICRO_D + "<span>Dicter</span>";
+    var msg = document.createElement("div"); msg.className = "pc-dicter-msg"; msg.hidden = true;
+    zone.parentNode.insertBefore(msg, zone.nextSibling); zone.parentNode.insertBefore(btn, zone.nextSibling);
+    var reco = null, on = false, base = "";
+    function dire(t) { msg.textContent = t; msg.hidden = !t; }
+    function fin() { on = false; btn.classList.remove("on"); btn.innerHTML = MICRO_D + "<span>Dicter</span>"; }
+    btn.addEventListener("click", function (ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      if (zone.disabled || zone.readOnly) { dire("Touchez d'abord « Modifier »."); return; }
+      if (on && reco) { try { reco.stop(); } catch (e) { fin(); } return; }
+      if (!SR) { zone.focus(); dire((IOS_AUTRE ? "Sur iPhone, seul Safari sait dicter ici. " : "") + "Touchez le micro de votre clavier pour dicter, ou écrivez."); return; }
+      try {
+        reco = new SR(); reco.lang = "fr-FR"; reco.continuous = true; reco.interimResults = true; reco.maxAlternatives = 1;
+        base = String(zone.value || "").replace(/\s+$/, "");
+        reco.onstart = function () { on = true; btn.classList.add("on"); btn.innerHTML = ARRET_D + "<span>Arrêter la dictée</span>"; dire("Je vous écoute : le texte s'écrit pendant que vous parlez."); };
+        reco.onresult = function (e) {
+          var t = ""; for (var k = 0; k < e.results.length; k++) t += e.results[k][0].transcript;
+          t = t.replace(/\s+/g, " ").trim(); if (!t) return;
+          if (!base || /[.!?]$/.test(base)) t = t.charAt(0).toUpperCase() + t.slice(1);
+          zone.value = base + (base ? " " : "") + t;
+          zone.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        reco.onerror = function (er) {
+          var c = er && er.error; fin(); if (c === "aborted") return;
+          if (window.MicroChamp && window.MicroChamp.raison) { zone.focus(); dire(window.MicroChamp.raison(c)); return; }
+          dire("Touchez le micro de votre clavier pour dicter, ou écrivez.");
+        };
+        reco.onend = function () {
+          var parlait = on; fin();
+          /* La page enregistre sur « change » comme sur « input ». */
+          zone.dispatchEvent(new Event("change", { bubbles: true }));
+          if (parlait) dire("Dictée terminée. Relisez et corrigez ; touchez « Dicter » pour ajouter une suite.");
+        };
+        reco.start();
+      } catch (e) { fin(); zone.focus(); dire("Touchez le micro de votre clavier pour dicter, ou écrivez."); }
+    });
+  }
+  function equiperDictee() {
+    var R = document.querySelector("main") || document.body; if (!R) return;
+    styleDictee();
+    Array.prototype.forEach.call(R.querySelectorAll('input[type="text"]:not([data-micro]), input:not([type]):not([data-micro])'), function (el) {
+      if (el.disabled || el.readOnly || el.closest("#recherche-parc")) return;
+      el.setAttribute("data-micro", "oui");
+    });
+    Array.prototype.forEach.call(R.querySelectorAll("textarea:not([data-dicter])"), function (z) {
+      if (z.disabled || z.readOnly || z.getAttribute("data-micro") === "non") return;
+      z.setAttribute("data-dicter", "1"); brancherDicter(z);
+    });
+    if (window.MicroChamp && window.MicroChamp.balayer) try { window.MicroChamp.balayer(R); } catch (e) {}
+  }
+  (function () {
+    var prevu = false;
+    function plusTard() { if (prevu) return; prevu = true; window.setTimeout(function () { prevu = false; equiperDictee(); }, 60); }
+    function go() {
+      equiperDictee();
+      if (window.MutationObserver && document.body) new MutationObserver(plusTard).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
+  })();
+
   window.ParcCommun = {
     ech: ech, lire: lire, garder: garder, net: net, fnum: fnum, euros: euros, entier: entier,
     iso: iso, enFrancais: enFrancais, heureFr: heureFr, joursAvant: joursAvant, idNeuf: idNeuf,
