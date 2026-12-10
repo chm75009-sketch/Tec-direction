@@ -47,7 +47,7 @@
     var heureDos = ((d.getHours() & 31) << 11) | ((d.getMinutes() & 63) << 5) | ((d.getSeconds() / 2) & 31);
     var jourDos = (((d.getFullYear() - 1980) & 127) << 9) | (((d.getMonth() + 1) & 15) << 5) | (d.getDate() & 31);
     entrees.forEach(function (e) {
-      var nom = octets(e.nom), data = octets(e.contenu), crc = crc32(data);
+      var nom = octets(e.nom), data = e.contenu instanceof Uint8Array ? e.contenu : octets(e.contenu), crc = crc32(data);
       var local = [].concat(u32(0x04034b50), u16(20), u16(0), u16(0), u16(heureDos), u16(jourDos),
         u32(crc), u32(data.length), u32(data.length), u16(nom.length), u16(0));
       parts.push(new Uint8Array(local), nom, data);
@@ -386,7 +386,33 @@
       '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/>';
   }
 
+  /* LE LOGO DE L'ENTREPRISE EN TÊTE DES COURRIERS (10 décembre 2026).
+     Demande de ce jour : « le logo de T.E.C sur tous les courriers de la
+     société qui partent de l'application ». Le site du client charge son logo
+     (window.LOGO_COURRIER : octets PNG, largeur, hauteur) ; les écrans qui
+     écrivent des courriers le demandent (window.COURRIER_LOGO). Sans logo
+     chargé, le document sort comme avant. */
+  function logoDuCourrier(opts) {
+    var L = global.LOGO_COURRIER;
+    if (opts && opts.logo === false) return null;
+    if (!L || !L.octets || !L.l || !L.h) return null;
+    if (!((opts && opts.logo) || global.COURRIER_LOGO)) return null;
+    return L;
+  }
+  function paragrapheLogo(L) {
+    var cx = 1620000, cy = Math.round(cx * L.h / L.l);
+    return '<w:p><w:pPr><w:spacing w:before="0" w:after="200"/></w:pPr><w:r><w:drawing>' +
+      '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/>' +
+      '<wp:docPr id="1" name="Logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
+      '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>' +
+      "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>";
+  }
+
   function docx(items, titre, opts) {
+    var LOGO = logoDuCourrier(opts);
     var large = !!(opts && opts.paysage);
     var corps = items.map(function (i) {
       if (i.k === "table" && i.paysage && !large) {
@@ -404,7 +430,8 @@
       '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/>';
     var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"' +
-      ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"' +
+      ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
       /* LE TITRE NE S'ÉCRIT PAS DEUX FOIS.
 
          Un document qui porte déjà son titre et son en-tête, le règlement
@@ -414,13 +441,14 @@
          commencer par lui-même ; le pied de page et les propriétés, eux,
          gardent un titre, qui n'est pas lu par le destinataire du document.
          Relevé le 25 septembre 2026. */
-      "<w:body>" + ((opts && opts.sansTitre) ? "" : par(titre, { gras: true, taille: 40, style: "Titre1" })) + corps +
+      "<w:body>" + (LOGO ? paragrapheLogo(LOGO) : "") + ((opts && opts.sansTitre) ? "" : par(titre, { gras: true, taille: 40, style: "Titre1" })) + corps +
       "<w:sectPr>" + section + "</w:sectPr></w:body></w:document>";
     var octets = zip([
       { nom: "[Content_Types].xml", contenu: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         '<Default Extension="xml" ContentType="application/xml"/>' +
+        (LOGO ? '<Default Extension="png" ContentType="image/png"/>' : "") +
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
         '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
         '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
@@ -439,6 +467,7 @@
         '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
         '<Relationship Id="rIdReglages" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +
         '<Relationship Id="rIdPied" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
+        (LOGO ? '<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>' : "") +
         "</Relationships>" },
       { nom: "word/styles.xml", contenu: STYLES },
       { nom: "word/settings.xml", contenu: REGLAGES },
@@ -446,10 +475,10 @@
       { nom: "docProps/core.xml", contenu: proprietes(titre, opts) },
       { nom: "docProps/app.xml", contenu: proprietesEtendues(opts) },
       { nom: "word/document.xml", contenu: doc },
-    ]);
+    ].concat(LOGO ? [{ nom: "word/media/logo.png", contenu: LOGO.octets }] : []));
     /* Les octets écrits gardent avec eux le rendu qui leur correspond : c'est
        lui que l'aperçu montrera au moment d'enregistrer. */
-    if (window.Apercu) window.Apercu.poser(octets, { titre: titre, html: htmlApercu(items, titre) });
+    if (window.Apercu) window.Apercu.poser(octets, { titre: titre, html: (LOGO && LOGO.url ? '<p><img alt="" src="' + ech(LOGO.url) + '" style="width:4.5cm;height:auto"></p>' : "") + htmlApercu(items, titre) });
     return octets;
   }
 

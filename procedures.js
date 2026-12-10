@@ -616,7 +616,10 @@
       '<section class="bloc"><h2>Les faits</h2><div class="champs">' +
       '<label>Date des faits<input type="date" id="n-faits"></label><label>Connus de vous le<input type="date" id="n-conn"></label>' +
       '<label class="pleine">Ce qui s\'est passé<textarea id="n-recit" placeholder="Le 3 décembre 2026, vous avez pris la route sans insérer votre carte conducteur..."></textarea></label>' +
-      '<label class="pleine">Règle non respectée (une ou plusieurs)<select id="n-regle"><option value="">Choisir une règle</option>' + opt + "</select></label>" +
+      '<label class="pleine" for="n-cherche">Chercher un grief : écrivez un mot ou dites-le</label>' +
+      '<div class="rech"><input type="search" id="n-cherche" autocomplete="off" placeholder="carte, vitesse, alcool, retard..."></div>' +
+      '<p class="rech-dit" id="n-rdit" hidden></p><div class="trouves" id="n-trouves"></div>' +
+      '<label class="pleine">ou choisir dans la liste complète<select id="n-regle"><option value="">Choisir une règle</option>' + opt + "</select></label>" +
       '<label class="pleine" id="n-autre-l" hidden>Autre règle<input id="n-autre" placeholder="le respect de ..."></label></div><div class="regles" id="n-regles"></div></section>' +
       '<section class="bloc" id="n-ent" hidden><h2>L\'entretien préalable</h2><div class="champs">' +
       '<label>Convocation remise<select id="n-remise"><option value="recommande">en recommandé</option><option value="main">en main propre</option></select></label>' +
@@ -639,8 +642,44 @@
     main.addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest("[data-t],[data-r]") : null; if (!b) return;
       if (b.hasAttribute("data-t")) { type = b.getAttribute("data-t"); peindreType(); }
-      else { regles.splice(+b.getAttribute("data-r"), 1); peindreRegles(); }
+      else { regles.splice(+b.getAttribute("data-r"), 1); peindreRegles(); if (document.getElementById("n-cherche").value) chercher(); }
     });
+    /* LA RECHERCHE : chaque mot écrit ou dit est cherché dans l'intitulé du
+       grief et dans la règle, sans tenir compte des accents ; les griefs qui
+       portent le plus de mots viennent en tête. On touche pour ajouter. */
+    function plat(s) {
+      try { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); } catch (x) { return String(s || "").toLowerCase(); }
+    }
+    var VIDES = { de: 1, la: 1, le: 1, les: 1, du: 1, des: 1, un: 1, une: 1, et: 1, a: 1, en: 1, au: 1, aux: 1, l: 1, d: 1, sa: 1, son: 1, ses: 1, pour: 1, par: 1, sur: 1, il: 1, elle: 1 };
+    var TOUS = [];
+    REGLES.forEach(function (g) { g.l.forEach(function (r) { TOUS.push({ lib: r[0], t: r[1], g: g.g, p: plat(r[0] + " " + r[1]) }); }); });
+    function chercher() {
+      var q = plat(document.getElementById("n-cherche").value).split(/[^a-z0-9]+/).filter(function (m) { return m && !VIDES[m]; });
+      var z = document.getElementById("n-trouves"), d = document.getElementById("n-rdit");
+      if (!q.length) { z.innerHTML = ""; d.hidden = true; return; }
+      var R = TOUS.map(function (x) {
+        var n = 0; q.forEach(function (m) { if (x.p.indexOf(m) >= 0) n++; }); return { x: x, n: n };
+      }).filter(function (o) { return o.n > 0; });
+      var plein = R.filter(function (o) { return o.n === q.length; });
+      if (plein.length) R = plein;
+      R.sort(function (a, b) { return b.n - a.n; });
+      d.hidden = false;
+      d.textContent = R.length ? R.length + " grief" + (R.length > 1 ? "s" : "") + " trouvé" + (R.length > 1 ? "s" : "") + " : touchez pour l'ajouter." : "Aucun grief ne porte ce mot. Essayez un autre mot, ou « Autre règle » dans la liste.";
+      z.innerHTML = R.slice(0, 40).map(function (o) {
+        var pris = regles.some(function (r) { return r.t === o.x.t; });
+        return '<button type="button" data-ajout="' + ech(o.x.t) + '"' + (pris ? ' class="pris"' : "") + ">" + ech(o.x.lib) +
+          "<small>" + ech(o.x.g) + (pris ? " · déjà ajouté" : "") + "</small></button>";
+      }).join("");
+    }
+    document.getElementById("n-cherche").addEventListener("input", chercher);
+    document.getElementById("n-trouves").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-ajout]") : null; if (!b) return;
+      var v = b.getAttribute("data-ajout");
+      if (!regles.some(function (r) { return r.t === v; })) { regles.push({ t: v }); peindreRegles(); }
+      chercher();
+    });
+    /* Le micro est posé au bout du champ par micro-champ.js, comme dans
+       chaque champ de recherche : la dictée écrit dans le champ, qui filtre. */
     document.getElementById("n-regle").addEventListener("change", function () {
       var v = this.value; this.value = "";
       if (v === "__autre__") { document.getElementById("n-autre-l").hidden = false; document.getElementById("n-autre").focus(); return; }

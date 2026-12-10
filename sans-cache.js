@@ -104,3 +104,26 @@
     });
   }).catch(function () {});
 })(window);
+
+/* LE LOGO DE T.E.C POUR LES COURRIERS (10 décembre 2026).
+
+   Demande de ce jour : « le logo de T.E.C sur tous les courriers de la société
+   qui partent de l'application ». Le générateur Word (audit-export.js) le pose
+   en tête des courriers quand il est chargé ici. On le lit dès l'ouverture de
+   la page : un courrier s'écrit toujours après. Le logo vient de l'image envoyée
+   par l'utilisatrice ce jour-là, détourée sur fond blanc. */
+(function (window) {
+  "use strict";
+  if (!window.fetch || !window.Uint8Array) return;
+  var URL_LOGO = "icons-tec/logo-courrier.png";
+  window.fetch(URL_LOGO, { cache: "no-cache" }).then(function (r) {
+    if (!r.ok) throw new Error("logo");
+    return r.arrayBuffer();
+  }).then(function (b) {
+    var o = new Uint8Array(b);
+    /* Largeur et hauteur : dans l'en-tête IHDR du PNG, octets 16 à 23. */
+    var v = new DataView(b), l = v.getUint32(16), h = v.getUint32(20);
+    if (o[1] !== 0x50 || !l || !h) return;
+    window.LOGO_COURRIER = { octets: o, l: l, h: h, url: URL_LOGO };
+  }).catch(function () {});
+})(window);

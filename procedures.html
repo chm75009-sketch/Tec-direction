@@ -6,7 +6,7 @@
 <script src="synchro.js?v=8e09ee0f"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
-<script src="sans-cache.js?v=5892254b"></script>
+<script src="sans-cache.js?v=a9416716"></script>
 <script src="verrou.js?v=7432a11c"></script>
 <title>Procédures disciplinaires</title>
 <meta name="theme-color" content="#1c2126">
@@ -55,7 +55,8 @@
 <script src="flotte.js?v=acdda25a"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
 <script src="jours-feries.js?v=5cf525b6"></script>
-<script src="audit-export.js?v=890d7345"></script>
+<script src="audit-export.js?v=75dfc923"></script>
+<script>window.COURRIER_LOGO = true; /* le logo de l'entreprise en tête des courriers Word (10 décembre 2026) */</script>
 <script src="registre-sanctions.js?v=b87fd897"></script>
 <script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
@@ -88,6 +89,16 @@
   .champs input,.champs select,.champs textarea{min-height:46px;padding:8px 10px;border:1px solid var(--filet);border-radius:10px;font:16px system-ui;background:#fff;color:var(--encre);width:100%;box-sizing:border-box;font-family:inherit}
   .champs textarea{min-height:96px;line-height:1.45}
   .regles{display:flex;flex-direction:column;gap:6px;margin:8px 0 0}
+  /* CHERCHER UN GRIEF, À L'ÉCRIT OU À LA VOIX (10 décembre 2026) : la liste
+     est trop longue pour être parcourue sur un téléphone. */
+  .rech{grid-column:1 / -1;display:flex;gap:8px;align-items:center}
+  .rech input{flex:1;min-width:0}
+  .rech-dit{grid-column:1 / -1;margin:0;font-size:13.5px;color:var(--texte-2)}
+  .trouves{grid-column:1 / -1;display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}
+  .trouves button{display:block;width:100%;min-height:44px;margin:0;padding:8px 12px;text-align:left;border-radius:10px;border:1px solid var(--filet);
+    background:#fff;color:var(--encre);font:15px/1.35 system-ui;cursor:pointer}
+  .trouves button small{display:block;margin-top:2px;font-size:12.5px;color:var(--texte-2)}
+  .trouves button.pris{background:var(--accent-clair);border-color:var(--accent)}
   .regle{display:flex;align-items:center;gap:8px;background:var(--accent-clair);border-radius:10px;padding:8px 10px;font-size:14.5px}
   .regle span{flex:1;min-width:0}
   .regle button{flex:none;width:auto;min-height:30px;margin:0;padding:0 10px;border-radius:8px;border:1px solid var(--filet);background:#fff;color:var(--texte-2);font:13px system-ui}
@@ -130,6 +141,6 @@
 <main class="wrap" id="main"></main>
 
 <script src="profil.js?v=4c39503f"></script>
-<script src="procedures.js?v=d902eb97"></script>
+<script src="procedures.js?v=cf355dac"></script>
 </body>
 </html>
