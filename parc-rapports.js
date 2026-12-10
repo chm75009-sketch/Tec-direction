@@ -52,14 +52,20 @@
     });
     return A;
   }
-  var DROITS = [
-    ["Voir le parc, les rapports et le journal", "Oui", "Oui", "Oui"],
-    ["Créer et modifier véhicules, ordres de travail, inspections, sinistres", "Oui", "Oui", "Oui"],
-    ["Supprimer un véhicule, un ordre de travail, une intervention ou un sinistre", "Oui", "Oui", "Non"],
-    ["Voir les conducteurs (permis, cartes, visites)", "Oui", "Oui", "Seulement si T.E.C l'autorise"],
-    ["Voir les salariés, le registre et le reste de l'application", "Oui", "Oui", "Non"],
-    ["Effacer le journal des modifications", "Non", "Non", "Non"],
-  ];
+  /* La colonne du chef de parc suit ce que T.E.C a coché dans « La
+     direction » (10 décembre 2026). */
+  function droits() {
+    var D = P.droitsParc ? P.droitsParc() : {};
+    function on(x) { return x ? "Oui" : "Non"; }
+    return [
+      ["Voir le parc, les rapports et le journal", "Oui", "Oui", on(D.voir)],
+      ["Créer et modifier véhicules, ordres de travail, inspections, sinistres", "Oui", "Oui", on(D.modifier)],
+      ["Supprimer un véhicule, un ordre de travail, une intervention ou un sinistre", "Oui", "Oui", on(D.supprimer)],
+      ["Voir les conducteurs (permis, cartes, visites)", "Oui", "Oui", on(D.conducteurs)],
+      ["Voir les salariés, le registre et le reste de l'application", "Oui", "Oui", "Non"],
+      ["Retirer une ligne du journal des modifications", "Oui", "Oui", on(D.journal)],
+    ];
+  }
 
   function rendre() {
     var E = echeances();
@@ -94,13 +100,15 @@
     var J = P.journal(fJVeh);
     $("r-journal").innerHTML = J.length ? '<div class="lignes">' + J.slice(0, nJ).map(function (e) {
       return '<div class="l"><span class="q"><b>' + ech(e.quoi) + "</b>" + ech(e.detail || "") + '</span><span class="r" style="font-weight:400">' +
-        ech(P.heureFr(e.le)) + "<br>" + ech(e.qui) + "</span></div>";
+        ech(P.heureFr(e.le)) + "<br>" + ech(e.qui) + "</span>" + (P.boutonRetirer ? P.boutonRetirer(e.id) : "") + "</div>";
     }).join("") + "</div>" + (J.length > nJ ? '<div class="barre-a no-print"><button type="button" class="sec" id="r-plus">Voir ' + Math.min(60, J.length - nJ) + " de plus (" + (J.length - nJ) + " restantes)</button></div>" : "")
       : '<p class="rien">Aucune modification inscrite pour l\'instant. Le journal commence avec cette version de l\'application.</p>';
     if ($("r-plus")) $("r-plus").addEventListener("click", function () { nJ += 60; rendre(); });
 
     $("r-droits").innerHTML = "<thead><tr><th>Action</th><th>T.E.C</th><th>Le cabinet</th><th>Le chef de parc</th></tr></thead><tbody>" +
-      DROITS.map(function (d) { return "<tr>" + d.map(function (c, i) { return i ? '<td>' + ech(c) + "</td>" : "<td><b>" + ech(c) + "</b></td>"; }).join("") + "</tr>"; }).join("") + "</tbody>";
+      droits().map(function (d) { return "<tr>" + d.map(function (c, i) { return i ? '<td>' + ech(c) + "</td>" : "<td><b>" + ech(c) + "</b></td>"; }).join("") + "</tr>"; }).join("") + "</tbody>";
+    var lien = $("r-droits-reglage");
+    if (lien) lien.hidden = P.role() === "parc";
   }
 
   function excel() {

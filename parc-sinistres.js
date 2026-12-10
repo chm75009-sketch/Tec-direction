@@ -7,7 +7,7 @@
    en cours.
 
    Tout est gardé sur le poste, dans « parc-sinistres ». Rien ne s'efface sur un
-   seul geste : une suppression demande confirmation. */
+   seul geste : une suppression demande deux confirmations (10 décembre 2026). */
 
 "use strict";
 (function (window, document) {
@@ -95,6 +95,11 @@
   var ouvert = {};
 
   function peutSupprimer() { return !window.ParcCommun || window.ParcCommun.peutSupprimer(); }
+  function peutModifier() { return !window.ParcCommun || !window.ParcCommun.peutModifier || window.ParcCommun.peutModifier(); }
+  function confirmer2(m) {
+    if (window.ParcCommun && window.ParcCommun.confirmer2) return window.ParcCommun.confirmer2(m);
+    return window.confirm(m) && window.confirm("Deuxième confirmation : supprimer définitivement ? Cette action ne se rattrape pas.");
+  }
   function noter(quoi, s) {
     if (!window.ParcCommun) return;
     var vid = ""; vehicules().forEach(function (v) { if ((v.immat || "sans immatriculation") === s.vehicule) vid = v.id; });
@@ -144,6 +149,11 @@
     }).join("");
 
     L.forEach(function (s, i) { if (ouvert[i]) vignettes(s.id); });
+    if (!peutModifier()) {
+      Array.prototype.forEach.call(hote.querySelectorAll("[data-ch], [data-sph]"), function (el) { el.disabled = true; });
+      Array.prototype.forEach.call(hote.querySelectorAll(".fichier-s"), function (el) { el.hidden = true; });
+      return;
+    }
     L.forEach(function (s, i) {
       if (!ouvert[i]) return;
       var cadre = hote.querySelector('[data-i="' + i + '"]');
@@ -168,7 +178,9 @@
     try { p = (window.Profil && window.Profil.lire) ? window.Profil.lire() : lire("profil-entreprise", {}); } catch (e) { p = {}; }
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";
 
+    if (!peutModifier()) $("ajouter").hidden = true;
     $("ajouter").addEventListener("click", function () {
+      if (!peutModifier()) return;
       var L = sinistres(); L.unshift({ id: "sin-" + Date.now().toString(36), date: iso(new Date()), statut: "En cours" }); garderS(L);
       noter("Sinistre déclaré", L[0]);
       ouvert = { 0: true }; rendre();
@@ -180,15 +192,15 @@
       if (t) { var k = t.getAttribute("data-plier"); ouvert[k] = !ouvert[k]; rendre(); return; }
       var s = ev.target.closest ? ev.target.closest("[data-sup]") : null;
       if (s) {
-        if (!window.confirm("Supprimer ce sinistre ? Cette action ne se rattrape pas.")) return;
         if (!peutSupprimer()) return;
+        if (!confirmer2("Supprimer ce sinistre ? Cette action ne se rattrape pas.")) return;
         var L = sinistres(), k0 = parseInt(s.getAttribute("data-sup"), 10); if (L[k0]) noter("Sinistre supprimé", L[k0]);
         L.splice(k0, 1); garderS(L); ouvert = {}; rendre();
       }
     });
 
     document.addEventListener("change", function (ev) {
-      var t = ev.target; if (!t.getAttribute || !t.getAttribute("data-sph") || !window.Documents) return;
+      var t = ev.target; if (!t.getAttribute || !t.getAttribute("data-sph") || !window.Documents || !peutModifier()) return;
       var id = t.getAttribute("data-sph"), F = Array.prototype.slice.call(t.files || []); if (!F.length) return;
       var s0 = null; sinistres().forEach(function (x) { if (x.id === id) s0 = x; });
       Promise.all(F.map(function (f, k) {

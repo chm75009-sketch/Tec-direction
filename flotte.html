@@ -88,7 +88,7 @@
      coins arrondis, ombre douce, de l'air. L'immatriculation en tête, un petit
      rond d'icône à gauche, l'état en pastilles rondes. */
   .carte-v{border:1px solid var(--filet);border-radius:var(--r3);background:var(--surface);
-    margin:var(--e3) 0 0;overflow:hidden;box-shadow:var(--ombre)}
+    margin:var(--e3) 0 0;overflow:hidden;overflow:clip;box-shadow:var(--ombre)}
   .carte-v.ouverte{box-shadow:0 1px 2px rgba(22,24,29,.05),0 10px 28px rgba(22,24,29,.08)}
   .carte-v > .tt{display:grid;grid-template-columns:auto 1fr auto;gap:13px;align-items:center;
     padding:16px 18px;cursor:pointer}
@@ -311,6 +311,17 @@
   .gestes-parc .btn-gp{flex:1 1 160px;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--accent,#2f6df0);color:var(--accent,#2f6df0);background:#fff;text-decoration:none;font:600 14.5px/1.2 system-ui;text-align:center}
   .indispo{display:block;margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fdecec;color:#8c1d1d;text-decoration:none;font:400 14px/1.4 system-ui}
   .indispo b{font-weight:700}
+  /* MODIFIER, PUIS VALIDER (10 décembre 2026). La fiche s'ouvre en lecture ;
+     « Modifier » ouvre la saisie, « Valider » enregistre, « Annuler » jette.
+     Pendant la saisie, la barre reste en haut de l'écran. */
+  .edit-barre{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 var(--e3)}
+  .edit-barre button{width:auto;min-height:46px;margin:0;padding:0 22px;border-radius:var(--r1);font:700 var(--t2) system-ui}
+  .edit-barre.en-cours{position:sticky;top:0;z-index:6;padding:10px 12px;border-radius:var(--r2);
+    background:var(--ambre-clair);border:1px solid var(--ambre);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+  .edit-barre .eb-t{flex:1 1 100%;margin:0;font:600 var(--t1)/1.35 system-ui;color:var(--texte)}
+  .corps.lecture .champ-fichier,.corps.lecture [data-auj],.corps.lecture [data-it-add],.corps.lecture [data-it-sup],
+  .corps.lecture [data-photo-sup],.corps.lecture [data-piece-sup],.corps.lecture [data-bord-ok],
+  .corps.lecture [data-bord-raz]{display:none !important}
 </style>
 <script>
   try {
@@ -495,10 +506,10 @@
 <script src="tableur-export.js?v=c41750d9"></script>
 <script src="lire-classeur.js?v=8eed8dc2"></script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=33ce8c3f"></script>
-<script src="parc-parametres.js?v=a1fac9de"></script>
-<script src="parc-commun.js?v=53885cd8"></script>
-<script src="flotte.js?v=427f19fd"></script>
+<script src="version.js?v=b9b8a244"></script>
+<script src="parc-parametres.js?v=93938e83"></script>
+<script src="parc-commun.js?v=adae95af"></script>
+<script src="flotte.js?v=acdda25a"></script>
 <script src="fiches-recues.js?v=031ba1b9"></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
 <script>

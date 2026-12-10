@@ -51,6 +51,13 @@
     }
     return true;
   }
+  /* DEUX CONFIRMATIONS POUR TOUTE SUPPRESSION (10 décembre 2026) : « pour
+     supprimer, quel que soit le cas de figure, il faut au moins deux
+     validations ». */
+  function confirmer2(message) {
+    if (!window.confirm(message)) return false;
+    return window.confirm("Deuxième confirmation : supprimer définitivement ? Cette action ne se rattrape pas.");
+  }
   function enFrancais(isoDate) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(net(isoDate));
     if (!m) return "";
@@ -420,7 +427,68 @@
     return (v.interventions || []).reduce(function (s, it) { return s + coutInter(it).total; }, 0);
   }
 
-  function vehicules() { return lire(CLE_V, []); }
+  /* MODIFIER, PUIS VALIDER (10 décembre 2026). Demande de T.E.C : « sur un
+     véhicule, il faut mettre modification, valider ». La fiche d'un camion
+     s'enregistrait à chaque touche : un doigt qui glisse sur le kilométrage
+     l'effaçait, et le journal le notait comme un changement voulu. Désormais
+     la fiche s'ouvre en lecture. « Modifier » ouvre un brouillon, gardé en
+     mémoire ; tout ce qu'on change va dans ce brouillon, et rien n'est écrit
+     tant qu'on n'a pas touché « Valider ». « Annuler » le jette.
+
+     Au moment de valider, seuls les champs changés dans le brouillon sont
+     reportés sur la fiche telle qu'elle est alors : ce qu'un autre appareil a
+     changé entre-temps sur un autre champ est gardé. */
+  var brouillon = {};
+  function copie(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+  function vehiculesBruts() { return lire(CLE_V, []); }
+  function vehicules() {
+    var S = vehiculesBruts();
+    if (!Object.keys(brouillon).length) return S;
+    var vu = {};
+    var R = S.map(function (x) { vu[x.id] = 1; return brouillon[x.id] ? copie(brouillon[x.id].v) : x; });
+    Object.keys(brouillon).forEach(function (id) {
+      if (!vu[id] && !brouillon[id].base) R.push(copie(brouillon[id].v));
+    });
+    return R;
+  }
+  function enEdition(id) { return !!brouillon[id]; }
+  function brouillonChange(id) {
+    var b = brouillon[id]; if (!b) return false;
+    if (!b.base) return true;
+    return JSON.stringify(b.base) !== JSON.stringify(b.v);
+  }
+  function ouvrirEdition(id) {
+    if (brouillon[id]) return;
+    var cur = null; vehiculesBruts().forEach(function (x) { if (x.id === id) cur = x; });
+    if (!cur) return;
+    brouillon[id] = { base: copie(cur), v: copie(cur) };
+  }
+  function annulerEdition(id) { delete brouillon[id]; }
+  function validerEdition(id) {
+    var b = brouillon[id]; if (!b) return;
+    delete brouillon[id];
+    var S = vehiculesBruts(), cur = null;
+    S.forEach(function (x) { if (x.id === id) cur = x; });
+    var nouv = b.v, base = b.base;
+    var condAvant = base ? net(base.conducteur) : "", condApres = net(nouv.conducteur);
+    if (!base) {
+      var n = copie(nouv); n.conducteur = "";
+      if (cur) S = S.map(function (x) { return x.id === id ? n : x; }); else S.push(n);
+    } else {
+      if (!cur) { window.alert("Ce véhicule a été retiré depuis un autre appareil : la modification n'a pas été enregistrée."); return; }
+      var cles = {}; Object.keys(base).concat(Object.keys(nouv)).forEach(function (k) { cles[k] = 1; });
+      Object.keys(cles).forEach(function (k) {
+        if (k === "conducteur") return;
+        if (JSON.stringify(base[k]) === JSON.stringify(nouv[k])) return;
+        if (nouv[k] === undefined) delete cur[k]; else cur[k] = copie(nouv[k]);
+      });
+    }
+    ecrireVehicules(S);
+    /* Le chauffeur attitré se lie des deux côtés, et seulement maintenant :
+       un brouillon annulé ne doit rien avoir retiré à personne. */
+    if (condApres !== condAvant && !lierVehiculeConducteur(id, condApres, condAvant))
+      window.alert("Le chauffeur attitré n'a pas été changé. Le reste de la fiche est enregistré.");
+  }
   /* LE JOURNAL DES MODIFICATIONS (9 décembre 2026) : chaque changement d'un
      véhicule s'inscrit, champ par champ, avec qui et quand. */
   var LIB_CHAMP = null;
@@ -457,10 +525,27 @@
     Object.keys(A).forEach(function (id) { if (!vus[id]) J.noter("Véhicule retiré", net(A[id].immat), id); });
   }
   function immatJ(v) { return net(v.immat) || "sans immatriculation"; }
-  function garderVehicules(L) {
+  function ecrireVehicules(L) {
     var avant = null; try { avant = JSON.parse(window.localStorage.getItem(CLE_V) || "null"); } catch (e) { avant = null; }
+    if (avant && JSON.stringify(avant) === JSON.stringify(L)) return;
     garder(CLE_V, L);
     try { journaliser(avant || [], L); } catch (e) {}
+  }
+  /* Ce qui touche un véhicule en cours de modification va dans son
+     brouillon ; le reste s'écrit. Un véhicule absent de la liste rendue a été
+     retiré : son brouillon part avec lui. */
+  function garderVehicules(L) {
+    var ids = Object.keys(brouillon);
+    if (!ids.length) { ecrireVehicules(L); return; }
+    var parId = {}; vehiculesBruts().forEach(function (x) { parId[x.id] = x; });
+    var dans = {}, out = [];
+    L.forEach(function (x) {
+      dans[x.id] = 1;
+      if (brouillon[x.id]) { brouillon[x.id].v = copie(x); if (parId[x.id]) out.push(parId[x.id]); }
+      else out.push(x);
+    });
+    ids.forEach(function (id) { if (!dans[id]) delete brouillon[id]; });
+    ecrireVehicules(out);
   }
 
   function sansAccent(s) {
@@ -793,7 +878,7 @@
   }
 
   function lierVehiculeConducteur(idVehicule, idSalarie, idSalarieAvant, dejaConfirme) {
-    var L = vehicules();
+    var L = vehiculesBruts();
     /* Ceux qui perdent ce camion : tout autre que le nouveau chauffeur. */
     var perdV = porteurs(L, idVehicule).filter(function (sid) { return sid !== idSalarie; });
     if (idSalarieAvant && idSalarieAvant !== idSalarie && perdV.indexOf(idSalarieAvant) < 0) perdV.push(idSalarieAvant);
@@ -808,12 +893,12 @@
       var a = fiche(sid);
       if (a.vehicule === idVehicule) { a.vehicule = ""; garderFiche(sid, a); }
     });
-    L = vehicules();
+    L = vehiculesBruts();
     L.forEach(function (v) {
       if (v.id === idVehicule) v.conducteur = idSalarie || "";
       else if (idSalarie && v.conducteur === idSalarie && v.id === ancienDuNouveau) v.conducteur = "";
     });
-    garderVehicules(L);
+    ecrireVehicules(L);
     if (idSalarie) {
       var f = fiche(idSalarie);
       if (f.vehicule !== idVehicule) { f.vehicule = idVehicule; garderFiche(idSalarie, f); }
@@ -822,7 +907,7 @@
   }
 
   function lierConducteurVehicule(idSalarie, idVehicule, idVehiculeAvant) {
-    var L = vehicules();
+    var L = vehiculesBruts();
     var perd = idVehicule ? porteurs(L, idVehicule).filter(function (sid) { return sid !== idSalarie; }) : [];
     if (!retraitsAccepte(perd.map(function (sid) { return { nom: nomSalarie(sid), immat: immatDe(L, idVehicule) }; })))
       return false;
@@ -834,7 +919,7 @@
       if (v.id === idVehiculeAvant && v.conducteur === idSalarie) v.conducteur = "";
       if (idVehicule && v.id === idVehicule) v.conducteur = idSalarie;
     });
-    garderVehicules(L);
+    ecrireVehicules(L);
     return true;
   }
 
@@ -1253,7 +1338,7 @@
     });
     var raz = cadre.querySelector("[data-bord-raz]");
     if (raz) raz.addEventListener("click", function () {
-      if (!window.confirm("Tout décocher pour commencer un nouveau contrôle ? La date du dernier contrôle est gardée.")) return;
+      if (!confirmer2("Tout décocher pour commencer un nouveau contrôle ? La date du dernier contrôle est gardée.")) return;
       var T = vehicules();
       T.forEach(function (x) { if (x.id === idV) { x.bord = x.bord || {}; x.bord.c = {}; } });
       garderVehicules(T);
@@ -1274,6 +1359,7 @@
       ech(enFrancais(o.immoDebut)) + (o.garage ? ", chez " + ech(o.garage) : "") + (net(o.immoFin) ? ", retour prévu le " + ech(enFrancais(o.immoFin)) : "") + "</a>";
   }
   function peutSupprimer() { return !window.ParcCommun || window.ParcCommun.peutSupprimer(); }
+  function peutModifier() { return !window.ParcCommun || !window.ParcCommun.peutModifier || window.ParcCommun.peutModifier(); }
   function corpsVehicule(v) {
     var tab = vtabActif[v.id] || tabParDefaut || "infos";
     var onglets = '<div class="vtabs" role="tablist">' + VTABS.map(function (t) {
@@ -1290,7 +1376,13 @@
        suppression efface une preuve, elle revient à T.E.C ou au cabinet. */
     else pan = piecesHtml(v) + (peutSupprimer() ? '<div class="actions"><button type="button" class="second" data-sup="' +
       ech(v.id) + '">Retirer ce véhicule</button></div>' : "");
-    return '<div class="corps">' + photoHtml(v) + indispoHtml(v) + onglets + '<div class="vpan">' + pan + "</div></div>";
+    var ed = enEdition(v.id), barre = "";
+    if (ed) barre = '<div class="edit-barre en-cours"><p class="eb-t">Modification en cours : rien n\'est enregistré avant « Valider ».</p>' +
+      '<button type="button" data-edit-ok="' + ech(v.id) + '">Valider</button>' +
+      '<button type="button" class="second" data-edit-non="' + ech(v.id) + '">Annuler</button></div>';
+    else if (tab !== "hist" && peutModifier()) barre = '<div class="edit-barre"><button type="button" data-edit="' + ech(v.id) + '">Modifier</button></div>';
+    return '<div class="corps' + (ed ? "" : " lecture") + '">' + barre + photoHtml(v) + indispoHtml(v) + onglets +
+      '<div class="vpan">' + pan + "</div></div>";
   }
 
   function prochaineEch(v) {
@@ -1407,11 +1499,8 @@
             var T = vehicules();
             garderVehicules(T.map(function (x) { return x.id === o.id ? o : x; }));
           }
-          if (c === "conducteur" && !lierVehiculeConducteur(v.id, val, avant)) {
-            /* Retrait refusé : le camion garde son chauffeur. */
-            o.conducteur = avant || "";
-            garderO();
-          }
+          /* Le chauffeur attitré se lie au moment de « Valider »
+             (validerEdition), pas à chaque choix dans la liste. */
           /* LA PÉRIODICITÉ DU CONTRÔLE TECHNIQUE SUIT LE GENRE (27 novembre
              2026). Un véhicule ajouté à la main naissait poids lourd, douze
              mois, et le restait devenu utilitaire léger. Quand le genre
@@ -1443,6 +1532,9 @@
       brancherPhoto(cadre, v.id);
       brancherInterventions(cadre, v.id);
       brancherBord(cadre, v.id);
+      /* En lecture, aucun champ ne se touche : il faut « Modifier ». */
+      if (!enEdition(v.id)) Array.prototype.forEach.call(cadre.querySelectorAll(".corps input, .corps select, .corps textarea"),
+        function (el) { el.disabled = true; });
     });
   }
 
@@ -1631,7 +1723,7 @@
       return '<div class="it-carte" data-itc="' + ech(v.id) + "|" + idx + '">' +
         '<div class="gr">' + CHAMPS_I.map(function (ch) { return champIHtml(ch, it[ch.c], pref); }).join("") + "</div>" +
         '<div class="it-total">Coût de l\'intervention : <b>' + euros(c.total) + "</b>" + ech(detailCout(c)) + "</div>" +
-        '<div class="actions"><button type="button" class="lien" data-it-sup="' + ech(v.id) + "|" + idx + '">Retirer cette intervention</button></div>' +
+        (peutSupprimer() ? '<div class="actions"><button type="button" class="lien" data-it-sup="' + ech(v.id) + "|" + idx + '">Retirer cette intervention</button></div>' : "") +
         "</div>";
     }).join("");
     var cum = cumulVehicule(v);
@@ -1815,7 +1907,7 @@
     });
     var raz = cadre.querySelector("[data-pap-raz]");
     if (raz) raz.addEventListener("click", function () {
-      if (!window.confirm("Tout décocher pour commencer un nouveau contrôle ? La date du dernier contrôle est gardée.")) return;
+      if (!confirmer2("Tout décocher pour commencer un nouveau contrôle ? La date du dernier contrôle est gardée.")) return;
       var f = fiche(sid); f.papiers = f.papiers || {}; f.papiers.c = {};
       garderFiche(sid, f); rendre();
     });
@@ -2240,9 +2332,9 @@
       /* Le camion se libère avec la fiche (27 novembre 2026) : il restait au
          nom du salarié, la case disait « aucun » et le camion s'affichait
          dessous. */
-      var Tz = vehicules(), libere = false;
+      var Tz = vehiculesBruts(), libere = false;
       Tz.forEach(function (x) { if (x.conducteur === s.id) { x.conducteur = ""; libere = true; } });
-      if (libere) garderVehicules(Tz);
+      if (libere) ecrireVehicules(Tz);
       garderFiche(s.id, {});
       try {
         var R = JSON.parse(window.localStorage.getItem("fiches-rangees") || "[]");
@@ -2664,7 +2756,7 @@
         "sans elle, un véhicule ne peut pas être identifié.</p>");
       return;
     }
-    var L = vehicules(), connus = {};
+    var L = vehiculesBruts(), connus = {};
     L.forEach(function (v) { connus[net(v.immat).toUpperCase()] = true; });
     var ajoutes = 0, doublons = 0, sans = 0, nes = [];
     LU.forEach(function (ligne) {
@@ -2691,7 +2783,7 @@
       nes.push(o.id);
       ajoutes++;
     });
-    garderVehicules(L);
+    ecrireVehicules(L);
     /* Une importation se défait : on retient ce qu'elle a ajouté, elle seule. */
     if (nes.length) garder(CLE_IMP, { le: iso(new Date()), ids: nes });
     LU = [];
@@ -2956,12 +3048,17 @@
       window.scrollTo(0, 0);
     }
 
+    window.addEventListener("beforeunload", function (e) {
+      var reste = Object.keys(brouillon).some(function (id) { return brouillonChange(id); });
+      if (reste) { e.preventDefault(); e.returnValue = ""; }
+    });
     $("v-ajouter").addEventListener("click", function () {
-      var L = vehicules();
+      if (!peutModifier()) return;
+      /* Le véhicule neuf naît en brouillon : il n'existe qu'à « Valider ». */
       var id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      L.push({ id: id, immat: "", genre: "", limMois: 24, chronoMois: 24 });
-      garderVehicules(L);
+      brouillon[id] = { base: null, v: { id: id, immat: "", genre: "", limMois: 24, chronoMois: 24 } };
       ouvert["v" + id] = true;
+      vtabActif[id] = "infos";
       rendre();
       var e = document.getElementById("v" + id + "-immat");
       if (e) { e.focus(); e.scrollIntoView({ behavior: "smooth", block: "center" }); }
@@ -2985,7 +3082,8 @@
       if (!confirmerDur("Vider la flotte : retirer les " + n + " véhicule" + (n > 1 ? "s" : "") +
         " de cet appareil ? Les fiches des conducteurs et les pièces déposées sont gardées. " +
         "Cette action ne se rattrape pas.", "VIDER")) return;
-      garderVehicules([]);
+      brouillon = {};
+      ecrireVehicules([]);
       garder(CLE_IMP, null);
       ouvert = {};
       rendre();
@@ -2997,13 +3095,14 @@
       if (!der || !der.ids || !der.ids.length) return;
       var dedans = {};
       der.ids.forEach(function (i) { dedans[i] = true; });
-      var reste = vehicules().filter(function (v) { return !dedans[v.id]; });
+      var reste = vehiculesBruts().filter(function (v) { return !dedans[v.id]; });
       var n = vehicules().length - reste.length;
       if (!n) return;
       if (!confirmerDur("Retirer les " + n + " véhicule" + (n > 1 ? "s" : "") +
         " ajouté" + (n > 1 ? "s" : "") + " par l'importation du " + enFrancais(der.le) +
         " ? Cette action ne se rattrape pas.", "ANNULER")) return;
-      garderVehicules(reste);
+      ecrireVehicules(reste);
+      Object.keys(dedans).forEach(function (i) { delete brouillon[i]; });
       garder(CLE_IMP, null);
       rendre();
       window.scrollTo(0, 0);
@@ -3039,9 +3138,28 @@
         if (carte && carte.scrollIntoView) carte.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
+      var edm = ev.target.closest ? ev.target.closest("[data-edit]") : null;
+      if (edm) { if (peutModifier()) ouvrirEdition(edm.getAttribute("data-edit")); rendre(); return; }
+      var edo = ev.target.closest ? ev.target.closest("[data-edit-ok]") : null;
+      if (edo) {
+        var ido = edo.getAttribute("data-edit-ok");
+        /* Le champ en cours de saisie se termine avant d'enregistrer. */
+        var act = document.activeElement;
+        if (act && act.blur && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName)) act.blur();
+        validerEdition(ido); rendre(); return;
+      }
+      var edn = ev.target.closest ? ev.target.closest("[data-edit-non]") : null;
+      if (edn) {
+        var idn = edn.getAttribute("data-edit-non");
+        if (brouillonChange(idn) && !window.confirm("Abandonner les modifications de ce véhicule ? Rien de ce qui a été changé ne sera enregistré.")) return;
+        var neuf = brouillon[idn] && !brouillon[idn].base;
+        annulerEdition(idn);
+        if (neuf) delete ouvert["v" + idn];
+        rendre(); return;
+      }
       var pph = ev.target.closest ? ev.target.closest("[data-photo-sup]") : null;
       if (pph) {
-        if (!window.confirm("Retirer la photo de ce véhicule ?")) return;
+        if (!confirmer2("Retirer la photo de ce véhicule ?")) return;
         var idph = pph.getAttribute("data-photo-sup");
         var Tph = vehicules();
         Tph.forEach(function (x) { if (x.id === idph) delete x.photo; });
@@ -3051,7 +3169,7 @@
       }
       var ps = ev.target.closest ? ev.target.closest("[data-piece-sup]") : null;
       if (ps) {
-        if (!window.confirm("Retirer cette pièce du véhicule ?")) return;
+        if (!confirmer2("Retirer cette pièce du véhicule ?")) return;
         var duo = ps.getAttribute("data-piece-sup").split("|");
         var T = vehicules();
         T.forEach(function (x) { if (x.id === duo[0] && x.pieces) delete x.pieces[duo[1]]; });
@@ -3075,7 +3193,7 @@
       var isup = ev.target.closest ? ev.target.closest("[data-it-sup]") : null;
       if (isup) {
         var duoi = isup.getAttribute("data-it-sup").split("|");
-        if (!window.confirm("Retirer cette intervention ?")) return;
+        if (!peutSupprimer() || !confirmer2("Retirer cette intervention ?")) return;
         var Ti = vehicules();
         Ti.forEach(function (x) {
           if (x.id === duoi[0] && x.interventions) x.interventions.splice(parseInt(duoi[1], 10), 1);
@@ -3096,6 +3214,11 @@
       var t = ev.target.closest ? ev.target.closest("[data-plier]") : null;
       if (t) {
         var cle = t.getAttribute("data-plier");
+        var idf = cle.charAt(0) === "v" ? cle.slice(1) : "";
+        if (ouvert[cle] && idf && enEdition(idf)) {
+          if (brouillonChange(idf) && !window.confirm("Les modifications de ce véhicule ne sont pas validées. Fermer et les abandonner ?")) return;
+          annulerEdition(idf);
+        }
         ouvert[cle] = !ouvert[cle];
         rendre();
         return;

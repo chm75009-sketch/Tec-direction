@@ -11,7 +11,8 @@
    - La facture : numéro, date, montant et poste de dépense. À la clôture, elle
      s'inscrit dans l'entretien du véhicule, et donc dans ses coûts.
    - Les photos et pièces : dans les documents, rubrique « parc-ot-<id> ».
-   Le chef de parc crée et fait avancer ; il ne supprime pas. */
+   Le chef de parc crée et fait avancer ; il ne supprime pas, sauf si T.E.C
+   le lui permet dans « La direction ». */
 "use strict";
 (function (window, document) {
   var P = window.ParcCommun; if (!P) return;
@@ -141,6 +142,7 @@
     $("m-liste").innerHTML = M.length ? M.map(carte).join("") :
       '<p class="rien">' + (fStatut === "ouverts" ? "Aucun ordre de travail ouvert." : "Aucun ordre de travail.") + " Le bouton « Signaler un problème » en ouvre un.</p>";
     Object.keys(ouverts).forEach(function (id) { if (ouverts[id]) vignettes(id); });
+    lectureSeule();
     /* Les défauts d'inspection sans ordre de travail : à transformer d'un geste. */
     var D = P.defautsOuverts();
     $("m-defauts-t").hidden = $("m-defauts").hidden = !D.length;
@@ -152,6 +154,14 @@
     }).join("");
   }
 
+  /* LE CHEF DE PARC QUI NE PEUT QUE REGARDER (10 décembre 2026) : T.E.C l'a
+     réglé dans « La direction ». Les ordres se lisent, rien ne se touche. */
+  function lectureSeule() {
+    if (P.peutModifier()) return;
+    if ($("m-signaler")) $("m-signaler").hidden = true;
+    Array.prototype.forEach.call(document.querySelectorAll("#m-liste [data-ot], #m-liste [data-photos]"), function (el) { el.disabled = true; });
+    Array.prototype.forEach.call(document.querySelectorAll("#m-liste .fichier, #m-liste [data-clore], #m-defauts [data-ot-defaut]"), function (el) { el.hidden = true; });
+  }
   function vignettes(id) {
     var z = document.querySelector('[data-vigs="' + id + '"]');
     if (!z || !window.Documents) return;
@@ -175,7 +185,7 @@
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";
     try {
       var q = new URLSearchParams(location.search);
-      if (q.get("nouveau")) { var o = nouveau(q.get("nouveau")); ouverts[o.id] = true; history.replaceState(null, "", "parc-maintenance.html?ot=" + o.id); }
+      if (q.get("nouveau") && P.peutModifier()) { var o = nouveau(q.get("nouveau")); ouverts[o.id] = true; history.replaceState(null, "", "parc-maintenance.html?ot=" + o.id); }
       if (q.get("ot")) { ouverts[q.get("ot")] = true; fStatut = ""; $("m-f-statut").value = ""; }
       if (q.get("v")) fVeh = q.get("v");
     } catch (e) {}
@@ -189,6 +199,7 @@
 
     var hote = document.querySelector("main");
     function ecrire(el, redessiner) {
+      if (!P.peutModifier()) return;
       var o = P.ordre(el.getAttribute("data-ot")); if (!o) return;
       var c = el.getAttribute("data-c"), avant = o[c];
       o[c] = el.value;
@@ -207,6 +218,7 @@
     hote.addEventListener("change", function (ev) {
       var el = ev.target;
       if (el.getAttribute && el.getAttribute("data-photos")) {
+        if (!P.peutModifier()) return;
         var id = el.getAttribute("data-photos"), o = P.ordre(id), F = Array.prototype.slice.call(el.files || []);
         if (!F.length || !window.Documents) return;
         Promise.all(F.map(function (f, i) {
@@ -222,6 +234,7 @@
       var t = ev.target.closest ? ev.target : null; if (!t) return;
       var pl = t.closest("[data-plier]");
       if (pl) { var k = pl.getAttribute("data-plier"); ouverts[k] = !ouverts[k]; rendre(); return; }
+      if (!P.peutModifier() && t.closest("[data-etape], [data-clore], [data-ot-defaut]")) return;
       var et = t.closest("[data-etape]");
       if (et) { var o = P.ordre(et.getAttribute("data-ot")); if (!o) return;
         if (et.getAttribute("data-etape") === "Clos") clore(o); else changerStatut(o, et.getAttribute("data-etape")); rendre(); return; }
@@ -232,7 +245,7 @@
       var sp = t.closest("[data-sup]");
       if (sp && P.peutSupprimer()) {
         var o3 = P.ordre(sp.getAttribute("data-sup")); if (!o3) return;
-        if (!window.confirm("Supprimer cet ordre de travail ? Il reste inscrit au journal du parc.")) return;
+        if (!P.confirmer2("Supprimer cet ordre de travail ? Il reste inscrit au journal du parc.")) return;
         var O = P.lire("parc-ordres", {}); delete O[o3.id]; P.garder("parc-ordres", O);
         P.noter("Ordre de travail supprimé", (o3.immat || "") + (o3.objet ? ", " + o3.objet : ""), o3.vehicule);
         delete ouverts[o3.id]; rendre(); return;

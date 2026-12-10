@@ -156,16 +156,22 @@
       var add = t.getAttribute && t.getAttribute("data-add-liste");
       if (add) { var e = etat(); e[add].push(""); garder(e); rendre(); focusDernier(add); return; }
       var sup = t.getAttribute && t.getAttribute("data-sup-liste");
-      if (sup) { var e2 = etat(); e2[sup].splice(parseInt(t.getAttribute("data-i"), 10), 1); garder(e2); rendre(); return; }
+      if (sup) { if (!confirmer2("Retirer cette ligne de la liste ?")) return; var e2 = etat(); e2[sup].splice(parseInt(t.getAttribute("data-i"), 10), 1); garder(e2); rendre(); return; }
       if (t.getAttribute && t.getAttribute("data-add-al")) {
         var e3 = etat(); e3.alertes.push({ nom: "", jours: 30 }); garder(e3); rendre(); return;
       }
       if (t.hasAttribute && t.hasAttribute("data-sup-al")) {
+        if (!confirmer2("Retirer cette alerte ?")) return;
         var e4 = etat(); e4.alertes.splice(parseInt(t.getAttribute("data-sup-al"), 10), 1); garder(e4); rendre(); return;
       }
     });
   }
 
+  /* Deux confirmations pour toute suppression (10 décembre 2026). */
+  function confirmer2(m) {
+    if (window.ParcCommun && window.ParcCommun.confirmer2) return window.ParcCommun.confirmer2(m);
+    return window.confirm(m) && window.confirm("Deuxième confirmation : supprimer définitivement ? Cette action ne se rattrape pas.");
+  }
   function focusDernier(key) {
     var L = document.querySelectorAll('[data-liste="' + key + '"]');
     if (L.length) { var el = L[L.length - 1]; el.focus(); el.scrollIntoView({ behavior: "smooth", block: "center" }); }

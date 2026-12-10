@@ -46,6 +46,13 @@
   .grand-t{flex:none;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--filet)}
   .grand-t button{width:auto;min-height:0;padding:9px 14px;border-radius:12px;border:1px solid var(--filet);background:#fff;color:var(--texte);font:600 16px system-ui}
   .grand-c{flex:1;overflow:auto;padding:12px}.grand-c img{display:block;width:100%;max-width:900px;margin:0 auto}
+  .dir-h{margin:30px 2px 0;font:700 19px/1.3 system-ui;color:var(--texte)}
+  .dp-l{display:flex;gap:12px;align-items:flex-start;padding:13px 4px;border-bottom:1px solid var(--filet);cursor:pointer;font:400 15.5px/1.4 system-ui;color:var(--texte)}
+  .dp-l:last-child{border:0}
+  .dp-l input{flex:none;width:24px;height:24px;min-height:0;margin:0;accent-color:var(--accent)}
+  .dp-l.fixe{cursor:default;color:var(--texte-2)}
+  .dp-l small{display:block;margin-top:3px;font-size:13px;color:var(--texte-2)}
+  .dir-ok{min-height:20px;margin:8px 4px 0;font:600 14px/1.4 system-ui;color:var(--vert,#1d7a46)}
   .btn-acte{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin:14px 0 0;border-radius:14px;
     background:var(--surface);border:1.5px solid var(--accent);color:var(--accent);font:600 16px system-ui;text-decoration:none}
 </style>
@@ -64,6 +71,18 @@
 <main class="wrap" id="main">
   <p class="dir-res" id="dir-res"></p>
   <div class="dir-cadre" id="dir-corps"></div>
+
+  <!-- LE CHEF DE PARC : CE QU'IL PEUT FAIRE (10 décembre 2026). Demande de ce
+       jour : « on coche ça, il peut faire, ça, il peut pas faire », dans la
+       direction, à côté de la fiche du directeur. Chaque case s'enregistre en
+       la touchant et part avec le parc : le chef de parc la reçoit à sa page
+       suivante. -->
+  <section id="chef-de-parc">
+    <h2 class="dir-h">Le chef de parc : ce qu'il peut faire</h2>
+    <p class="dir-res">Cochez ce qu'il peut faire. Ce qui n'est pas coché lui est fermé.</p>
+    <div class="dir-cadre" id="droits-parc"></div>
+    <p class="dir-ok" id="droits-dit" aria-live="polite"></p>
+  </section>
 </main>
 
 <script>
@@ -124,6 +143,53 @@
     });
   }
   peindre();
+
+  /* CE QUE LE CHEF DE PARC PEUT FAIRE. Mêmes lignes que le tableau « Qui peut
+     faire quoi » des rapports du parc. Les cases s'écrivent dans
+     « parc-droits » (et « parc-conducteurs-visibles » pour les conducteurs,
+     la case que l'espace du parc lit déjà). Sans réglage : voir, créer et
+     modifier ; ni supprimer, ni retirer une ligne du journal. */
+  var LIGNES = [
+    ["voir", "Voir le parc, les rapports et le journal", "Décoché, son accès au parc est fermé."],
+    ["modifier", "Créer et modifier véhicules, ordres de travail, inspections, sinistres", "Décoché, il ne fait que regarder."],
+    ["supprimer", "Supprimer un véhicule, un ordre de travail, une intervention ou un sinistre", ""],
+    ["conducteurs", "Voir les conducteurs (permis, cartes, visites)", ""],
+    ["journal", "Retirer une ligne du journal des modifications", ""]
+  ];
+  var DEFAUT = { voir: true, modifier: true, supprimer: false, journal: false };
+  function droits() {
+    var d = {}; try { d = JSON.parse(localStorage.getItem("parc-droits") || "{}") || {}; } catch (e) { d = {}; }
+    var r = {};
+    Object.keys(DEFAUT).forEach(function (k) { r[k] = typeof d[k] === "boolean" ? d[k] : DEFAUT[k]; });
+    try { r.conducteurs = localStorage.getItem("parc-conducteurs-visibles") === "oui"; } catch (e) { r.conducteurs = false; }
+    return r;
+  }
+  function peindreDroits() {
+    var D = droits();
+    $("droits-parc").innerHTML = LIGNES.map(function (l) {
+      return '<label class="dp-l"><input type="checkbox" data-droit="' + l[0] + '"' + (D[l[0]] ? " checked" : "") + "><span>" +
+        ech(l[1]) + (l[2] ? "<small>" + ech(l[2]) + "</small>" : "") + "</span></label>";
+    }).join("") +
+      '<div class="dp-l fixe"><input type="checkbox" disabled aria-label="Non"><span>Voir les salariés, le registre et le reste de l\'application' +
+      "<small>Son accès ne porte que le parc. Pour le reste, il lui faudrait le mot de passe du dossier.</small></span></div>";
+  }
+  try {
+    if ((sessionStorage.getItem("seance-role") || localStorage.getItem("seance-role")) === "parc") $("chef-de-parc").hidden = true;
+  } catch (e) {}
+  peindreDroits();
+  $("droits-parc").addEventListener("change", function (e) {
+    var c = e.target; if (!c.getAttribute || !c.getAttribute("data-droit")) return;
+    var k = c.getAttribute("data-droit");
+    try {
+      if (k === "conducteurs") localStorage.setItem("parc-conducteurs-visibles", c.checked ? "oui" : "non");
+      else {
+        var d = {}; try { d = JSON.parse(localStorage.getItem("parc-droits") || "{}") || {}; } catch (x) { d = {}; }
+        d[k] = c.checked; d.le = new Date().toISOString();
+        localStorage.setItem("parc-droits", JSON.stringify(d));
+      }
+      $("droits-dit").textContent = "Enregistré. Le chef de parc le reçoit à sa page suivante.";
+    } catch (x) { $("droits-dit").textContent = "L'enregistrement n'a pas pu se faire sur cet appareil."; }
+  });
   /* Une photo en grand, « Fermer » en haut. */
   var GRAND = null;
   function fermerGrand() { if (GRAND) { GRAND.remove(); GRAND = null; document.documentElement.style.overflow = ""; } }
@@ -136,7 +202,10 @@
     document.body.appendChild(GRAND); document.documentElement.style.overflow = "hidden";
   });
   /* La fiche du gérant arrive par le partage : la page se remet à jour. */
-  window.addEventListener("storage", function (e) { if (!e.key || e.key === "direction-entreprise") peindre(); });
+  window.addEventListener("storage", function (e) {
+    if (!e.key || e.key === "direction-entreprise") peindre();
+    if (!e.key || e.key === "parc-droits" || e.key === "parc-conducteurs-visibles") peindreDroits();
+  });
 })();
 </script>
 </body>

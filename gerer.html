@@ -283,7 +283,7 @@
            direction au-dessus, pas dans les salariés ». Une tuile seule, sur
            toute la largeur, qui dit qui dirige et ouvre sa fiche. -->
       <div class="trois" style="margin-bottom:8px">
-        <a href="direction.html" id="tuile-direction"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 21a7 7 0 0114 0"/><path d="M12 11.5l-1.2 3 1.2 3 1.2-3z"/></svg>La direction<small id="dir-qui">le gérant</small></a>
+        <a href="direction.html" id="tuile-direction"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 21a7 7 0 0114 0"/><path d="M12 11.5l-1.2 3 1.2 3 1.2-3z"/></svg>La direction<small id="dir-qui">le gérant, le chef de parc</small></a>
       </div>
       <div class="trois">
         <a href="salaries.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>Les salariés<small>roulants et non roulants</small></a>
@@ -6441,7 +6441,7 @@
     var g = D.gerant || {}, qui = ((g.prenom || "") + " " + (g.nom || "")).trim() || String((profil || {}).responsableNom || "").trim();
     var fn = String(g.fonction || (profil || {}).responsableQualite || "gérant").trim();
     var el = document.getElementById("dir-qui");
-    if (el && qui) el.textContent = qui + ", " + fn;
+    if (el && qui) el.textContent = qui + ", " + fn + " · le chef de parc";
   })();
 
   /* POUR QUI : LA MÊME LISTE, RÉDUITE À CE QUI CONCERNE L'OBJET CHOISI.

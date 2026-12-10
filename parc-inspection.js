@@ -130,6 +130,12 @@
       if (t.id === "i-photos") { GEN = GEN.concat(Array.prototype.slice.call(t.files || [])); t.value = ""; $("i-nbph").textContent = GEN.length ? GEN.length + " photo" + (GEN.length > 1 ? "s" : "") + " générale" + (GEN.length > 1 ? "s" : "") : ""; }
     });
     $("i-enregistrer").addEventListener("click", enregistrer);
+    /* Le chef de parc qui ne peut que regarder (réglé par T.E.C dans « La
+       direction ») voit les inspections faites, sans en saisir. */
+    if (!P.peutModifier() && $("i-form")) {
+      $("i-form").hidden = true;
+      $("i-form").insertAdjacentHTML("beforebegin", '<p class="dit">T.E.C ne vous a pas ouvert la saisie des inspections : vous voyez celles qui sont faites.</p>');
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);
   else demarrer();

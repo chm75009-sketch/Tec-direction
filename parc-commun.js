@@ -71,10 +71,55 @@
      modifie véhicules, ordres de travail, inspections et sinistres. Il ne
      supprime rien : une suppression efface une preuve, elle revient à T.E.C
      ou au cabinet. Le journal, lui, ne s'efface pour personne. */
-  function peutSupprimer() { return role() !== "parc"; }
+  /* CE QUE T.E.C LAISSE FAIRE AU CHEF DE PARC (10 décembre 2026). Demande de
+     ce jour : « on coche ça, il peut faire, ça, il peut pas faire », réglé
+     depuis « La direction ». Les cases s'écrivent dans « parc-droits », qui
+     voyage avec le parc : le chef de parc les reçoit à sa page suivante. Sans
+     réglage, il garde ce qu'il avait : voir, créer et modifier ; ni supprimer,
+     ni retirer une ligne du journal. Les conducteurs gardent leur propre case,
+     « parc-conducteurs-visibles », que l'espace du parc lit déjà. */
+  var DROITS_DEFAUT = { voir: true, modifier: true, supprimer: false, journal: false };
+  function droitsParc() {
+    var d = lire("parc-droits", null) || {}, r = {};
+    Object.keys(DROITS_DEFAUT).forEach(function (k) { r[k] = typeof d[k] === "boolean" ? d[k] : DROITS_DEFAUT[k]; });
+    try { r.conducteurs = ls.getItem("parc-conducteurs-visibles") === "oui"; } catch (e) { r.conducteurs = false; }
+    return r;
+  }
+  function garderDroitsParc(k, v) {
+    if (k === "conducteurs") { try { ls.setItem("parc-conducteurs-visibles", v ? "oui" : "non"); } catch (e) {} return; }
+    var d = lire("parc-droits", null) || {}; d[k] = !!v; d.le = new Date().toISOString(); garder("parc-droits", d);
+  }
+  function peutSupprimer() { return role() !== "parc" || droitsParc().supprimer; }
+  function peutModifier() { return role() !== "parc" || droitsParc().modifier; }
+  function peutVoir() { return role() !== "parc" || droitsParc().voir; }
+  function peutRetirerJournal() { return role() !== "parc" || droitsParc().journal; }
   function conducteursVisibles() {
     if (role() !== "parc") return true;
-    try { return ls.getItem("parc-conducteurs-visibles") === "oui"; } catch (e) { return false; }
+    return droitsParc().conducteurs;
+  }
+  /* La page le sait avant d'être dessinée : ce qui crée ou modifie se cache
+     quand le chef de parc ne peut que regarder. */
+  try {
+    if (role() === "parc" && !droitsParc().modifier) document.documentElement.setAttribute("data-parc-lecture", "oui");
+  } catch (e) {}
+  /* Accès au parc fermé par T.E.C : la page ne montre plus rien du parc. */
+  function fermerSiInterdit() {
+    if (peutVoir()) return;
+    document.body.innerHTML = '<main class="wrap" style="padding:40px 16px"><p style="font:600 18px/1.5 system-ui;color:#16233a">' +
+      "T.E.C a fermé l'accès au parc pour ce compte.</p></main>";
+  }
+  if (!peutVoir()) {
+    try { document.documentElement.style.visibility = "hidden"; } catch (e) {}
+    var fermer = function () { fermerSiInterdit(); document.documentElement.style.visibility = ""; };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fermer); else fermer();
+  }
+
+  /* DEUX CONFIRMATIONS POUR TOUTE SUPPRESSION (10 décembre 2026) : « pour
+     supprimer, quel que soit le cas de figure, il faut au moins deux
+     validations ». */
+  function confirmer2(message) {
+    if (!window.confirm(message)) return false;
+    return window.confirm("Deuxième confirmation : supprimer définitivement ? Cette action ne se rattrape pas.");
   }
 
   /* ─── le journal des modifications ─── */
@@ -210,7 +255,7 @@
       H.push({ le: net(s.date), genre: "Sinistre", texte: (s.type || "Sinistre") + ", " + (s.statut || "En cours"), cout: fnum(s.montant) || null });
     });
     entreesJournal(vid).forEach(function (e) {
-      H.push({ le: net(e.le).slice(0, 10), heure: e.le, genre: "Modification", texte: e.quoi + (e.detail ? " : " + e.detail : "") + " (" + e.qui + ")" });
+      H.push({ le: net(e.le).slice(0, 10), heure: e.le, genre: "Modification", jid: e.id, texte: e.quoi + (e.detail ? " : " + e.detail : "") + " (" + e.qui + ")" });
     });
     H.sort(function (a, b) {
       var x = (a.le || "") + (a.heure || ""), y = (b.le || "") + (b.heure || "");
@@ -225,9 +270,73 @@
       return '<div class="pc-h"><span class="pc-hd">' + ech(h.le ? enFrancais(h.le) : "sans date") + "</span>" +
         '<span class="pc-hg">' + ech(h.genre) + "</span>" +
         '<span class="pc-ht">' + ech(h.texte) + (h.km ? " · " + ech(entier(fnum(h.km))) + " km" : "") +
-        (h.cout ? " · " + ech(euros(h.cout)) : "") + "</span></div>";
+        (h.cout ? " · " + ech(euros(h.cout)) : "") + "</span>" + boutonRetirer(h.jid) + "</div>";
     }).join("") + "</div>";
   }
+
+  /* RETIRER UNE LIGNE DU JOURNAL (10 décembre 2026). Demande de ce jour : des
+     lignes inscrites par erreur (une intervention ajoutée puis retirée, un
+     kilométrage effacé) doivent pouvoir disparaître de l'historique. T.E.C et
+     le cabinet le peuvent ; le chef de parc, qui ne supprime rien, ne le peut
+     pas. Le retrait voyage avec le partage, comme les autres retraits. */
+  function boutonRetirer(jid) {
+    return jid && peutRetirerJournal() ? '<button type="button" class="pc-jx" data-j-oter="' + ech(jid) + '">Retirer</button>' : "";
+  }
+  function oterJournal(id) {
+    if (!peutRetirerJournal()) return false;
+    var J = journal(); if (!J[id]) return false;
+    delete J[id]; garder(CLE_J, J); return true;
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest("[data-j-oter]") : null; if (!b) return;
+    ev.preventDefault(); ev.stopPropagation();
+    if (!confirmer2("Retirer cette ligne de l'historique ? Les informations du camion ne changent pas.")) return;
+    if (oterJournal(b.getAttribute("data-j-oter"))) {
+      var l = b.closest(".pc-h, .l"); if (l) l.parentNode.removeChild(l);
+    }
+  }, true);
+
+  /* LE NETTOYAGE DU 10 DÉCEMBRE 2026, UNE SEULE FOIS. Demande de ce jour :
+     retirer de l'historique de AA-142-NH les trois lignes inscrites avec
+     l'accès du cabinet les 9 et 10 décembre (intervention retirée à 22 h 57,
+     kilométrage effacé à 22 h 58, intervention ajoutée à 9 h 01), et
+     l'intervention vide du 10 décembre. Rien d'autre n'est touché : le
+     camion, ses informations et son kilométrage restent tels quels. La marque
+     « parc-nettoyage-2026-12-10 » voyage avec le partage : un autre appareil
+     ne refait pas le nettoyage. */
+  function nettoyage10Decembre() {
+    if (role() === "parc") return;
+    try { if (ls.getItem("parc-nettoyage-2026-12-10")) return; } catch (e) { return; }
+    var cible = null;
+    vehicules().forEach(function (v) { if (String(v.immat || "").toUpperCase().replace(/[^A-Z0-9]/g, "") === "AA142NH") cible = v; });
+    if (!cible) return;
+    var J = journal(), retire = 0;
+    Object.keys(J).forEach(function (k) {
+      var e = J[k] || {};
+      if (e.veh !== cible.id || e.qui !== "le cabinet") return;
+      if (["Intervention retirée", "Kilométrage", "Intervention ajoutée"].indexOf(e.quoi) < 0) return;
+      var le = String(e.le || "");
+      if (le < "2026-12-09T21:00" || le > "2026-12-10T09:30") return;
+      delete J[k]; retire++;
+    });
+    if (retire) garder(CLE_J, J);
+    var L = vehicules(), change = false;
+    L.forEach(function (v) {
+      if (v.id !== cible.id || !Array.isArray(v.interventions)) return;
+      var avant = v.interventions.length;
+      v.interventions = v.interventions.filter(function (it) {
+        if (!it || it.date !== "2026-12-10") return true;
+        var vide = Object.keys(it).every(function (k) { return k === "date" || k === "taux" || net(it[k]) === ""; });
+        return !vide;
+      });
+      if (v.interventions.length !== avant) change = true;
+    });
+    /* Écrit sans passer par le journal : retirer une ligne ne doit pas en
+       inscrire une autre. */
+    if (change) garder("flotte-vehicules", L);
+    try { ls.setItem("parc-nettoyage-2026-12-10", new Date().toISOString()); } catch (e) {}
+  }
+  try { nettoyage10Decembre(); } catch (e) {}
 
   /* ─── la barre des rubriques ─── */
   function rubriques() {
@@ -255,9 +364,13 @@
       ".pc-hist{display:flex;flex-direction:column;border:1px solid #e6eaf0;border-radius:12px;overflow:hidden;background:#fff}" +
       ".pc-h{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px 12px;border-top:1px solid #e6eaf0;font:400 14px/1.4 system-ui}" +
       ".pc-h:first-child{border-top:0}" +
+      ".pc-jx{grid-column:1/-1;justify-self:end;width:auto;min-height:30px;margin:4px 0 0;padding:0 10px;border-radius:8px;border:1px solid #d5dbe3;background:#fff;color:#8a1c16;font:600 13px system-ui;cursor:pointer}" +
+      ".l .pc-jx{flex:none;align-self:center;margin:0 0 0 8px}" +
       ".pc-hd{font-weight:600;color:#16233a;white-space:nowrap}.pc-hg{color:#5b6676;font-size:12.5px;text-align:right}" +
       ".pc-ht{grid-column:1/-1;color:#16233a}" +
-      ".pc-rien{color:#8893a3;font:400 14px/1.5 system-ui}";
+      ".pc-rien{color:#8893a3;font:400 14px/1.5 system-ui}" +
+      ":root[data-parc-lecture] #v-ajouter,:root[data-parc-lecture] #v-annuler,:root[data-parc-lecture] #import," +
+      ":root[data-parc-lecture] #repli-vider,:root[data-parc-lecture] .gestes-parc,:root[data-parc-lecture] .parc-ecrit{display:none!important}";
     document.head.appendChild(s);
   }
   function nav(actif) {
@@ -277,6 +390,9 @@
     ech: ech, lire: lire, garder: garder, net: net, fnum: fnum, euros: euros, entier: entier,
     iso: iso, enFrancais: enFrancais, heureFr: heureFr, joursAvant: joursAvant, idNeuf: idNeuf,
     role: role, qui: qui, peutSupprimer: peutSupprimer, conducteursVisibles: conducteursVisibles,
+    peutModifier: peutModifier, peutVoir: peutVoir, peutRetirerJournal: peutRetirerJournal,
+    droitsParc: droitsParc, garderDroitsParc: garderDroitsParc, confirmer2: confirmer2,
+    boutonRetirer: boutonRetirer, oterJournal: oterJournal,
     noter: noter, noterChamp: noterChamp, journal: entreesJournal,
     vehicules: vehicules, vehicule: vehicule, immat: immat, estRemorque: estRemorque,
     STATUTS_OT: STATUTS_OT, ordres: listeOrdres, ordre: function (id) { return ordres()[id] || null; },
