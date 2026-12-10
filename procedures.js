@@ -30,20 +30,118 @@
   function jj(v) { var d = enDate(v); return d ? String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear() : ""; }
   function aujourdhui() { var d = new Date(); d.setHours(12, 0, 0, 0); return d; }
   function plusJours(d, n) { var x = new Date(enDate(d).getTime()); x.setDate(x.getDate() + n); return x; }
-  function plusMois(d, n) { var x = new Date(enDate(d).getTime()); x.setMonth(x.getMonth() + n); return x; }
+  /* LES DÉLAIS SE COMPTENT COMME DANS GÉRER (corrigé le 10 décembre 2026).
+
+     La relecture du 10 décembre 2026 a relevé deux écarts avec les lettres de
+     Gérer. Une convocation remise un lundi donnait l'entretien « au plus tôt
+     le samedi » : le jour était compté au cinquième jour ouvrable, alors que
+     la loi veut cinq jours ouvrables pleins entre la remise et l'entretien.
+     Et un mois ajouté au 31 décembre tombait le 3 mars. Les fonctions sont
+     désormais celles de gerer.html :
+     - après n jours ouvrables : le jour qui suit le n-ième jour ouvrable,
+       reporté au premier jour ouvrable ;
+     - un mois après le 31 : le dernier jour du mois quand le quantième
+       n'existe pas, et pour le délai d'un mois de L. 1332-2, un samedi, un
+       dimanche ou un jour férié reporté au premier jour ouvrable suivant
+       (R. 1332-3, LEGIARTI000018536885, lu deux fois le 10 décembre 2026). */
+  function plusMois(d, n) {
+    var x = new Date(enDate(d).getTime()), voulu = x.getDate();
+    x.setMonth(x.getMonth() + n);
+    if (x.getDate() < voulu) x.setDate(0);
+    return x;
+  }
+  function ferie(d) { return !!(window.JoursFeries && window.JoursFeries.estFerie(d)); }
   /* Les jours ouvrables : tous, sauf le dimanche et les jours fériés. */
-  function ouvrable(d) { return d.getDay() !== 0 && !(window.JoursFeries && window.JoursFeries.estFerie(d)); }
-  function apresOuvrables(d, n) { var x = enDate(d), c = 0; x = new Date(x.getTime()); while (c < n) { x.setDate(x.getDate() + 1); if (ouvrable(x)) c++; } return x; }
+  function ouvrable(d) { return d.getDay() !== 0 && !ferie(d); }
+  function prochainOuvrable(d) { var x = new Date(d.getTime()); while (!ouvrable(x)) x.setDate(x.getDate() + 1); return x; }
+  function apresOuvrables(d, n) {
+    var x = new Date(enDate(d).getTime()), c = 0;
+    while (c < n) { x.setDate(x.getDate() + 1); if (ouvrable(x)) c++; }
+    x.setDate(x.getDate() + 1);
+    return prochainOuvrable(x);
+  }
+  function proroger(d) { var x = new Date(d.getTime()); while (x.getDay() === 0 || x.getDay() === 6 || ferie(x)) x.setDate(x.getDate() + 1); return x; }
   function joursDepuis(v) { var d = enDate(v); return d ? Math.round((aujourdhui() - d) / 864e5) : 0; }
 
-  var CLE = "procedures-salaries";
-  function toutes() { return lire(CLE, {}) || {}; }
-  function garder(P) { var T = toutes(); P.maj = new Date().toISOString(); T[P.id] = P; ecrire(CLE, T); }
-  function oter(id) { var T = toutes(); delete T[id]; ecrire(CLE, T); }
+  /* TROIS DONNÉES, POUR QUE DEUX APPAREILS NE S'ÉCRASENT PAS (10 décembre 2026).
 
-  /* Les quatre procédures, celles de Gérer, et leurs lettres. */
+     La relecture a montré qu'une procédure archivée sur un téléphone revenait
+     « en cours » quand un autre, resté en retard, corrigeait son récit : le
+     partage garde la version la plus récente de chaque entrée, et la
+     procédure entière était une seule entrée. Elle est maintenant répartie :
+     - « procedures-salaries » : ce qui est reproché, les dates, l'entretien ;
+     - « procedures-lettres » : le suivi de chaque lettre, une entrée par
+       lettre (« procédure|conv », « procédure|notif ») ;
+     - « procedures-etat » : archivée ou non, la décision, l'inscription au
+       registre.
+     Une procédure écrite avant ce découpage est répartie à la première
+     lecture. */
+  var CLE = "procedures-salaries", CLE_L = "procedures-lettres", CLE_E = "procedures-etat";
+  var CHAMPS_ETAT = ["statut", "decision", "registre"];
+  function migrer() {
+    var T = lire(CLE, {}) || {}, L = lire(CLE_L, {}) || {}, E = lire(CLE_E, {}) || {}, change = false;
+    Object.keys(T).forEach(function (id) {
+      var P = T[id]; if (!P) return;
+      if (P.lettres) {
+        Object.keys(P.lettres).forEach(function (l) { if (!L[id + "|" + l]) L[id + "|" + l] = P.lettres[l]; });
+        delete P.lettres; change = true;
+      }
+      CHAMPS_ETAT.forEach(function (k) {
+        if (P[k] === undefined) return;
+        E[id] = E[id] || {}; if (E[id][k] === undefined) E[id][k] = P[k];
+        delete P[k]; change = true;
+      });
+    });
+    if (change) { ecrire(CLE_L, L); ecrire(CLE_E, E); ecrire(CLE, T); }
+  }
+  function toutes() {
+    migrer();
+    var T = lire(CLE, {}) || {}, L = lire(CLE_L, {}) || {}, E = lire(CLE_E, {}) || {}, out = {};
+    Object.keys(T).forEach(function (id) {
+      if (!T[id]) return;
+      var P = JSON.parse(JSON.stringify(T[id]));
+      P.lettres = {};
+      Object.keys(L).forEach(function (k) { var i = k.lastIndexOf("|"); if (k.slice(0, i) === id && L[k]) P.lettres[k.slice(i + 1)] = L[k]; });
+      var e = E[id] || {};
+      CHAMPS_ETAT.forEach(function (k) { if (e[k] !== undefined) P[k] = e[k]; });
+      out[id] = P;
+    });
+    return out;
+  }
+  function garder(P) {
+    var T = lire(CLE, {}) || {}, c = {};
+    Object.keys(P).forEach(function (k) { if (k !== "lettres" && CHAMPS_ETAT.indexOf(k) < 0) c[k] = P[k]; });
+    c.maj = new Date().toISOString(); T[P.id] = c; ecrire(CLE, T);
+  }
+  function garderEtat(P) {
+    var E = lire(CLE_E, {}) || {}, e = {};
+    CHAMPS_ETAT.forEach(function (k) { if (P[k] !== undefined) e[k] = P[k]; });
+    E[P.id] = e; ecrire(CLE_E, E);
+  }
+  function garderLettre(P, l) {
+    var L = lire(CLE_L, {}) || {};
+    L[P.id + "|" + l] = (P.lettres || {})[l]; ecrire(CLE_L, L);
+  }
+  function oter(id) {
+    var T = lire(CLE, {}) || {}, L = lire(CLE_L, {}) || {}, E = lire(CLE_E, {}) || {};
+    delete T[id]; delete E[id];
+    Object.keys(L).forEach(function (k) { if (k.slice(0, k.lastIndexOf("|")) === id) delete L[k]; });
+    ecrire(CLE, T); ecrire(CLE_L, L); ecrire(CLE_E, E);
+  }
+
+  /* Les procédures et leurs lettres. Celles de Gérer (avertissement, mise à
+     pied, licenciement) s'y écrivent ; le rappel à l'ordre, la mise en garde
+     et le blâme, que Gérer n'a pas, s'écrivent ici même (« interne »), comme
+     dans le dossier du personnel de Nomos. Ajoutés le 10 décembre 2026, après
+     la relecture. */
   var TYPES = {
+    rappel: { titre: "Rappel à l'ordre", sous: "une lettre, qui n'est pas une sanction", interne: true, lettres: ["notif"],
+      note: "Le rappel écrit doit rester neutre : un écrit qui reproche une faute peut être regardé comme une sanction, puisque constitue une sanction toute mesure, autre que les observations verbales, prise à la suite d'un agissement considéré comme fautif (L. 1331-1)." },
+    garde: { titre: "Mise en garde", sous: "une lettre, avant toute sanction", interne: true, lettres: ["notif"],
+      note: "Une mise en garde écrite qui reproche une faute peut être regardée comme une sanction (L. 1331-1) : faites-la dans les deux mois qui suivent la connaissance des faits (L. 1332-4)." },
     avert: { titre: "Avertissement", sous: "une lettre, sans entretien", doc: "avert", lettres: ["notif"], nature: "avertissement" },
+    blame: { titre: "Blâme", sous: "une lettre, sans entretien", interne: true, lettres: ["notif"], nature: "blame",
+      note: "Le blâme est une sanction : vérifiez que votre règlement intérieur le prévoit, et notifiez-le dans les deux mois qui suivent la connaissance des faits (L. 1332-4)." },
     miseapied: { titre: "Mise à pied disciplinaire", sous: "convocation, entretien, notification", doc: "miseapied", lettres: ["conv", "notif"], nature: "miseapied", entretien: true },
     conservatoire: { titre: "Mise à pied conservatoire", sous: "effet immédiat, puis la décision", doc: "conservatoire", lettres: ["conv", "notif"], entretien: true, decision: true },
     faute: { titre: "Licenciement pour faute", sous: "convocation, entretien, notification", doc: "faute", lettres: ["conv", "notif"], nature: "licenciement", entretien: true, cinqJours: true }
@@ -51,6 +149,9 @@
   function nomLettre(P, l) {
     if (l === "conv") return P.type === "conservatoire" ? "Mise à pied conservatoire et convocation" : "Convocation à l'entretien préalable";
     if (P.type === "avert") return "Lettre d'avertissement";
+    if (P.type === "rappel") return "Lettre de rappel à l'ordre";
+    if (P.type === "garde") return "Lettre de mise en garde";
+    if (P.type === "blame") return "Lettre de blâme";
     if (P.type === "miseapied") return "Notification de la mise à pied";
     if (P.type === "faute") return "Notification du licenciement";
     return P.decision === "faute" ? "Notification du licenciement" : (P.decision === "miseapied" ? "Notification de la mise à pied" : "Notification de la décision");
@@ -58,21 +159,23 @@
 
   /* LES RÈGLES DU TRANSPORT. Ce que le poste impose, en mots simples, pour la
      phrase « votre poste impose notamment » de la lettre. Ce sont des règles
-     de l'entreprise, pas des citations de textes. */
+     de l'entreprise, pas des citations de textes. Elles s'adressent au
+     salarié : « votre carte », jamais « sa carte » (relecture du
+     10 décembre 2026). */
   var REGLES = [
     { g: "Temps de conduite et de repos", l: [
       ["Temps de conduite dépassé", "le respect des temps de conduite journaliers et hebdomadaires"],
       ["Pause non prise après 4 h 30 de conduite", "la prise d'une pause après quatre heures trente de conduite"],
       ["Repos journalier ou hebdomadaire insuffisant", "le respect des temps de repos journaliers et hebdomadaires"]] },
     { g: "Carte conducteur et chronotachygraphe", l: [
-      ["Conduite sans carte conducteur", "l'insertion de sa carte conducteur dans le chronotachygraphe avant tout départ"],
+      ["Conduite sans carte conducteur", "l'insertion de votre carte conducteur dans le chronotachygraphe avant tout départ"],
       ["Carte retirée ou mauvaise activité sélectionnée", "l'utilisation correcte de la carte conducteur et du sélecteur d'activité"],
       ["Saisie manuelle non faite", "la saisie manuelle des activités qui n'ont pas été enregistrées"],
-      ["Utilisation de la carte d'un autre conducteur", "l'usage exclusif de sa propre carte conducteur"],
+      ["Utilisation de la carte d'un autre conducteur", "l'usage exclusif de votre propre carte conducteur"],
       ["Problème de carte non signalé", "le signalement immédiat à la direction de tout problème de carte"]] },
     { g: "Conduite et sécurité", l: [
       ["Excès de vitesse", "le respect des limitations de vitesse"],
-      ["Téléphone au volant", "l'interdiction d'utiliser son téléphone en conduisant"],
+      ["Téléphone au volant", "l'interdiction d'utiliser votre téléphone en conduisant"],
       ["Conduite dangereuse", "une conduite prudente et respectueuse du code de la route"],
       ["Alcool ou stupéfiants", "l'interdiction de conduire sous l'emprise de l'alcool ou de stupéfiants"],
       ["Personne étrangère à l'entreprise à bord", "l'interdiction de prendre à bord une personne étrangère à l'entreprise"],
@@ -92,11 +195,11 @@
     { g: "Horaires et présence", l: [
       ["Retard", "le respect des horaires de travail"],
       ["Absence non justifiée", "la justification de toute absence dans les 48 heures"],
-      ["Abandon de poste", "la présence à son poste pendant toute la durée du service"],
+      ["Abandon de poste", "la présence à votre poste pendant toute la durée du service"],
       ["Arrêt maladie non transmis", "l'envoi de l'arrêt de travail à l'employeur dans les 48 heures"]] },
     { g: "Comportement", l: [
       ["Insubordination", "l'exécution des consignes données par la direction"],
-      ["Manque de respect", "un comportement correct envers ses collègues et la direction"],
+      ["Manque de respect", "un comportement correct envers vos collègues et la direction"],
       ["Insultes, menaces ou violence", "l'interdiction de tout propos injurieux, de toute menace et de toute violence"],
       ["Non-respect du règlement intérieur", "le respect du règlement intérieur"]] },
     { g: "Sécurité au travail", l: [
@@ -111,7 +214,10 @@
   var SAL = salaries().filter(function (s) { return s.id === SID; })[0] || null;
   var profil = {}; try { profil = (window.Profil && window.Profil.lire) ? (window.Profil.lire() || {}) : lire("profil-entreprise", {}); } catch (e) { profil = {}; }
   var LIEU = net(profil.adresse) ? "au siège de la société, " + net(profil.adresse) : "";
-  function aller(q) { location.href = "procedures.html?" + q; }
+  /* La barre bleue du haut (sans-cache.js, site du client) dit que la page
+     suivante arrive, aussi pour ce qui change de page par le script. */
+  function ouvrir(url) { try { if (window.Ouverture) window.Ouverture.montrer(); } catch (e) {} location.href = url; }
+  function aller(q) { ouvrir("procedures.html?" + q); }
 
   /* ─────────────────────── l'état d'une lettre ─────────────────────── */
   var ETAPES = {
@@ -154,16 +260,27 @@
     }
     if (T.entretien) {
       var remiseConv = enDate(s1.date_remise || s1.date_presentation);
-      if (T.cinqJours || (P.type === "conservatoire" && P.decision === "faute")) {
-        if (remiseConv) L.push(["Entretien au plus tôt le", dateLongue(apresOuvrables(remiseConv, 5), true), "cinq jours ouvrables après la remise ou la présentation de la convocation (L. 1232-2)"]);
+      /* La mise à pied conservatoire peut finir en licenciement : la décision
+         ne se connaît qu'après l'entretien, trop tard pour fixer celui-ci. Le
+         délai de cinq jours y est donc tenu par précaution, dès la
+         convocation (relecture du 10 décembre 2026). */
+      if (T.cinqJours || P.type === "conservatoire") {
+        var pourQuoi = P.type === "conservatoire" && P.decision !== "faute" ? ", tenu par précaution si un licenciement est envisagé" : "";
+        if (remiseConv) L.push(["Entretien au plus tôt le", dateLongue(apresOuvrables(remiseConv, 5), true), "cinq jours ouvrables pleins après la remise ou la présentation de la convocation (L. 1232-2" + pourQuoi + ")"]);
         else L.push(["Entretien", "cinq jours ouvrables au moins après la remise", "le délai court de la remise en main propre ou de la présentation du recommandé (L. 1232-2)"]);
         if (remiseConv && enDate(P.eDate) && enDate(P.eDate) < apresOuvrables(remiseConv, 5))
           alertes.push("L'entretien du " + dateLongue(P.eDate) + " est fixé moins de cinq jours ouvrables après la remise de la convocation (L. 1232-2) : il faut le reporter au " + dateLongue(apresOuvrables(remiseConv, 5)) + " au plus tôt.");
       }
       if (enDate(P.eDate)) {
-        var tot = apresOuvrables(P.eDate, 2), tard = plusMois(P.eDate, 1);
-        L.push(["Notification entre le", dateLongue(tot, true) + " et le " + dateLongue(tard, true), "deux jours ouvrables au moins, un mois au plus après l'entretien (L. 1332-2)", !finie(P, "notif") && aujourdhui() > tard]);
+        var tot = apresOuvrables(P.eDate, 2), tard = proroger(plusMois(P.eDate, 1));
+        L.push(["Notification entre le", dateLongue(tot, true) + " et le " + dateLongue(tard, true), "deux jours ouvrables pleins au moins, un mois au plus après le jour fixé pour l'entretien (L. 1332-2, R. 1332-3)", !finie(P, "notif") && aujourdhui() > tard]);
         var sn = suivi(P, "notif");
+        /* Une notification envoyée ou remise trop tôt se dit (relecture du
+           10 décembre 2026 : un recommandé noté la veille du premier jour
+           possible passait sans un mot). */
+        var parti = enDate(sn.date_envoi || sn.date_remise);
+        if (parti && parti < tot)
+          alertes.push("La notification est partie le " + dateLongue(parti) + ", avant le " + dateLongue(tot) + " : la sanction ne peut intervenir moins de deux jours ouvrables après le jour fixé pour l'entretien (L. 1332-2).");
         if (!finie(P, "notif") && !sn.date_envoi && !sn.date_remise && aujourdhui() > tard)
           alertes.push("Le délai d'un mois après l'entretien est dépassé depuis le " + dateLongue(tard) + " : la sanction ne peut plus être notifiée (L. 1332-2).");
       }
@@ -182,6 +299,8 @@
   function ecrireLettre(P, l) {
     var doc = TYPES[P.type].doc;
     if (l === "notif" && P.type === "conservatoire") doc = P.decision;
+    if (TYPES[P.type].interne) { var s0 = suivi(P, l); s0.ecrite = s0.ecrite || new Date().toISOString(); garderLettre(P, l);
+      return aller("s=" + encodeURIComponent(P.sal) + "&p=" + encodeURIComponent(P.id) + "&lettre=" + l); }
     if (!doc) return;
     var V = { nom: P.nom, faits: P.faits || "", connaissance: P.connaissance || "", griefs: griefs(P),
       remise: P.remise || "recommande", eDate: P.eDate || "", eHeure: P.eHeure || "", eLieu: P.eLieu || LIEU };
@@ -190,8 +309,11 @@
     /* « gerer-saisie » est la saisie que Gérer reprend à l'ouverture d'un
        document (gerer.html, « la saisie ne se perd pas au rechargement »). */
     try { localStorage.setItem("gerer-saisie", JSON.stringify({ doc: doc, V: V, le: new Date().toISOString() })); } catch (e) {}
-    var s = suivi(P, l); s.ecrite = new Date().toISOString(); garder(P);
-    location.href = "gerer.html#" + doc;
+    var s = suivi(P, l); s.ecrite = new Date().toISOString(); garderLettre(P, l);
+    /* « s » range le Word de Gérer dans le coffre-fort du salarié, « proc »
+       retire de Gérer le bouton du registre : c'est la remise, ici, qui
+       inscrit la sanction (relecture du 10 décembre 2026). */
+    ouvrir("gerer.html?s=" + encodeURIComponent(P.sal) + "&proc=" + encodeURIComponent(P.id) + "#" + doc);
   }
 
   /* ─────────────────────── la remise, étape par étape ─────────────────────── */
@@ -262,7 +384,8 @@
       function dire(t, ok) { var m = box.querySelector("[data-msg]"); if (m) { m.hidden = false; m.className = "msg " + (ok ? "ok" : "non"); m.textContent = t; } }
       function passer(etape, maj) {
         var s = suivi(P, l); s.hist.push(s.etape); s.etape = etape; if (maj) maj(s); s.maj = iso(aujourdhui());
-        auRegistre(P); garder(P); peindre();
+        var avant = !!P.registre;
+        auRegistre(P); garderLettre(P, l); if (P.registre !== avant) garderEtat(P); peindre();
       }
       function inserer(quoi, etape, maj) {
         var f = x("fic") && x("fic").files[0], d = x("d") ? x("d").value : iso(aujourdhui());
@@ -274,7 +397,7 @@
         }, function () { dire("Le document n'a pas pu être rangé sur cet appareil."); });
       }
       Array.prototype.forEach.call(box.querySelectorAll("[data-dec]"), function (b) {
-        b.addEventListener("click", function () { P.decision = b.getAttribute("data-dec"); garder(P); peindre(); });
+        b.addEventListener("click", function () { P.decision = b.getAttribute("data-dec"); garderEtat(P); peindre(); });
       });
       Array.prototype.forEach.call(box.querySelectorAll("[data-go]"), function (b) {
         b.addEventListener("click", function () {
@@ -289,7 +412,7 @@
           if (g === "ar") return passer("inserer_ar");
           if (g === "passage") return passer("inserer_avis_passage");
           if (g === "retour") return passer("inserer_enveloppe");
-          if (g === "defaire") { s.etape = s.hist.pop() || "a_remettre"; s.maj = iso(aujourdhui()); garder(P); peindre(); return; }
+          if (g === "defaire") { s.etape = s.hist.pop() || "a_remettre"; s.maj = iso(aujourdhui()); garderLettre(P, l); peindre(); return; }
           if (g === "ins") {
             if (s.etape === "inserer_signee") return inserer("lettre signée", "signee", function (s, d) { s.date_remise = d; });
             if (s.etape === "inserer_depot") {
@@ -331,7 +454,7 @@
       '<optgroup label="Autre"><option value="__autre__">Autre règle, à écrire</option></optgroup>';
     main.innerHTML = '<p class="intro">Nouvelle procédure pour <b>' + ech(SAL.nom) + "</b>.</p>" +
       '<section class="bloc"><h2>Quelle procédure ?</h2><div class="types">' + Object.keys(TYPES).map(function (k) {
-        return '<button type="button" data-t="' + k + '">' + ech(TYPES[k].titre) + "<small>" + ech(TYPES[k].sous) + "</small></button>"; }).join("") + "</div></section>" +
+        return '<button type="button" data-t="' + k + '">' + ech(TYPES[k].titre) + "<small>" + ech(TYPES[k].sous) + "</small></button>"; }).join("") + '</div><p class="vide" id="n-note" hidden></p></section>' +
       '<section class="bloc"><h2>Les faits</h2><div class="champs">' +
       '<label>Date des faits<input type="date" id="n-faits"></label><label>Connus de vous le<input type="date" id="n-conn"></label>' +
       '<label class="pleine">Ce qui s\'est passé<textarea id="n-recit" placeholder="Le 3 décembre 2026, vous avez pris la route sans insérer votre carte conducteur..."></textarea></label>' +
@@ -349,6 +472,7 @@
       Array.prototype.forEach.call(main.querySelectorAll("[data-t]"), function (b) { b.classList.toggle("on", b.getAttribute("data-t") === type); });
       document.getElementById("n-ent").hidden = !TYPES[type].entretien;
       document.getElementById("n-mpc-l").hidden = type !== "faute";
+      var nn = document.getElementById("n-note"); nn.hidden = !TYPES[type].note; nn.textContent = TYPES[type].note || "";
     }
     function peindreRegles() {
       document.getElementById("n-regles").innerHTML = regles.map(function (r, i) {
@@ -378,7 +502,7 @@
         recit: val("n-recit"), regles: regles.slice(), statut: "en-cours", lettres: {} };
       if (TYPES[type].entretien) { P.remise = val("n-remise"); P.eDate = val("n-edate"); P.eHeure = val("n-eheure"); P.eLieu = val("n-elieu"); }
       if (type === "faute") P.mpc = val("n-mpc");
-      garder(P);
+      garder(P); garderEtat(P);
       /* Le retour depuis Gérer ramène à la procédure, pas au formulaire. */
       try { history.replaceState(null, "", "procedures.html?s=" + encodeURIComponent(SID) + "&p=" + encodeURIComponent(P.id)); } catch (e) {}
       ecrireLettre(P, TYPES[type].lettres[0]);
@@ -406,12 +530,72 @@
       el.addEventListener("change", function () { P[el.getAttribute("data-e")] = el.value; garder(P); peindre(); });
     });
     brancherLettres(P);
-    document.getElementById("p-arch").addEventListener("click", function () { P.statut = P.statut === "archivee" ? "en-cours" : "archivee"; garder(P); peindre(); });
+    document.getElementById("p-arch").addEventListener("click", function () { P.statut = P.statut === "archivee" ? "en-cours" : "archivee"; garderEtat(P); peindre(); });
     var sup = document.getElementById("p-suppr");
     sup.addEventListener("click", function () {
       if (sup.getAttribute("data-ok") !== "1") { sup.setAttribute("data-ok", "1"); sup.textContent = "Toucher encore pour supprimer"; return; }
       oter(P.id); aller("s=" + encodeURIComponent(P.sal));
     });
+  }
+
+  /* ─────────────── la lettre écrite ici : rappel, mise en garde, blâme ─────────────── */
+  function destinataire(P) {
+    var reg = ((lire("registre-personnel", {}) || {}).salaries || []).filter(function (x) {
+      try { return (net(x.nom) + " " + net(x.pre)).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === P.sal; } catch (e) { return false; }
+    })[0] || {};
+    var f = (lire("flotte-conducteurs", {}) || {})[P.sal] || {};
+    var sx = net(f.sexe || reg.sexe).toUpperCase().charAt(0);
+    return { civ: sx === "F" ? "Madame" : (sx === "M" || sx === "H" ? "Monsieur" : "Madame, Monsieur"), adresse: net(f.adresse || reg.adr || reg.adresse) };
+  }
+  function ville() { var m = /\d{5}\s+(.+)$/.exec(net(profil.adresse)); return m ? m[1].trim() : ""; }
+  function signataire() { return [net(profil.responsableNom), net(profil.responsableQualite)].filter(Boolean).join(", ") || net(profil.denomination); }
+  function lettreInterne(P) {
+    var D = destinataire(P), T = TYPES[P.type], L = [];
+    L.push({ k: "sur", t: net(profil.denomination) }); if (net(profil.adresse)) L.push({ k: "sur", t: net(profil.adresse) });
+    L.push({ k: "dest", t: D.civ === "Madame, Monsieur" ? P.nom : D.civ + " " + P.nom });
+    L.push({ k: "dest", t: D.adresse || "[adresse du salarié]" });
+    L.push({ k: "dest", t: (ville() ? ville() + ", le " : "Le ") + dateLongue(aujourdhui()) });
+    L.push({ k: "p", t: "Lettre remise en main propre contre décharge, ou recommandée avec avis de réception" });
+    L.push({ k: "p", t: "Objet : " + T.titre });
+    L.push({ k: "p", t: D.civ + "," });
+    griefs(P).split(/\n+/).forEach(function (x) { if (net(x)) L.push({ k: "p", t: net(x) }); });
+    if (P.type === "rappel" || P.type === "garde") L.push({ k: "p", t: "Nous vous demandons de respecter " + ((P.regles || []).length > 1 ? "ces règles" : "cette règle") + " à chaque service, dès aujourd'hui." });
+    if (P.type === "rappel") L.push({ k: "p", t: "Le présent courrier constitue un simple rappel à l'ordre. Il n'a pas le caractère d'une sanction disciplinaire." });
+    if (P.type === "garde") L.push({ k: "p", t: "Nous vous mettons en garde : si ces faits se reproduisaient, nous pourrions être amenés à envisager une sanction disciplinaire." });
+    if (P.type === "blame") L.push({ k: "p", t: "En conséquence, nous vous notifions par la présente un blâme. Cette sanction sera versée à votre dossier personnel." });
+    L.push({ k: "p", t: "Nous vous prions d'agréer, " + D.civ + ", l'expression de nos salutations distinguées." });
+    L.push({ k: "dest", t: signataire() });
+    L.push({ k: "p", t: "Reçu en main propre le .................... Signature du salarié :" });
+    return L;
+  }
+  function ecranLettre(P, l) {
+    var L = lettreInterne(P), T = TYPES[P.type];
+    main.innerHTML = '<p class="intro"><b>' + ech(nomLettre(P, l)) + "</b> · " + ech(P.nom) + "</p>" +
+      (T.note ? '<p class="vide">' + ech(T.note) + "</p>" : "") +
+      '<div class="bloc" style="font:15px/1.55 Georgia,serif;color:#111">' + L.map(function (x) {
+        var t = ech(x.t).replace(/\[[^\]]{1,60}\]/g, function (c) { return '<span style="background:#fff3c4">' + c + "</span>"; });
+        return '<p style="margin:0 0 9px;' + (x.k === "dest" ? "text-align:right;" : "") + (x.k === "sur" ? "font-size:13.5px;margin:0;" : "") + '">' + t + "</p>";
+      }).join("") + "</div>" +
+      '<div class="deux"><button type="button" class="p" id="l-word">Télécharger en Word</button><button type="button" id="l-imp">Imprimer</button></div>' +
+      '<p class="msg" id="l-msg" hidden></p>' +
+      '<a class="gros b2" href="procedures.html?s=' + encodeURIComponent(P.sal) + "&p=" + encodeURIComponent(P.id) + '">Suivre la remise de la lettre</a>';
+    function nomRange() { return T.titre + " à " + P.nom + ", lettre du " + dateLongue(aujourdhui()) + ".docx"; }
+    document.getElementById("l-word").addEventListener("click", function () {
+      if (!window.AuditExport) return;
+      var oct = window.AuditExport.docx(L, T.titre, { sansTitre: true });
+      var n = (T.titre + " " + P.nom); try { n = n.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
+      var u = URL.createObjectURL(new Blob([oct], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+      var a = document.createElement("a"); a.href = u; a.download = n.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".docx"; a.setAttribute("data-sans-base", "1");
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 3000);
+      /* La lettre va aussi dans son coffre-fort, une fois par jour. */
+      if (!window.Documents) return;
+      var rub = "salarie-" + P.sal, nom = nomRange(), m = document.getElementById("l-msg");
+      window.Documents.liste(rub).catch(function () { return []; }).then(function (D) {
+        if (D.some(function (d) { return d.nom === nom; })) return;
+        return window.Documents.enregistrer(rub, { nom: nom, sorte: "produit", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", note: "procedure", contenu: new Blob([oct]) });
+      }).then(function () { m.hidden = false; m.className = "msg ok"; m.textContent = "Rangée dans son coffre-fort : « " + nom + " »."; });
+    });
+    document.getElementById("l-imp").addEventListener("click", function () { window.print(); });
   }
 
   function peindre() {
@@ -420,6 +604,7 @@
       var P = toutes()[PID];
       if (!P) { main.innerHTML = '<p class="vide">Cette procédure n\'existe plus.</p>'; return; }
       if (titre) titre.textContent = P.nom;
+      if (Q.get("lettre") && TYPES[P.type] && TYPES[P.type].interne) return ecranLettre(P, Q.get("lettre"));
       return ecranProcedure(P);
     }
     if (SID && !SAL) { main.innerHTML = '<p class="vide">Ce salarié n\'est pas au registre du personnel.</p>'; return; }
@@ -429,7 +614,7 @@
   }
   peindre();
   /* Une procédure tenue sur un autre appareil arrive par le partage. */
-  window.addEventListener("storage", function (e) { if ((!e.key || e.key === CLE) && !Q.get("nouveau")) peindre(); });
+  window.addEventListener("storage", function (e) { if ((!e.key || e.key === CLE || e.key === CLE_L || e.key === CLE_E) && !Q.get("nouveau") && !Q.get("lettre")) peindre(); });
 
   window.Procedures = { TYPES: TYPES, resume: resume, toutes: toutes };
 })(window, document);

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=988290a5"></script>
+<script src="synchro.js?v=982c3eb0"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
-<script src="sans-cache.js?v=d9b07d3a"></script>
+<script src="sans-cache.js?v=5892254b"></script>
 <script src="verrou.js?v=7432a11c"></script>
 <title>Documents remis au personnel</title>
 <meta name="theme-color" content="#1c2126">
@@ -23,7 +23,7 @@
   moyen de la transmission, et les salariés (ceux qui conduisent et étaient en
   poste à cette date sont cochés d'avance). Un seul appui pose une copie de
   chaque fichier dans le coffre-fort de chacun, sous un nom qui porte la date :
-  « Fiche cabine, transmis le 24 novembre 2026 par WhatsApp.docx ». La remise
+  « Fiche cabine, document transmis le 24 novembre 2026 par WhatsApp.docx ». La remise
   elle-même est notée (qui, quoi, quand, comment), et se partage avec les
   autres appareils sous « remises-personnel », une entrée par remise.
 
@@ -32,7 +32,7 @@
 -->
 <link rel="stylesheet" href="style.css?v=f53b7146">
 <script src="droits.js?v=9e3215c6"></script>
-<script src="flotte.js?v=7b96f189"></script>
+<script src="flotte.js?v=427f19fd"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
 <script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
@@ -103,7 +103,7 @@
     <div class="etape"><span class="num">2</span><div class="c">
       <div class="t">Quand, et comment</div>
       <div class="deux">
-        <label>Transmis le<input type="date" id="le"></label>
+        <label>Transmis le (à choisir)<input type="date" id="le"></label>
         <label>Par<select id="par">
           <option value="WhatsApp">WhatsApp</option>
           <option value="e-mail">e-mail</option>
@@ -168,8 +168,11 @@
   function nomDepose(f, le, par) {
     var m = /^(.*?)(\.[A-Za-z0-9]{1,5})?$/.exec(f.name || "document");
     var base = net(m[1]).replace(/_/g, " ") || "Document";
-    return base + ", transmis le " + dateLongue(le) + " par " + par + (m[2] || "");
+    return base + ", document transmis le " + dateLongue(le) + " par " + par + (m[2] || "");
   }
+  /* Le nom de la première version (13.59), « Fiche cabine, transmis le ... » :
+     un document déjà rangé sous ce nom ne l'est pas une seconde fois. */
+  function nomAncien(f, le, par) { return nomDepose(f, le, par).replace(", document transmis le ", ", transmis le "); }
   var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   function dateLongue(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ""); if (!m) return "";
@@ -263,8 +266,11 @@
           return F.reduce(function (p2, f) {
             return p2.then(function () {
               var nom = nomDepose(f, le, par);
-              if (noms[nom]) { deja++; fait++; return; }
-              return window.Documents.enregistrer(rub, { nom: nom, sorte: "depose", type: f.type || "", note: "remise", contenu: f })
+              if (noms[nom] || noms[nomAncien(f, le, par)]) { deja++; fait++; return; }
+              /* La note porte la date de transmission : le coffre-fort l'affiche
+                 sous le document, avant la date où il y a été rangé
+                 (relecture du 10 décembre 2026). */
+              return window.Documents.enregistrer(rub, { nom: nom, sorte: "depose", type: f.type || "", note: "transmis le " + dateLongue(le) + " par " + par, contenu: f })
                 .then(function () { poses++; }, function () { rates.push(s.nom + " : " + f.name); })
                 .then(function () { fait++; dire("Dépôt en cours : " + fait + " sur " + total + "…"); });
             });
@@ -318,7 +324,9 @@
     $("intro").textContent = s ? "Les documents transmis à " + s.nom + ", avec leur date. Ils sont dans son coffre-fort." : "Les documents transmis à ce salarié.";
     $("titre-remises").textContent = "Documents transmis";
   }
-  $("le").value = iso(new Date());
+  /* La date de transmission ne se devine pas : elle reste vide tant qu'on ne
+     l'a pas choisie, et le dépôt attend (relecture du 10 décembre 2026 : la
+     date du jour, proposée d'office, s'oubliait). */
   peindreGens();
   peindreRemises();
   window.addEventListener("storage", function (e) { if (!e.key || e.key === CLE) peindreRemises(); });

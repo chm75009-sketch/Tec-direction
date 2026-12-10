@@ -2894,6 +2894,25 @@
         out.push({ quoi: e.quoi, qui: s.nom, date: e.date, etat: e.etat, jours: e.jours, fond: e.fond });
       });
     });
+    /* LE TITRE DE SÉJOUR DE CEUX QUI NE CONDUISENT PAS (10 décembre 2026).
+       La fiche d'un salarié non roulant porte aussi la fin de son titre, mais
+       seules les fiches des conducteurs donnaient leurs échéances : une
+       assistante dont le titre expirait n'avait ni échéance ni courrier.
+       Relevé par la relecture du 10 décembre 2026. La date du registre, quand
+       elle est la même, a déjà sa ligne (echeances-salaries.js). */
+    if (!conducteursCaches()) {
+      var cond = {}; salaries().forEach(function (s) { cond[s.id] = 1; });
+      var reg = {}; ((lire(CLE_REG, {}) || {}).salaries || []).forEach(function (r) {
+        reg[sansAccent((net(r.nom) + " " + net(r.pre)).trim())] = r;
+      });
+      salaries(true).forEach(function (s) {
+        if (cond[s.id] || net(s.sor) || s.sorAn) return;
+        var f = fiche(s.id), fin = net(f.titreFin);
+        if (!fin || net((reg[s.id] || {}).titFin) === fin) return;
+        out.push({ quoi: "Titre de séjour", qui: s.nom, date: fin, etat: etat(fin, delaiAlerte("Titre de séjour")),
+          jours: joursAvant(fin), fond: DU_FICHIER });
+      });
+    }
     return out;
   }
   /* « rendre » : le module des fiches reçues redessine la liste quand il

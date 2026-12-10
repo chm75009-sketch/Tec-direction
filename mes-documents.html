@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<script src="synchro.js?v=988290a5"></script>
+<script src="synchro.js?v=982c3eb0"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
-<script src="sans-cache.js?v=d9b07d3a"></script>
+<script src="sans-cache.js?v=5892254b"></script>
 <script src="verrou.js?v=7432a11c"></script>
 <meta name="theme-color" content="#1F3864">
 <link rel="icon" href="icons-tec/icon-180.png">
@@ -244,9 +244,14 @@
     return '<div class="doc"><div class="tete"><b>' + ech(d.nom) + "</b>" +
       '<span class="etiq' + (d.sorte === "produit" ? " produit" : "") + '">' +
       (d.sorte === "produit" ? "produit ici" : "déposé") + "</span></div>" +
-      '<p class="quand">' + ech(window.Documents.enFrancais(d.date)) +
-      (d.taille ? " · " + ech(window.Documents.poids(d.taille)) : "") +
-      (d.note ? " · " + ech(d.note) : "") + "</p>" +
+      /* Un document remis au personnel montre d'abord sa date de
+         transmission, puis celle où il a été rangé (10 décembre 2026). */
+      (/^transmis le /.test(String(d.note || ""))
+        ? '<p class="quand"><b>' + ech("Transmis le " + String(d.note).slice(12)) + "</b> · rangé le " + ech(window.Documents.enFrancais(d.date)) +
+          (d.taille ? " · " + ech(window.Documents.poids(d.taille)) : "") + "</p>"
+        : '<p class="quand">' + ech(window.Documents.enFrancais(d.date)) +
+          (d.taille ? " · " + ech(window.Documents.poids(d.taille)) : "") +
+          (d.note ? " · " + ech(d.note) : "") + "</p>") +
       '<div class="barre"><button type="button" data-voir="' + d.id + '">Voir</button>' +
       '<button type="button" data-tel="' + d.id + '">Télécharger</button>' +
       /* Renommer un document mal nommé (27 novembre 2026). */

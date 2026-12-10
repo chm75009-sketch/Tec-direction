@@ -58,6 +58,10 @@
     poser();
   });
   window.addEventListener("pageshow", oter);
+  /* Pour les boutons qui changent de page par le script (une carte de
+     procédure, « Écrire la lettre ») : ils appellent Ouverture.montrer()
+     juste avant. Ajouté après la relecture du 10 décembre 2026. */
+  window.Ouverture = { montrer: poser };
 })(window, document);
 
 (function (window) {

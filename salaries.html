@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=988290a5"></script>
+<script src="synchro.js?v=982c3eb0"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
-<script src="sans-cache.js?v=d9b07d3a"></script>
+<script src="sans-cache.js?v=5892254b"></script>
 <script src="verrou.js?v=7432a11c"></script>
 <title>Salariés</title>
 <meta name="theme-color" content="#1c2126">
@@ -38,14 +38,14 @@
 <link rel="stylesheet" href="style.css?v=f53b7146">
 <link rel="stylesheet" href="fiche-salarie.css?v=a3fb4f0f">
 <script src="droits.js?v=9e3215c6"></script>
-<script src="flotte.js?v=7b96f189"></script>
+<script src="flotte.js?v=427f19fd"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
 <script src="fiches-recues.js?v=031ba1b9" defer></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
 <script src="documents-transport.js?v=6db77104"></script>
 <script src="conformite-transport.js?v=7acbf716"></script>
 <script src="echeances-salaries.js?v=42070dc9"></script>
-<script src="courriers-echeances.js?v=0170b4cb"></script>
+<script src="courriers-echeances.js?v=0bfa60da"></script>
 <script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
@@ -179,11 +179,11 @@
   .org-cols .part{margin:0}
   @media (min-width:900px){
     .org-cols{gap:16px;margin-top:0;padding-top:34px;position:relative}
-    .org-cols.n4{grid-template-columns:repeat(4,1fr)}.org-cols.n3{grid-template-columns:repeat(3,1fr)}
+    .org-cols.n5{grid-template-columns:repeat(5,1fr)}.org-cols.n4{grid-template-columns:repeat(4,1fr)}.org-cols.n3{grid-template-columns:repeat(3,1fr)}
     .org-haut{position:relative;padding-bottom:16px}
     .org-haut::after{content:"";position:absolute;left:50%;bottom:0;height:16px;border-left:2px solid #1f3864}
     .org-cols::before{content:"";position:absolute;top:0;border-top:2px solid #1f3864}
-    .org-cols.n4::before{left:12.5%;right:12.5%}.org-cols.n3::before{left:16.7%;right:16.7%}
+    .org-cols.n5::before{left:10%;right:10%}.org-cols.n4::before{left:12.5%;right:12.5%}.org-cols.n3::before{left:16.7%;right:16.7%}
     .org-cols .part{position:relative;overflow:visible}
     .org-cols .part::before{content:"";position:absolute;left:50%;top:-34px;height:34px;border-left:2px solid #1f3864}
     .org-cols .part h2{border-radius:15px 15px 0 0}
@@ -203,6 +203,7 @@
   details.part > summary::marker{content:""}
   details.part > summary h2{flex:1;background:none !important;color:#fff;padding:12px}
   .p-fiche > summary{background:#2e6b4f}.p-dossier > summary{background:#1f3864}.p-tachy > summary{background:#5b3f8c}.p-ech > summary{background:#8a1c16}
+  .p-courriers > summary{background:#8a5a12}
   details.part[open] > summary{border-radius:15px 15px 0 0}
   details.part > summary .puce{background:#fff}
   details.part > summary .puce.clig{background:#fff;color:#b3261e}
@@ -215,7 +216,7 @@
   /* Les quatre parties de la page du salarié, aux couleurs du schéma. */
   .part{margin:16px 0 0;border:1px solid var(--filet);border-radius:16px;overflow:hidden;background:var(--surface)}
   .part h2{margin:0;padding:11px 14px;font:700 17px/1.2 system-ui;color:#fff}
-  .p-fiche h2{background:#2e6b4f}.p-dossier h2{background:#1f3864}.p-tachy h2{background:#5b3f8c}.p-ech h2{background:#8a1c16}
+  .p-fiche h2{background:#2e6b4f}.p-dossier h2{background:#1f3864}.p-tachy h2{background:#5b3f8c}.p-ech h2{background:#8a1c16}.p-courriers h2{background:#8a5a12}
   .part .lig{border:0;border-radius:0;border-top:1px solid var(--filet);margin:0}
   .part h2 + .lig{border-top:0}
   .part .vide{border:0;border-radius:0}
@@ -258,13 +259,9 @@
       <summary><span class="ai">⏰</span><span class="at"><b>Échéances</b><span id="ech-res"></span></span></summary>
       <div class="acc-corps" id="ech-corps"></div>
     </details>
-    <!-- LA DIRECTION, VISIBLE ICI (10 décembre 2026) : « il faut mettre la
-         direction quelque part pour quand on clique, on voit que c'est qui la
-         direction ». Elle reste à part des salariés, comme demandé le
-         7 décembre, et s'ouvre sur sa page. -->
-    <a class="acc" id="acc-dir" href="direction.html">
-      <span class="ai">👔</span><span class="at"><b>La direction</b><span id="dir-qui">le gérant</span></span>
-    </a>
+    <!-- La direction a quitté cette page le 10 décembre 2026 : « tu mets la
+         direction au-dessus, pas dans les salariés ». Elle est en tête de la
+         page Gérer, au-dessus de « Les salariés ». -->
     <details class="acc" id="acc-sal" data-acc="sal">
       <summary><span class="ai">👥</span><span class="at"><b id="sal-titre">Les salariés</b><span>roulants, non roulants, anciens</span></span></summary>
       <div class="acc-corps">
@@ -628,7 +625,7 @@
       var g = D.gerant || {}, pr = profil();
       var qui = ((g.prenom || "") + " " + (g.nom || "")).trim() || net(pr.responsableNom);
       var fn = net(g.fonction) || net(pr.responsableQualite) || "gérant";
-      $("dir-qui").textContent = qui ? qui + ", " + fn + (g.recue ? " · fiche remplie le " + jj(g.recue.le) : " · fiche pas remplie") : "le gérant, fiche pas remplie";
+      if ($("dir-qui")) $("dir-qui").textContent = qui ? qui + ", " + fn + (g.recue ? " · fiche remplie le " + jj(g.recue.le) : " · fiche pas remplie") : "le gérant, fiche pas remplie";
       var R = {}; try { R = JSON.parse(localStorage.getItem("remises-personnel") || "{}") || {}; } catch (e) { R = {}; }
       var n = Object.keys(R).length;
       if (n) $("remis-res").textContent = n + " remise" + (n > 1 ? "s" : "") + " notée" + (n > 1 ? "s" : "") + ", rangées dans chaque coffre-fort avec leur date";
@@ -740,7 +737,7 @@
   }
   function courriersHtml(p) {
     var L = courriersDe(p); if (!L.length) return "";
-    return '<p class="mention">Courriers prêts pour ces échéances :</p>' + L.map(function (x) {
+    return '<p class="mention">Courriers prêts pour ses échéances :</p>' + L.map(function (x) {
       return lien(x.href, "Courrier : " + x.objet.charAt(0).toLowerCase() + x.objet.slice(1),
         x.envoye ? "envoyé le " + jj(x.envoye.envoye) + " par " + x.envoye.par : (x.gerer ? "la lettre est dans Gérer" : "prêt à envoyer, échéance le " + jj(x.m.date)),
         x.envoye ? ["v", "envoyé"] : ["o", "à envoyer"]);
@@ -817,14 +814,7 @@
       /* Les heures de ce salarié, pas la page des heures en général
          (27 novembre 2026) : heures.html lit le paramètre s. */
       lien("heures.html?s=" + encodeURIComponent(p.id), "Heures de travail") +
-      lien("mes-documents.html?r=" + encodeURIComponent("salarie-" + p.id), "Coffre fort") +
-      /* Les documents qu'on lui a transmis, avec leur date (10 décembre 2026). */
-      lien("remises.html?s=" + encodeURIComponent(p.id), "Documents transmis", remisesDe(p.id)) +
-      /* Ses procédures disciplinaires et le suivi de leurs lettres (10 décembre 2026). */
-      lien("procedures.html?s=" + encodeURIComponent(p.id), "Procédures disciplinaires", proceduresDe(p.id).dit, proceduresDe(p.id).puce) +
-      /* Les courriers types, déjà à son nom, rangés dans son coffre-fort une
-         fois téléchargés (10 décembre 2026). */
-      lien("courriers.html?f=salarie&s=" + encodeURIComponent(p.id), "Courriers types", "congés, attestation, acompte, consigne, visite... à son nom"));
+      lien("mes-documents.html?r=" + encodeURIComponent("salarie-" + p.id), "Coffre fort"));
     if (transport && roulant(p)) {
       var c = "conformite-transport.html?c=" + encodeURIComponent(p.id) + "&e=";
       h += part("tachy", "Suivi de la carte conducteur", p.faits ? pu("o", p.faits + " à traiter") : "",
@@ -849,8 +839,19 @@
         p.mes.filter(function (m) { return m.j === null; }).map(function (m) {
           return lien(pageDe(m.quoi, p.id), m.quoi, "date à saisir", ["g", "à dater"], "g");
         }).join("") : "") +
-      courriersHtml(p) +
       '<p class="mention">Clignote : en retard. Rouge : sept jours. Orange : un mois.</p>');
+    /* COURRIERS ET PROCÉDURES, UNE RUBRIQUE À PART (10 décembre 2026) :
+       « la procédure, les courriers, ne les mets pas dans la fiche mais une
+       rubrique à rajouter ici ». Elle réunit les courriers prêts pour ses
+       échéances, les courriers types à son nom, ses procédures disciplinaires
+       et les documents qui lui ont été transmis. */
+    var cP = courriersDe(p).filter(function (x) { return !x.envoye; }).length, pr = proceduresDe(p.id);
+    h += part("courriers", "Courriers et procédures",
+      cP ? pu("o", cP + " courrier" + (cP > 1 ? "s" : "") + " à envoyer") : (pr.puce ? pu("o", "procédure en cours") : ""),
+      courriersHtml(p) +
+      lien("courriers.html?f=salarie&s=" + encodeURIComponent(p.id), "Courriers types", "congés, attestation, acompte, consigne, visite... à son nom") +
+      lien("procedures.html?s=" + encodeURIComponent(p.id), "Procédures disciplinaires", pr.dit, pr.puce) +
+      lien("remises.html?s=" + encodeURIComponent(p.id), "Documents transmis", remisesDe(p.id)));
     var n = (h.match(/<details class="part/g) || []).length;
     h = h.replace('<details class="part p-fiche"', '<div class="org-cols n' + n + '"><details class="part p-fiche"') + '</div>';
     $("fiche").innerHTML = h;

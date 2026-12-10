@@ -161,6 +161,14 @@
        procédure, une par courrier. */
     "procedures-salaries": "objet",
     "courriers-echeances": "objet",
+    /* La procédure découpée en trois (relecture du 10 décembre 2026) : le
+       suivi de chaque lettre et l'état de la procédure ont leurs entrées à
+       eux, pour qu'un appareil en retard n'efface pas un archivage ou une
+       étape notée ailleurs. Le registre des sanctions, une entrée par
+       salarié, ne se remplace plus d'un bloc. */
+    "procedures-lettres": "objet",
+    "procedures-etat": "objet",
+    "sanctions-salaries": "objet",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue

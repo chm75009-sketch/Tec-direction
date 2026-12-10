@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=988290a5"></script>
+<script src="synchro.js?v=982c3eb0"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
-<script src="sans-cache.js?v=d9b07d3a"></script>
+<script src="sans-cache.js?v=5892254b"></script>
 <script src="verrou.js?v=7432a11c"></script>
 <title>Gérer - SARL TEC</title>
 <meta name="description" content="Les documents du quotidien, de l'embauche à la rupture, remplis au nom de votre entreprise et prêts en Word.">
@@ -279,6 +279,12 @@
            rien : un salarié et un camion en font partie aussi. Elle est
            remplacée par ce qu'elle contenait, les documents types et les
            relations collectives. -->
+      <!-- LA DIRECTION, AU-DESSUS DES SALARIÉS (10 décembre 2026) : « tu mets la
+           direction au-dessus, pas dans les salariés ». Une tuile seule, sur
+           toute la largeur, qui dit qui dirige et ouvre sa fiche. -->
+      <div class="trois" style="margin-bottom:8px">
+        <a href="direction.html" id="tuile-direction"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 21a7 7 0 0114 0"/><path d="M12 11.5l-1.2 3 1.2 3 1.2-3z"/></svg>La direction<small id="dir-qui">le gérant</small></a>
+      </div>
       <div class="trois">
         <a href="salaries.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>Les salariés<small>roulants et non roulants</small></a>
         <a href="flotte.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h11v9H2zM13 10h4l4 3v3h-8z"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Un camion<small>la flotte</small></a>
@@ -360,6 +366,15 @@
 <script src="listes-auto.js?v=cc647c6a"></script>
 <script src="apercu.js?v=0d8afe7c"></script>
 <script src="audit-export.js?v=890d7345"></script>
+<!-- OUVERT DEPUIS UNE PROCÉDURE DISCIPLINAIRE (10 décembre 2026) :
+     « gerer.html?s=<salarié>&proc=<procédure>#faute ». Le Word de la lettre se
+     range alors dans le coffre-fort du salarié, et non sous « gerer ». -->
+<script>
+(function () {
+  var s = new URLSearchParams(location.search).get("s");
+  if (s && /^[a-z0-9-]+$/.test(s)) window.RUBRIQUE_DOCS = "salarie-" + s;
+})();
+</script>
 <script src="base-documents.js?v=b1f7a781"></script>
 <script src="fiches-recues.js?v=031ba1b9" defer></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
@@ -5796,8 +5811,12 @@
     if (!embauche) $("d-inscrit").hidden = true;
     /* Le bouton du registre des sanctions : pour les trois lettres qui en
        prononcent une, dès que le nom et les griefs sont là. */
+    /* Venu d'une procédure disciplinaire, le bouton se tait : c'est la remise
+       de la lettre, suivie dans la procédure, qui inscrit la sanction, à la
+       date de remise. Deux inscriptions à deux dates se doublaient
+       (relecture du 10 décembre 2026). */
     var sanc = SANCTION_REGISTRE[ACTIF] && !r.refus && !!String(V.nom || "").trim() &&
-      !!String(V.griefs || "").trim();
+      !!String(V.griefs || "").trim() && !new URLSearchParams(location.search).get("proc");
     $("btn-sanction").hidden = !sanc;
     var conduite = (ACTIF === "autorisation" && !r.refus &&
       !!String(V.nom || "").trim() && !!String(V.attestation || "").trim()) ||
@@ -6116,7 +6135,7 @@
   $("liste").addEventListener("click", function (ev) {
     if (!ev.target.closest) return;
     var v = ev.target.closest("button[data-vers]");
-    if (v) { location.href = v.getAttribute("data-vers"); return; }
+    if (v) { try { if (window.Ouverture) window.Ouverture.montrer(); } catch (e) {} location.href = v.getAttribute("data-vers"); return; }
     var b = ev.target.closest("button[data-doc]");
     if (b) ouvrir(b.getAttribute("data-doc"));
   });
@@ -6405,6 +6424,15 @@
   });
 
   rendreListe();
+
+  /* Qui est la direction, écrit sur sa tuile. */
+  (function () {
+    var D = {}; try { D = JSON.parse(localStorage.getItem("direction-entreprise") || "{}") || {}; } catch (e) { D = {}; }
+    var g = D.gerant || {}, qui = ((g.prenom || "") + " " + (g.nom || "")).trim() || String((profil || {}).responsableNom || "").trim();
+    var fn = String(g.fonction || (profil || {}).responsableQualite || "gérant").trim();
+    var el = document.getElementById("dir-qui");
+    if (el && qui) el.textContent = qui + ", " + fn;
+  })();
 
   /* POUR QUI : LA MÊME LISTE, RÉDUITE À CE QUI CONCERNE L'OBJET CHOISI.
 

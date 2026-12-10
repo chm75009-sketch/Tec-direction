@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=988290a5"></script>
+<script src="synchro.js?v=982c3eb0"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
-<script src="sans-cache.js?v=d9b07d3a"></script>
+<script src="sans-cache.js?v=5892254b"></script>
 <script src="verrou.js?v=7432a11c"></script>
 <title>Courrier d'échéance</title>
 <meta name="theme-color" content="#1c2126">
@@ -26,10 +26,10 @@
 -->
 <link rel="stylesheet" href="style.css?v=f53b7146">
 <script src="droits.js?v=9e3215c6"></script>
-<script src="flotte.js?v=7b96f189"></script>
+<script src="flotte.js?v=427f19fd"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
 <script src="audit-export.js?v=890d7345"></script>
-<script src="courriers-echeances.js?v=0170b4cb"></script>
+<script src="courriers-echeances.js?v=0bfa60da"></script>
 <script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
@@ -149,7 +149,10 @@
 
   function ville() { var m = /\d{5}\s+(.+)$/.exec(net(profil.adresse)); return m ? m[1].trim() : ""; }
   function texte() {
-    var c = { quoi: QUOI, date: DATE }; Object.keys(V).forEach(function (k) { c[k] = V[k]; });
+    /* passe : l'échéance est dépassée, la lettre se met au passé ; f : la
+       salariée, pour les accords (10 décembre 2026). */
+    var c = { quoi: QUOI, date: DATE, passe: DATE < iso(new Date()), f: S.civ === "Madame" };
+    Object.keys(V).forEach(function (k) { c[k] = V[k]; });
     return { objet: M.objet, paras: M.corps(c) };
   }
   function signataire() {
