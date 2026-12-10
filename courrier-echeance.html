@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=988290a5"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=d9b07d3a"></script>
+<script src="verrou.js?v=7432a11c"></script>
+<title>Courrier d'échéance</title>
+<meta name="theme-color" content="#1c2126">
+<!--
+  LE COURRIER D'UNE ÉCHÉANCE, PRÊT À PARTIR (10 décembre 2026).
+
+  On arrive ici depuis la page du salarié, partie « Échéances » : chaque
+  échéance qui a sa lettre (titre de séjour, visite médicale, FCO, permis,
+  cartes, entretien de parcours professionnel) y a sa ligne « Courrier ».
+  La lettre est déjà écrite (courriers-echeances.js) ; il ne reste qu'à
+  compléter ce que l'application ne sait pas, puis à l'envoyer : en Word, à
+  l'impression, par e-mail ou par WhatsApp.
+
+  « Noter l'envoi » garde la trace : la lettre, en Word, rejoint le coffre-fort
+  du salarié sous un nom qui porte la date et le moyen d'envoi, et la ligne de
+  l'échéance affiche « envoyé le ... » sur tous les appareils.
+-->
+<link rel="stylesheet" href="style.css?v=f53b7146">
+<script src="droits.js?v=9e3215c6"></script>
+<script src="flotte.js?v=7b96f189"></script>
+<script src="base-documents.js?v=b1f7a781"></script>
+<script src="audit-export.js?v=890d7345"></script>
+<script src="courriers-echeances.js?v=0170b4cb"></script>
+<script src="barre.js?v=7bc4ca62"></script>
+<script src="installer.js?v=9fa48eb1"></script>
+<style>
+  main.wrap{max-width:640px;padding-bottom:var(--e7)}
+  [hidden]{display:none !important}
+  .etat{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:15px;line-height:1.45}
+  .etat.pret{background:var(--ambre-clair);color:var(--ambre)}
+  .etat.fait{background:var(--vert-clair);color:var(--vert)}
+  .etat b{display:block;margin-bottom:2px}
+  .bloc{background:var(--surface);border:1px solid var(--filet);border-radius:16px;padding:14px;margin:14px 0 0}
+  .bloc h2{margin:0 0 8px;font:700 16.5px/1.25 system-ui;color:var(--accent)}
+  .champs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .champs label{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--texte-2)}
+  .champs label.pleine{grid-column:1 / -1}
+  .champs input,.champs select{min-height:46px;padding:8px 10px;border:1px solid var(--filet);border-radius:10px;font:16px system-ui;background:#fff;color:var(--encre);width:100%;box-sizing:border-box}
+  .feuille{background:#fff;border:1px solid var(--filet);border-radius:12px;padding:20px 18px;margin:14px 0 0;font:15px/1.55 Georgia,"Times New Roman",serif;color:#111}
+  .feuille .ent{font-size:13.5px;line-height:1.4}
+  .feuille .dest{margin:16px 0 0 auto;max-width:62%;font-size:14.5px;line-height:1.4}
+  .feuille .le{margin:14px 0 0;text-align:right;font-size:14px}
+  .feuille .obj{margin:14px 0 10px;font-weight:700}
+  .feuille p{margin:0 0 10px}
+  .feuille .sig{margin:18px 0 0 auto;max-width:62%}
+  .feuille .cro{background:#fff3c4;color:#7a5200}
+  .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 0}
+  .actions button,.actions a{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:12px;border:1px solid var(--accent);
+    background:var(--surface);color:var(--accent);font:600 15px system-ui;text-decoration:none;cursor:pointer;width:100%;box-sizing:border-box;margin:0;text-align:center;padding:0 8px}
+  .actions .p{background:var(--accent);color:#fff}
+  .actions .off{opacity:.45;pointer-events:none}
+  .note{margin:8px 2px 0;font-size:13.5px;color:var(--texte-2);line-height:1.45}
+  .go{display:block;width:100%;min-height:52px;margin:12px 0 0;border-radius:14px;border:0;background:var(--vert);color:#fff;font:700 16px system-ui;cursor:pointer}
+  .msg{margin:10px 2px 0;font-size:14.5px}
+  .msg.ok{color:var(--vert)}.msg.non{color:var(--rouge)}
+  @media print{ header.site,#barre-bas,.etat,.bloc,.actions,.note,.msg,.go{display:none !important} .feuille{border:0;padding:0;margin:0} }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <p class="marque" id="titre-page">Courrier</p>
+    <div class="outils">
+      <a href="salaries.html">Salariés</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div id="rien" class="bloc" hidden><p class="note" id="rien-dit"></p></div>
+  <div id="tout">
+    <div class="etat pret" id="etat"></div>
+    <section class="bloc" id="b-champs" hidden><h2>À compléter</h2><div class="champs" id="champs"></div></section>
+    <div class="feuille" id="feuille"></div>
+    <div class="actions">
+      <button type="button" class="p" id="b-word">Télécharger en Word</button>
+      <button type="button" id="b-imp">Imprimer</button>
+      <a id="b-mail" href="#">Envoyer par e-mail</a>
+      <a id="b-wa" href="#" target="_blank" rel="noopener">Envoyer par WhatsApp</a>
+    </div>
+    <p class="note" id="contact"></p>
+    <section class="bloc">
+      <h2>Noter l'envoi</h2>
+      <div class="champs">
+        <label>Envoyé le<input type="date" id="n-le"></label>
+        <label>Par<select id="n-par">
+          <option>e-mail</option><option>WhatsApp</option><option>remise en main propre</option>
+          <option>lettre recommandée</option><option>courrier simple</option>
+        </select></label>
+      </div>
+      <button type="button" class="go" id="n-go">Noter et ranger dans son coffre-fort</button>
+      <p class="msg" id="n-msg" hidden></p>
+    </section>
+  </div>
+</main>
+
+<script src="profil.js?v=4c39503f"></script>
+<script>
+(function () {
+  "use strict";
+  var C = window.CourriersEcheances;
+  function $(i) { return document.getElementById(i); }
+  function ech(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function net(s) { return String(s == null ? "" : s).trim(); }
+  function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function lire(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+  var P = new URLSearchParams(location.search), SID = P.get("s") || "", QUOI = P.get("q") || "", DATE = P.get("d") || "";
+  var M = C ? C.modele(QUOI) : null;
+  var profil = {};
+  try { profil = (window.Profil && window.Profil.lire) ? (window.Profil.lire() || {}) : (lire("profil-entreprise") || {}); } catch (e) { profil = {}; }
+
+  /* Le salarié : le registre, puis sa fiche, puis la page des heures, pour
+     l'adresse, le téléphone et le courriel. */
+  function salarie() {
+    var s = null;
+    try { s = (window.Flotte.salaries(true) || []).filter(function (x) { return x.id === SID; })[0]; } catch (e) {}
+    if (!s) return null;
+    var reg = ((lire("registre-personnel") || {}).salaries || []).filter(function (x) {
+      try { return (net(x.nom) + " " + net(x.pre)).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === SID; } catch (e) { return false; }
+    })[0] || {};
+    var f = (lire("flotte-conducteurs") || {})[SID] || {}, h = (lire("heures-reference") || {})[SID] || {};
+    var sexe = net(f.sexe || reg.sexe).toUpperCase();
+    return { nom: s.nom, civ: sexe.charAt(0) === "F" ? "Madame" : (sexe.charAt(0) === "M" || sexe.charAt(0) === "H" ? "Monsieur" : "Madame, Monsieur"),
+      adresse: net(f.adresse || reg.adr || reg.adresse), tel: net(f.tel), courriel: net(f.courriel || h.courriel) };
+  }
+  var S = salarie();
+  if (!M || !M.corps || !S || !DATE) {
+    $("tout").hidden = true; $("rien").hidden = false;
+    $("rien-dit").textContent = !S ? "Ce salarié n'est pas au registre du personnel." : "Cette échéance n'a pas de courrier.";
+    return;
+  }
+  $("titre-page").textContent = S.nom;
+  var ID = C.idDe(SID, QUOI, DATE);
+  var BROUILLON = "courrier-echeance-saisie";
+  var V = (lire(BROUILLON) || {})[ID] || {};
+  var E0 = C.etat(SID, QUOI, DATE);
+  if (E0 && E0.champs) Object.keys(E0.champs).forEach(function (k) { if (!net(V[k])) V[k] = E0.champs[k]; });
+  (M.champs || []).forEach(function (c) { if (!net(V[c.id]) && c.depuis && net(profil[c.depuis])) V[c.id] = net(profil[c.depuis]); });
+
+  function ville() { var m = /\d{5}\s+(.+)$/.exec(net(profil.adresse)); return m ? m[1].trim() : ""; }
+  function texte() {
+    var c = { quoi: QUOI, date: DATE }; Object.keys(V).forEach(function (k) { c[k] = V[k]; });
+    return { objet: M.objet, paras: M.corps(c) };
+  }
+  function signataire() {
+    return [net(profil.responsableNom), net(profil.responsableQualite)].filter(Boolean).join(", ") || net(profil.denomination);
+  }
+  function surligner(t) { return ech(t).replace(/\[[^\]]{1,60}\]/g, function (x) { return '<span class="cro">' + x + "</span>"; }); }
+  function peindre() {
+    var T = texte();
+    $("feuille").innerHTML =
+      '<div class="ent"><b>' + ech(profil.denomination || "") + "</b><br>" + ech(profil.adresse || "") + "</div>" +
+      '<div class="dest">' + ech(S.civ === "Madame, Monsieur" ? S.nom : S.civ + " " + S.nom) + "<br>" + surligner(S.adresse || "[adresse du salarié]") + "</div>" +
+      '<div class="le">' + ech((ville() ? ville() + ", le " : "Le ") + C.dateLongue(iso(new Date()))) + "</div>" +
+      '<div class="obj">Objet : ' + ech(T.objet) + "</div>" +
+      "<p>" + ech(S.civ) + ",</p>" + T.paras.map(function (p) { return "<p>" + surligner(p) + "</p>"; }).join("") +
+      "<p>Nous vous prions d'agréer, " + ech(S.civ) + ", l'expression de nos salutations distinguées.</p>" +
+      '<div class="sig">' + ech(signataire()) + "</div>";
+    var corps = S.civ + ",\n\n" + T.paras.join("\n\n") + "\n\nBien cordialement,\n" + signataire() + "\n" + net(profil.denomination);
+    var mail = $("b-mail"), wa = $("b-wa");
+    mail.href = "mailto:" + encodeURIComponent(S.courriel) + "?subject=" + encodeURIComponent(T.objet) + "&body=" + encodeURIComponent(corps);
+    mail.classList.toggle("off", !S.courriel);
+    var tel = S.tel.replace(/[^\d+]/g, "");
+    if (/^0\d{9}$/.test(tel)) tel = "33" + tel.slice(1);
+    tel = tel.replace(/^\+/, "").replace(/^00/, "");
+    wa.href = "https://wa.me/" + (tel || "") + "?text=" + encodeURIComponent(T.objet + "\n\n" + corps);
+    $("contact").textContent = [S.courriel ? "E-mail : " + S.courriel : "Pas de courriel sur sa fiche : l'e-mail ne peut pas partir d'ici.",
+      S.tel ? "Téléphone : " + S.tel : "Pas de téléphone sur sa fiche : WhatsApp demandera le destinataire."].join(" · ");
+    var cro = (T.paras.join(" ") + (S.adresse ? "" : "[adresse]")).match(/\[[^\]]{1,60}\]/g) || [];
+    $("n-go").textContent = cro.length ? "Noter et ranger (" + cro.length + " mention" + (cro.length > 1 ? "s" : "") + " à compléter)" : "Noter et ranger dans son coffre-fort";
+  }
+  function peindreEtat() {
+    var E = C.etat(SID, QUOI, DATE), e = $("etat");
+    if (E && E.envoye) { e.className = "etat fait"; e.innerHTML = "<b>Envoyé le " + ech(C.dateLongue(E.envoye)) + " par " + ech(E.par) + "</b>La lettre est dans son coffre-fort."; }
+    else { e.className = "etat pret"; e.innerHTML = "<b>Courrier prêt : " + ech(QUOI.toLowerCase()) + ", échéance le " + ech(C.dateLongue(DATE)) + "</b>Complétez ce qui est en jaune, puis envoyez-le."; }
+  }
+  if (M.champs && M.champs.length) {
+    $("b-champs").hidden = false;
+    $("champs").innerHTML = M.champs.map(function (c) {
+      return '<label class="' + (c.t === "text" ? "pleine" : "") + '">' + ech(c.nom) + '<input type="' + (c.t === "date" ? "date" : "text") + '" data-c="' + c.id + '" value="' + ech(V[c.id] || "") + '" placeholder="' + ech(c.ph || "") + '"></label>';
+    }).join("");
+    $("champs").addEventListener("input", function (ev) {
+      var k = ev.target && ev.target.getAttribute && ev.target.getAttribute("data-c"); if (!k) return;
+      V[k] = ev.target.value;
+      var B = lire(BROUILLON) || {}; B[ID] = V; try { localStorage.setItem(BROUILLON, JSON.stringify(B)); } catch (e) {}
+      peindre();
+    });
+  }
+
+  /* LE WORD. Il sort sans passer par l'accrochage de la base des documents :
+     c'est « Noter l'envoi » qui le range, avec la date, une seule fois. */
+  function items() {
+    var T = texte(), L = [];
+    L.push({ k: "p", t: net(profil.denomination) }); if (net(profil.adresse)) L.push({ k: "p", t: net(profil.adresse) });
+    L.push({ k: "dest", t: S.civ === "Madame, Monsieur" ? S.nom : S.civ + " " + S.nom });
+    L.push({ k: "dest", t: S.adresse || "[adresse du salarié]" });
+    L.push({ k: "p", t: (ville() ? ville() + ", le " : "Le ") + C.dateLongue(iso(new Date())) });
+    L.push({ k: "p", t: "Objet : " + T.objet });
+    L.push({ k: "p", t: S.civ + "," });
+    T.paras.forEach(function (p) { L.push({ k: "p", t: p }); });
+    L.push({ k: "p", t: "Nous vous prions d'agréer, " + S.civ + ", l'expression de nos salutations distinguées." });
+    L.push({ k: "dest", t: signataire() });
+    return L;
+  }
+  function octets() { return window.AuditExport.docx(items(), texte().objet, { sansTitre: true }); }
+  /* Le nom du fichier téléchargé, sans accents : un nom accentué se perdait au
+     téléchargement (relevé le 10 décembre 2026), comme ailleurs dans Gérer. */
+  function nomFichier(suffixe) {
+    var n = texte().objet + " " + S.nom + (suffixe || "");
+    try { n = n.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
+    return n.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".docx";
+  }
+  $("b-word").addEventListener("click", function () {
+    var u = URL.createObjectURL(new Blob([octets()], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+    var a = document.createElement("a"); a.href = u; a.download = nomFichier(); a.setAttribute("data-sans-base", "1");
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 3000);
+  });
+  $("b-imp").addEventListener("click", function () { window.print(); });
+  $("b-mail").addEventListener("click", function () { $("n-par").value = "e-mail"; });
+  $("b-wa").addEventListener("click", function () { $("n-par").value = "WhatsApp"; });
+
+  $("n-le").value = iso(new Date());
+  $("n-go").addEventListener("click", function () {
+    var le = $("n-le").value, par = $("n-par").value, m = $("n-msg");
+    if (!le) return;
+    var nom = texte().objet + ", envoyé le " + C.dateLongue(le) + " par " + par + ".docx";
+    function fin(range) {
+      C.noter(SID, QUOI, DATE, { envoye: le, par: par, doc: range ? nom : "", champs: V, quoi: QUOI, nom: S.nom });
+      m.hidden = false; m.className = "msg ok";
+      m.textContent = range ? "Noté. La lettre est rangée dans son coffre-fort : « " + nom + " »." : "Noté. (La lettre n'a pas pu être rangée sur cet appareil.)";
+      peindreEtat();
+    }
+    if (!window.Documents) { fin(false); return; }
+    var rub = "salarie-" + SID;
+    window.Documents.liste(rub).catch(function () { return []; }).then(function (L) {
+      if (L.some(function (d) { return d.nom === nom; })) return true;
+      return window.Documents.enregistrer(rub, { nom: nom, sorte: "produit", type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        note: "courrier", contenu: new Blob([octets()]) }).then(function () { return true; });
+    }).then(function () { fin(true); }, function () { fin(false); });
+  });
+
+  peindreEtat();
+  peindre();
+})();
+</script>
+</body>
+</html>

@@ -156,6 +156,11 @@
     /* Les documents remis au personnel (remises.html, 10 décembre 2026) : une
        entrée par remise, deux appareils en notent sans s'écraser. */
     "remises-personnel": "objet",
+    /* Les procédures disciplinaires (procedures.html) et l'état des courriers
+       d'échéance (courrier-echeance.html), 10 décembre 2026 : une entrée par
+       procédure, une par courrier. */
+    "procedures-salaries": "objet",
+    "courriers-echeances": "objet",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue

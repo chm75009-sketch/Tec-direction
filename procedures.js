@@ -1,0 +1,435 @@
+/* LES PROCÉDURES DISCIPLINAIRES (10 décembre 2026). Voir procedures.html pour
+   ce que la page fait et les textes qui fondent ses délais.
+
+   Trois écrans, chacun à son adresse, pour que le retour du téléphone remonte
+   d'un écran à la fois :
+     procedures.html?s=<salarié>               ses procédures ;
+     procedures.html?s=<salarié>&nouveau=1     engager une procédure ;
+     procedures.html?s=<salarié>&p=<procédure> une procédure et ses lettres.
+
+   Les procédures se gardent sous « procedures-salaries », une entrée par
+   procédure : deux appareils en tiennent sans s'écraser (synchro.js). */
+(function (window, document) {
+  "use strict";
+  var main = document.getElementById("main");
+  function ech(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function net(s) { return String(s == null ? "" : s).trim(); }
+  function lire(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch (e) { return d; } }
+  function ecrire(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  function enDate(v) {
+    if (v instanceof Date) return v;
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null;
+  }
+  function iso(d) { d = enDate(d); return d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : ""; }
+  function dateLongue(v, avecJour) {
+    var d = enDate(v); if (!d) return "";
+    return (avecJour ? JOURS[d.getDay()] + " " : "") + (d.getDate() === 1 ? "1er" : d.getDate()) + " " + MOIS[d.getMonth()] + " " + d.getFullYear();
+  }
+  function jj(v) { var d = enDate(v); return d ? String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear() : ""; }
+  function aujourdhui() { var d = new Date(); d.setHours(12, 0, 0, 0); return d; }
+  function plusJours(d, n) { var x = new Date(enDate(d).getTime()); x.setDate(x.getDate() + n); return x; }
+  function plusMois(d, n) { var x = new Date(enDate(d).getTime()); x.setMonth(x.getMonth() + n); return x; }
+  /* Les jours ouvrables : tous, sauf le dimanche et les jours fériés. */
+  function ouvrable(d) { return d.getDay() !== 0 && !(window.JoursFeries && window.JoursFeries.estFerie(d)); }
+  function apresOuvrables(d, n) { var x = enDate(d), c = 0; x = new Date(x.getTime()); while (c < n) { x.setDate(x.getDate() + 1); if (ouvrable(x)) c++; } return x; }
+  function joursDepuis(v) { var d = enDate(v); return d ? Math.round((aujourdhui() - d) / 864e5) : 0; }
+
+  var CLE = "procedures-salaries";
+  function toutes() { return lire(CLE, {}) || {}; }
+  function garder(P) { var T = toutes(); P.maj = new Date().toISOString(); T[P.id] = P; ecrire(CLE, T); }
+  function oter(id) { var T = toutes(); delete T[id]; ecrire(CLE, T); }
+
+  /* Les quatre procédures, celles de Gérer, et leurs lettres. */
+  var TYPES = {
+    avert: { titre: "Avertissement", sous: "une lettre, sans entretien", doc: "avert", lettres: ["notif"], nature: "avertissement" },
+    miseapied: { titre: "Mise à pied disciplinaire", sous: "convocation, entretien, notification", doc: "miseapied", lettres: ["conv", "notif"], nature: "miseapied", entretien: true },
+    conservatoire: { titre: "Mise à pied conservatoire", sous: "effet immédiat, puis la décision", doc: "conservatoire", lettres: ["conv", "notif"], entretien: true, decision: true },
+    faute: { titre: "Licenciement pour faute", sous: "convocation, entretien, notification", doc: "faute", lettres: ["conv", "notif"], nature: "licenciement", entretien: true, cinqJours: true }
+  };
+  function nomLettre(P, l) {
+    if (l === "conv") return P.type === "conservatoire" ? "Mise à pied conservatoire et convocation" : "Convocation à l'entretien préalable";
+    if (P.type === "avert") return "Lettre d'avertissement";
+    if (P.type === "miseapied") return "Notification de la mise à pied";
+    if (P.type === "faute") return "Notification du licenciement";
+    return P.decision === "faute" ? "Notification du licenciement" : (P.decision === "miseapied" ? "Notification de la mise à pied" : "Notification de la décision");
+  }
+
+  /* LES RÈGLES DU TRANSPORT. Ce que le poste impose, en mots simples, pour la
+     phrase « votre poste impose notamment » de la lettre. Ce sont des règles
+     de l'entreprise, pas des citations de textes. */
+  var REGLES = [
+    { g: "Temps de conduite et de repos", l: [
+      ["Temps de conduite dépassé", "le respect des temps de conduite journaliers et hebdomadaires"],
+      ["Pause non prise après 4 h 30 de conduite", "la prise d'une pause après quatre heures trente de conduite"],
+      ["Repos journalier ou hebdomadaire insuffisant", "le respect des temps de repos journaliers et hebdomadaires"]] },
+    { g: "Carte conducteur et chronotachygraphe", l: [
+      ["Conduite sans carte conducteur", "l'insertion de sa carte conducteur dans le chronotachygraphe avant tout départ"],
+      ["Carte retirée ou mauvaise activité sélectionnée", "l'utilisation correcte de la carte conducteur et du sélecteur d'activité"],
+      ["Saisie manuelle non faite", "la saisie manuelle des activités qui n'ont pas été enregistrées"],
+      ["Utilisation de la carte d'un autre conducteur", "l'usage exclusif de sa propre carte conducteur"],
+      ["Problème de carte non signalé", "le signalement immédiat à la direction de tout problème de carte"]] },
+    { g: "Conduite et sécurité", l: [
+      ["Excès de vitesse", "le respect des limitations de vitesse"],
+      ["Téléphone au volant", "l'interdiction d'utiliser son téléphone en conduisant"],
+      ["Conduite dangereuse", "une conduite prudente et respectueuse du code de la route"],
+      ["Alcool ou stupéfiants", "l'interdiction de conduire sous l'emprise de l'alcool ou de stupéfiants"],
+      ["Personne étrangère à l'entreprise à bord", "l'interdiction de prendre à bord une personne étrangère à l'entreprise"],
+      ["Contrôle du véhicule avant départ non fait", "la vérification du véhicule avant chaque départ"],
+      ["Chargement mal arrimé ou surcharge", "l'arrimage du chargement et le respect des charges autorisées"]] },
+    { g: "Véhicule et documents de bord", l: [
+      ["Accident ou dégât non déclaré", "la déclaration immédiate de tout accident ou dégât au véhicule"],
+      ["Véhicule dégradé par négligence", "le soin apporté au véhicule confié"],
+      ["Usage personnel du véhicule", "l'interdiction d'utiliser le véhicule à des fins personnelles"],
+      ["Documents de bord absents", "la présence à bord des documents exigés"],
+      ["Carte carburant mal utilisée", "l'usage de la carte carburant pour le seul véhicule de l'entreprise"]] },
+    { g: "Livraisons et clients", l: [
+      ["Retard non signalé", "le signalement immédiat de tout retard de livraison"],
+      ["Bons de livraison non rapportés ou non signés", "la remise des bons de livraison signés"],
+      ["Comportement incorrect envers un client", "un comportement courtois envers la clientèle"],
+      ["Marchandise endommagée par négligence", "le soin apporté à la marchandise transportée"]] },
+    { g: "Horaires et présence", l: [
+      ["Retard", "le respect des horaires de travail"],
+      ["Absence non justifiée", "la justification de toute absence dans les 48 heures"],
+      ["Abandon de poste", "la présence à son poste pendant toute la durée du service"],
+      ["Arrêt maladie non transmis", "l'envoi de l'arrêt de travail à l'employeur dans les 48 heures"]] },
+    { g: "Comportement", l: [
+      ["Insubordination", "l'exécution des consignes données par la direction"],
+      ["Manque de respect", "un comportement correct envers ses collègues et la direction"],
+      ["Insultes, menaces ou violence", "l'interdiction de tout propos injurieux, de toute menace et de toute violence"],
+      ["Non-respect du règlement intérieur", "le respect du règlement intérieur"]] },
+    { g: "Sécurité au travail", l: [
+      ["Équipements de protection non portés", "le port des équipements de protection fournis"],
+      ["Consigne de sécurité non respectée", "le respect des consignes de sécurité, notamment au chargement et au déchargement"]] }
+  ];
+
+  var HEURES = [""]; for (var h = 6; h <= 20; h++) { HEURES.push(h + " h 00"); if (h < 20) HEURES.push(h + " h 30"); }
+
+  var Q = new URLSearchParams(location.search), SID = Q.get("s") || "", PID = Q.get("p") || "";
+  function salaries() { try { return window.Flotte.salaries(true) || []; } catch (e) { return []; } }
+  var SAL = salaries().filter(function (s) { return s.id === SID; })[0] || null;
+  var profil = {}; try { profil = (window.Profil && window.Profil.lire) ? (window.Profil.lire() || {}) : lire("profil-entreprise", {}); } catch (e) { profil = {}; }
+  var LIEU = net(profil.adresse) ? "au siège de la société, " + net(profil.adresse) : "";
+  function aller(q) { location.href = "procedures.html?" + q; }
+
+  /* ─────────────────────── l'état d'une lettre ─────────────────────── */
+  var ETAPES = {
+    a_remettre: ["À remettre au salarié", "o"], main_remise: ["Remise en main propre : signée ?", "o"],
+    inserer_signee: ["À ranger : la lettre signée", "o"], inserer_depot: ["À ranger : l'avis de dépôt du recommandé", "o"],
+    arrivee: ["Recommandé envoyé, en attente", "o"], inserer_ar: ["À ranger : l'accusé de réception", "o"],
+    inserer_avis_passage: ["À ranger : l'avis de passage", "o"], inserer_enveloppe: ["À ranger : l'enveloppe revenue", "o"],
+    signee: ["Remise en main propre, signée", "v"], recue: ["Reçue : accusé de réception", "v"], notifiee: ["Notifiée : pli non réclamé", "v"]
+  };
+  var FINIES = ["signee", "recue", "notifiee"];
+  function suivi(P, l) { P.lettres = P.lettres || {}; var s = P.lettres[l] = P.lettres[l] || {}; s.etape = s.etape || "a_remettre"; s.pieces = s.pieces || []; s.hist = s.hist || []; return s; }
+  function finie(P, l) { return FINIES.indexOf(suivi(P, l).etape) >= 0; }
+  function enRetard(s) {
+    var j = joursDepuis(s.maj || ""), e = s.etape;
+    return (e === "arrivee" && j > 15) || (["a_remettre", "main_remise", "inserer_signee"].indexOf(e) >= 0 && j > 7);
+  }
+  function lettreEnCours(P) {
+    var T = TYPES[P.type]; for (var i = 0; i < T.lettres.length; i++) if (!finie(P, T.lettres[i])) return T.lettres[i];
+    return null;
+  }
+  function resume(P) {
+    if (P.statut === "archivee") return ["Archivée", "g"];
+    var l = lettreEnCours(P);
+    if (!l) return ["Terminée" + (P.registre ? ", portée au registre des sanctions" : ""), "v"];
+    var s = suivi(P, l);
+    if (!s.ecrite && s.etape === "a_remettre") return [nomLettre(P, l) + " : à écrire", "o"];
+    return [nomLettre(P, l) + " : " + ETAPES[s.etape][0].toLowerCase(), enRetard(s) ? "r" : ETAPES[s.etape][1]];
+  }
+
+  /* ─────────────────────── les délais ─────────────────────── */
+  function delais(P) {
+    var T = TYPES[P.type], L = [], alertes = [];
+    var conn = enDate(P.connaissance) || enDate(P.faits);
+    var premiere = T.lettres[0], s1 = suivi(P, premiere);
+    if (conn) {
+      var lim = plusMois(conn, 2);
+      L.push([T.entretien ? "Convoquer au plus tard le" : "Notifier au plus tard le", dateLongue(lim, true), "deux mois après la connaissance des faits (L. 1332-4)", !finie(P, premiere) && aujourdhui() > lim]);
+      if (!finie(P, premiere) && !s1.date_envoi && !s1.date_remise && aujourdhui() > lim)
+        alertes.push("Le délai de deux mois est dépassé depuis le " + dateLongue(lim) + " : aucune poursuite ne peut plus être engagée sur ces seuls faits (L. 1332-4), sauf poursuites pénales engagées dans le même délai.");
+    }
+    if (T.entretien) {
+      var remiseConv = enDate(s1.date_remise || s1.date_presentation);
+      if (T.cinqJours || (P.type === "conservatoire" && P.decision === "faute")) {
+        if (remiseConv) L.push(["Entretien au plus tôt le", dateLongue(apresOuvrables(remiseConv, 5), true), "cinq jours ouvrables après la remise ou la présentation de la convocation (L. 1232-2)"]);
+        else L.push(["Entretien", "cinq jours ouvrables au moins après la remise", "le délai court de la remise en main propre ou de la présentation du recommandé (L. 1232-2)"]);
+        if (remiseConv && enDate(P.eDate) && enDate(P.eDate) < apresOuvrables(remiseConv, 5))
+          alertes.push("L'entretien du " + dateLongue(P.eDate) + " est fixé moins de cinq jours ouvrables après la remise de la convocation (L. 1232-2) : il faut le reporter au " + dateLongue(apresOuvrables(remiseConv, 5)) + " au plus tôt.");
+      }
+      if (enDate(P.eDate)) {
+        var tot = apresOuvrables(P.eDate, 2), tard = plusMois(P.eDate, 1);
+        L.push(["Notification entre le", dateLongue(tot, true) + " et le " + dateLongue(tard, true), "deux jours ouvrables au moins, un mois au plus après l'entretien (L. 1332-2)", !finie(P, "notif") && aujourdhui() > tard]);
+        var sn = suivi(P, "notif");
+        if (!finie(P, "notif") && !sn.date_envoi && !sn.date_remise && aujourdhui() > tard)
+          alertes.push("Le délai d'un mois après l'entretien est dépassé depuis le " + dateLongue(tard) + " : la sanction ne peut plus être notifiée (L. 1332-2).");
+      }
+    }
+    return { L: L, alertes: alertes };
+  }
+
+  /* ─────────────────────── la lettre de Gérer, déjà remplie ─────────────────────── */
+  function griefs(P) {
+    var t = net(P.recit);
+    var R = (P.regles || []).map(function (r) { return r.t; });
+    if (R.length === 1) t += (t ? "\n" : "") + "Nous vous rappelons que votre poste impose " + R[0] + ".";
+    else if (R.length > 1) t += (t ? "\n" : "") + "Nous vous rappelons que votre poste impose notamment " + R.join(" ; ") + ".";
+    return t;
+  }
+  function ecrireLettre(P, l) {
+    var doc = TYPES[P.type].doc;
+    if (l === "notif" && P.type === "conservatoire") doc = P.decision;
+    if (!doc) return;
+    var V = { nom: P.nom, faits: P.faits || "", connaissance: P.connaissance || "", griefs: griefs(P),
+      remise: P.remise || "recommande", eDate: P.eDate || "", eHeure: P.eHeure || "", eLieu: P.eLieu || LIEU };
+    if (doc === "faute" && P.type === "conservatoire") { V.mpc = "oui"; V.mpcDate = suivi(P, "conv").date_remise || P.cree; }
+    if (doc === "faute" && P.type === "faute") V.mpc = P.mpc || "non";
+    /* « gerer-saisie » est la saisie que Gérer reprend à l'ouverture d'un
+       document (gerer.html, « la saisie ne se perd pas au rechargement »). */
+    try { localStorage.setItem("gerer-saisie", JSON.stringify({ doc: doc, V: V, le: new Date().toISOString() })); } catch (e) {}
+    var s = suivi(P, l); s.ecrite = new Date().toISOString(); garder(P);
+    location.href = "gerer.html#" + doc;
+  }
+
+  /* ─────────────────────── la remise, étape par étape ─────────────────────── */
+  function nomPiece(P, l, quoi, d, ext) {
+    return TYPES[P.type].titre + ", " + nomLettre(P, l).toLowerCase() + ", " + quoi + " du " + dateLongue(d) + (ext || "");
+  }
+  function ranger(P, l, fichier, quoi, d) {
+    if (!window.Documents || !fichier) return Promise.resolve(null);
+    var ext = (/\.[A-Za-z0-9]{1,5}$/.exec(fichier.name || "") || [".jpg"])[0];
+    var nom = nomPiece(P, l, quoi, d, ext);
+    return window.Documents.enregistrer("salarie-" + P.sal, { nom: nom, sorte: "depose", type: fichier.type || "", note: "procedure", contenu: fichier })
+      .then(function () { return nom; });
+  }
+  /* La sanction remise va au registre des sanctions (sanctions.html), à la
+     date de sa remise : c'est elle qui compte pour les trois ans de
+     L. 1332-5. */
+  function auRegistre(P) {
+    var nature = TYPES[P.type].nature || (P.type === "conservatoire" ? (P.decision === "faute" ? "licenciement" : P.decision) : "");
+    if (!nature || P.registre || !finie(P, "notif")) return;
+    var le = suivi(P, "notif").date_remise; if (!le) return;
+    var T = lire("sanctions-salaries", {}) || {};
+    T[P.sal] = T[P.sal] || [];
+    if (!T[P.sal].some(function (x) { return x.le === le && x.nature === nature; }))
+      T[P.sal].push({ le: le, nature: nature, faits: P.faits || "", motif: griefs(P) });
+    ecrire("sanctions-salaries", T);
+    P.registre = true;
+  }
+
+  function lettreHtml(P, l) {
+    var s = suivi(P, l), fini = finie(P, l), e = ETAPES[s.etape], auj = iso(aujourdhui());
+    var bloque = l === "notif" && TYPES[P.type].lettres[0] === "conv" && !finie(P, "conv");
+    var h = '<div class="lettre' + (fini ? " finie" : "") + '" data-l="' + l + '"><div class="tt">' + ech(nomLettre(P, l)) + "</div>";
+    if (bloque) return h + '<div class="et o">Après la remise de la convocation et l\'entretien.</div></div>';
+    h += '<div class="et ' + (enRetard(s) && !fini ? "r" : e[1]) + '">' + ech(e[0]) + (enRetard(s) && !fini ? " · en retard (" + joursDepuis(s.maj) + " jours)" : "") + "</div>";
+    function date(id, lab, v) { return '<label>' + ech(lab) + '<input type="date" data-x="' + id + '" value="' + ech(v || auj) + '"></label>'; }
+    function fic(lab) { return '<label class="pleine">' + ech(lab) + '<input type="file" data-x="fic" accept="image/*,application/pdf" data-sans-base="1"></label>'; }
+    if (l === "notif" && P.type === "conservatoire" && !P.decision) {
+      h += '<p class="vide" style="margin:0 0 6px">Quelle décision, après l\'entretien ?</p><div class="deux"><button type="button" data-dec="miseapied">Mise à pied disciplinaire</button><button type="button" data-dec="faute">Licenciement pour faute</button></div>';
+      return h + "</div>";
+    }
+    if (!fini) h += '<div class="un"><button type="button" class="' + (s.ecrite ? "" : "p") + '" data-go="ecrire">' + (s.ecrite ? "Rouvrir la lettre dans Gérer" : "Écrire la lettre, déjà remplie") + "</button></div>";
+    var c = "";
+    if (s.etape === "a_remettre") c = '<p class="vide" style="margin:10px 0 6px">Comment la lettre est-elle remise ?</p><div class="deux"><button type="button" data-go="main">En main propre</button><button type="button" data-go="lrar">En recommandé</button></div>';
+    else if (s.etape === "main_remise") c = '<p class="vide" style="margin:10px 0 6px">Le salarié a-t-il signé « reçu en main propre » ?</p><div class="deux"><button type="button" data-go="signe">Oui, signée</button><button type="button" data-go="refus">Il refuse de signer</button></div>' +
+      '<div class="champs" data-refus hidden>' + date("dRefus", "Date du refus") + '<label>Témoin (facultatif)<input data-x="temoin"></label><div class="un pleine" style="grid-column:1/-1"><button type="button" class="p" data-go="refusOk">Valider le refus : passer au recommandé</button></div></div>';
+    else if (s.etape === "inserer_signee") c = '<div class="champs">' + fic("Photo de la lettre signée") + date("d", "Date de remise") + '</div><div class="un"><button type="button" class="p" data-go="ins">Ranger la lettre signée</button></div>';
+    else if (s.etape === "inserer_depot") c = (s.refus ? '<p class="vide" style="margin:10px 0 0">Refus de signer le ' + ech(dateLongue(s.refus.date)) + (s.refus.temoin ? ", témoin : " + ech(s.refus.temoin) : "") + ". Envoyez la lettre en recommandé avec accusé de réception.</p>" : "") +
+      '<div class="champs">' + fic("Photo de l'avis de dépôt (reçu de La Poste)") + '<label>N° du recommandé<input data-x="num" placeholder="1A 123 456 7890 1"></label>' + date("d", "Date d'envoi") + '</div><div class="un"><button type="button" class="p" data-go="ins">Ranger l\'avis de dépôt</button></div>';
+    else if (s.etape === "arrivee") c = '<p class="vide" style="margin:10px 0 6px">Recommandé n° <b>' + ech((s.lrar && s.lrar.numero) || "?") + "</b>, envoyé le " + ech(dateLongue(s.lrar && s.lrar.envoi)) +
+      (s.lrar && s.lrar.numero ? ' · <a href="https://www.laposte.fr/outils/suivre-vos-envois?code=' + encodeURIComponent(String(s.lrar.numero).replace(/\s/g, "")) + '" target="_blank" rel="noopener">suivre sur laposte.fr</a>' : "") + ". Où en est-il ?</p>" +
+      '<div class="un"><button type="button" data-go="ar">Accusé de réception reçu</button></div>' + (s.avisPassage ? "" : '<div class="un"><button type="button" data-go="passage">Avis de passage : salarié absent</button></div>') +
+      '<div class="un"><button type="button" data-go="retour">Revenu non réclamé</button></div>';
+    else if (s.etape === "inserer_ar") c = '<div class="champs">' + fic("Photo de l'accusé de réception signé") + date("d", "Date de réception, sur l'accusé") + '</div><div class="un"><button type="button" class="p" data-go="ins">Ranger l\'accusé de réception</button></div>';
+    else if (s.etape === "inserer_avis_passage") c = '<div class="champs">' + fic("Photo de l'avis de passage, ou capture du suivi") + date("d", "Date de première présentation") + '</div><div class="un"><button type="button" class="p" data-go="ins">Ranger l\'avis de passage</button></div>';
+    else if (s.etape === "inserer_enveloppe") c = '<p class="vide" style="margin:10px 0 0">Gardez l\'enveloppe <b>fermée</b> : c\'est la preuve. La lettre compte comme remise à la date de la première présentation.</p><div class="champs">' +
+      fic("Photo de l'enveloppe revenue") + date("d", "Date de première présentation", s.date_presentation) + '</div><div class="un"><button type="button" class="p" data-go="ins">Ranger l\'enveloppe</button></div>';
+    else c = '<p class="vide" style="margin:6px 0 0">Remise le <b>' + ech(dateLongue(s.date_remise)) + "</b>" + (s.lrar && s.lrar.numero ? ", recommandé n° " + ech(s.lrar.numero) : "") + ".</p>";
+    h += c;
+    if (s.pieces.length) h += '<div class="pieces">Dans son coffre-fort :<br>' + s.pieces.map(function (p) { return "- " + ech(p); }).join("<br>") + "</div>";
+    if (s.hist.length) h += '<button type="button" class="retour-etape" data-go="defaire">Revenir à l\'étape précédente</button>';
+    return h + '<p class="msg" data-msg hidden></p></div>';
+  }
+
+  function brancherLettres(P) {
+    Array.prototype.forEach.call(main.querySelectorAll(".lettre"), function (box) {
+      var l = box.getAttribute("data-l");
+      function x(id) { return box.querySelector('[data-x="' + id + '"]'); }
+      function dire(t, ok) { var m = box.querySelector("[data-msg]"); if (m) { m.hidden = false; m.className = "msg " + (ok ? "ok" : "non"); m.textContent = t; } }
+      function passer(etape, maj) {
+        var s = suivi(P, l); s.hist.push(s.etape); s.etape = etape; if (maj) maj(s); s.maj = iso(aujourdhui());
+        auRegistre(P); garder(P); peindre();
+      }
+      function inserer(quoi, etape, maj) {
+        var f = x("fic") && x("fic").files[0], d = x("d") ? x("d").value : iso(aujourdhui());
+        if (!f) { dire("Choisissez la photo ou le fichier."); return; }
+        if (!d) { dire("Indiquez la date."); return; }
+        dire("Rangement…", true);
+        ranger(P, l, f, quoi, d).then(function (nom) {
+          passer(etape, function (s) { if (nom) s.pieces.push(nom); if (maj) maj(s, d); });
+        }, function () { dire("Le document n'a pas pu être rangé sur cet appareil."); });
+      }
+      Array.prototype.forEach.call(box.querySelectorAll("[data-dec]"), function (b) {
+        b.addEventListener("click", function () { P.decision = b.getAttribute("data-dec"); garder(P); peindre(); });
+      });
+      Array.prototype.forEach.call(box.querySelectorAll("[data-go]"), function (b) {
+        b.addEventListener("click", function () {
+          var g = b.getAttribute("data-go"), s = suivi(P, l);
+          if (g === "ecrire") return ecrireLettre(P, l);
+          if (g === "main") return passer("main_remise", function (s) { s.mode = "main"; });
+          if (g === "lrar") return passer("inserer_depot", function (s) { s.mode = "lrar"; });
+          if (g === "signe") return passer("inserer_signee");
+          if (g === "refus") { var r = box.querySelector("[data-refus]"); if (r) r.hidden = false; return; }
+          if (g === "refusOk") { var dr = x("dRefus").value || iso(aujourdhui()), tm = net(x("temoin").value);
+            return passer("inserer_depot", function (s) { s.refus = { date: dr, temoin: tm }; s.mode = "lrar"; }); }
+          if (g === "ar") return passer("inserer_ar");
+          if (g === "passage") return passer("inserer_avis_passage");
+          if (g === "retour") return passer("inserer_enveloppe");
+          if (g === "defaire") { s.etape = s.hist.pop() || "a_remettre"; s.maj = iso(aujourdhui()); garder(P); peindre(); return; }
+          if (g === "ins") {
+            if (s.etape === "inserer_signee") return inserer("lettre signée", "signee", function (s, d) { s.date_remise = d; });
+            if (s.etape === "inserer_depot") {
+              var num = net(x("num") && x("num").value); if (!num) { dire("Indiquez le numéro du recommandé."); return; }
+              return inserer("avis de dépôt du recommandé n° " + num, "arrivee", function (s, d) { s.lrar = { numero: num, envoi: d }; s.date_envoi = d; });
+            }
+            if (s.etape === "inserer_ar") return inserer("accusé de réception", "recue", function (s, d) { s.date_remise = d; });
+            if (s.etape === "inserer_avis_passage") return inserer("avis de passage", "arrivee", function (s, d) { s.date_presentation = d; s.avisPassage = true; });
+            if (s.etape === "inserer_enveloppe") return inserer("enveloppe revenue non réclamée", "notifiee", function (s, d) { s.date_presentation = d; s.date_remise = d; });
+          }
+        });
+      });
+    });
+  }
+
+  /* ─────────────────────── les écrans ─────────────────────── */
+  function ecranListe() {
+    var L = Object.keys(toutes()).map(function (k) { return toutes()[k]; }).filter(function (P) { return P && (!SID || P.sal === SID); })
+      .sort(function (a, b) { return String(b.cree).localeCompare(String(a.cree)); });
+    var enCours = L.filter(function (P) { return P.statut !== "archivee"; }), arch = L.filter(function (P) { return P.statut === "archivee"; });
+    function carte(P) {
+      var r = resume(P), T = TYPES[P.type];
+      return '<button type="button" class="proc" data-p="' + ech(P.id) + '" data-s="' + ech(P.sal) + '"><span class="t"><b>' + ech(T.titre) + (SID ? "" : " · " + ech(P.nom)) + "</b><small>" +
+        ech(["faits du " + jj(P.faits), P.eDate ? "entretien le " + jj(P.eDate) : ""].filter(Boolean).join(" · ")) + '</small><span class="badge ' + r[1] + '">' + ech(r[0]) + '</span></span><span class="ch">&rsaquo;</span></button>';
+    }
+    main.innerHTML = '<p class="intro">' + (SAL ? "Les procédures de " + ech(SAL.nom) + ". Chaque lettre s'écrit dans Gérer, déjà remplie, puis sa remise se suit ici jusqu'à la preuve." : "Toutes les procédures en cours.") + "</p>" +
+      (SAL ? '<a class="gros" href="procedures.html?s=' + encodeURIComponent(SID) + '&nouveau=1">Engager une procédure</a>' : "") +
+      (enCours.length ? enCours.map(carte).join("") : '<p class="vide">Aucune procédure en cours.</p>') +
+      (arch.length ? '<details class="bloc"><summary style="cursor:pointer;font-weight:700">Archivées (' + arch.length + ")</summary>" + arch.map(carte).join("") + "</details>" : "") +
+      '<a class="gros b2" href="sanctions.html">Le registre des sanctions</a>';
+    Array.prototype.forEach.call(main.querySelectorAll("[data-p]"), function (b) {
+      b.addEventListener("click", function () { aller("s=" + encodeURIComponent(b.getAttribute("data-s")) + "&p=" + encodeURIComponent(b.getAttribute("data-p"))); });
+    });
+  }
+
+  function ecranNouvelle() {
+    var auj = iso(aujourdhui()), type = "avert", regles = [];
+    var opt = REGLES.map(function (g) { return '<optgroup label="' + ech(g.g) + '">' + g.l.map(function (r) { return '<option value="' + ech(r[1]) + '">' + ech(r[0]) + "</option>"; }).join("") + "</optgroup>"; }).join("") +
+      '<optgroup label="Autre"><option value="__autre__">Autre règle, à écrire</option></optgroup>';
+    main.innerHTML = '<p class="intro">Nouvelle procédure pour <b>' + ech(SAL.nom) + "</b>.</p>" +
+      '<section class="bloc"><h2>Quelle procédure ?</h2><div class="types">' + Object.keys(TYPES).map(function (k) {
+        return '<button type="button" data-t="' + k + '">' + ech(TYPES[k].titre) + "<small>" + ech(TYPES[k].sous) + "</small></button>"; }).join("") + "</div></section>" +
+      '<section class="bloc"><h2>Les faits</h2><div class="champs">' +
+      '<label>Date des faits<input type="date" id="n-faits"></label><label>Connus de vous le<input type="date" id="n-conn"></label>' +
+      '<label class="pleine">Ce qui s\'est passé<textarea id="n-recit" placeholder="Le 3 décembre 2026, vous avez pris la route sans insérer votre carte conducteur..."></textarea></label>' +
+      '<label class="pleine">Règle non respectée (une ou plusieurs)<select id="n-regle"><option value="">Choisir une règle</option>' + opt + "</select></label>" +
+      '<label class="pleine" id="n-autre-l" hidden>Autre règle<input id="n-autre" placeholder="le respect de ..."></label></div><div class="regles" id="n-regles"></div></section>' +
+      '<section class="bloc" id="n-ent" hidden><h2>L\'entretien préalable</h2><div class="champs">' +
+      '<label>Convocation remise<select id="n-remise"><option value="recommande">en recommandé</option><option value="main">en main propre</option></select></label>' +
+      '<label>Date de l\'entretien<input type="date" id="n-edate"></label>' +
+      '<label>Heure<select id="n-eheure">' + HEURES.map(function (x) { return '<option value="' + ech(x) + '">' + ech(x || "Choisir") + "</option>"; }).join("") + "</select></label>" +
+      '<label id="n-mpc-l" hidden>Mise à pied conservatoire<select id="n-mpc"><option value="non">Non</option><option value="oui">Oui</option></select></label>' +
+      '<label class="pleine">Lieu<input id="n-elieu" value="' + ech(LIEU) + '"></label></div>' +
+      '<p class="vide" style="margin:8px 0 0">La date d\'entretien peut se fixer plus tard, sur la procédure.</p></section>' +
+      '<button type="button" class="gros" id="n-go">Enregistrer et écrire la lettre</button><p class="msg non" id="n-msg" hidden></p>';
+    function peindreType() {
+      Array.prototype.forEach.call(main.querySelectorAll("[data-t]"), function (b) { b.classList.toggle("on", b.getAttribute("data-t") === type); });
+      document.getElementById("n-ent").hidden = !TYPES[type].entretien;
+      document.getElementById("n-mpc-l").hidden = type !== "faute";
+    }
+    function peindreRegles() {
+      document.getElementById("n-regles").innerHTML = regles.map(function (r, i) {
+        return '<div class="regle"><span>' + ech(r.t) + '</span><button type="button" data-r="' + i + '">Retirer</button></div>'; }).join("");
+    }
+    main.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-t],[data-r]") : null; if (!b) return;
+      if (b.hasAttribute("data-t")) { type = b.getAttribute("data-t"); peindreType(); }
+      else { regles.splice(+b.getAttribute("data-r"), 1); peindreRegles(); }
+    });
+    document.getElementById("n-regle").addEventListener("change", function () {
+      var v = this.value; this.value = "";
+      if (v === "__autre__") { document.getElementById("n-autre-l").hidden = false; document.getElementById("n-autre").focus(); return; }
+      if (v && !regles.some(function (r) { return r.t === v; })) { regles.push({ t: v }); peindreRegles(); }
+    });
+    document.getElementById("n-autre").addEventListener("change", function () {
+      var v = net(this.value); if (v) { regles.push({ t: v }); this.value = ""; peindreRegles(); }
+    });
+    document.getElementById("n-go").addEventListener("click", function () {
+      function val(id) { return net(document.getElementById(id).value); }
+      var m = document.getElementById("n-msg"), manque = [];
+      if (!val("n-faits")) manque.push("la date des faits");
+      if (!val("n-conn")) manque.push("la date à laquelle vous en avez eu connaissance");
+      if (!val("n-recit")) manque.push("ce qui s'est passé");
+      if (manque.length) { m.hidden = false; m.textContent = "Il manque " + manque.join(", ") + "."; return; }
+      var P = { id: "p" + Date.now().toString(36), sal: SID, nom: SAL.nom, type: type, cree: auj, faits: val("n-faits"), connaissance: val("n-conn"),
+        recit: val("n-recit"), regles: regles.slice(), statut: "en-cours", lettres: {} };
+      if (TYPES[type].entretien) { P.remise = val("n-remise"); P.eDate = val("n-edate"); P.eHeure = val("n-eheure"); P.eLieu = val("n-elieu"); }
+      if (type === "faute") P.mpc = val("n-mpc");
+      garder(P);
+      /* Le retour depuis Gérer ramène à la procédure, pas au formulaire. */
+      try { history.replaceState(null, "", "procedures.html?s=" + encodeURIComponent(SID) + "&p=" + encodeURIComponent(P.id)); } catch (e) {}
+      ecrireLettre(P, TYPES[type].lettres[0]);
+    });
+    peindreType();
+  }
+
+  function ecranProcedure(P) {
+    var T = TYPES[P.type], D = delais(P);
+    var h = '<p class="intro"><b>' + ech(T.titre) + "</b> · " + ech(P.nom) + "<br>Faits du " + ech(dateLongue(P.faits)) + ", connus le " + ech(dateLongue(P.connaissance)) + ".</p>";
+    h += D.alertes.map(function (a) { return '<div class="alerte">' + ech(a) + "</div>"; }).join("");
+    h += '<section class="bloc"><h2>Les délais</h2><div class="delais">' + D.L.map(function (d) {
+      return '<div class="delai' + (d[3] ? " r" : "") + '"><span>' + ech(d[0]) + '<br><small>' + ech(d[2]) + "</small></span><b>" + ech(d[1]) + "</b></div>"; }).join("") + "</div></section>";
+    if (T.entretien) h += '<section class="bloc"><h2>L\'entretien préalable</h2><div class="champs">' +
+      '<label>Date<input type="date" data-e="eDate" value="' + ech(P.eDate || "") + '"></label>' +
+      '<label>Heure<select data-e="eHeure">' + HEURES.map(function (x) { return '<option value="' + ech(x) + '"' + (x === (P.eHeure || "") ? " selected" : "") + ">" + ech(x || "Choisir") + "</option>"; }).join("") + "</select></label>" +
+      '<label class="pleine">Lieu<input data-e="eLieu" value="' + ech(P.eLieu || LIEU) + '"></label></div>' +
+      '<p class="vide" style="margin:8px 0 0">Changer la date ici change aussi la lettre : rouvrez-la dans Gérer avant de l\'envoyer.</p></section>';
+    h += '<section class="bloc"><h2>Les lettres et leur remise</h2>' + T.lettres.map(function (l) { return lettreHtml(P, l); }).join("") + "</section>";
+    h += '<section class="bloc"><h2>Ce qui est reproché</h2><p style="margin:0;white-space:pre-wrap;font-size:15px;line-height:1.5">' + ech(griefs(P)) + "</p></section>";
+    if (P.registre) h += '<p class="vide">Portée au registre des sanctions. <a href="sanctions.html">Ouvrir le registre</a></p>';
+    h += '<div class="bas"><button type="button" id="p-arch">' + (P.statut === "archivee" ? "Désarchiver" : "Archiver") + '</button><button type="button" class="suppr" id="p-suppr">Supprimer</button></div>';
+    main.innerHTML = h;
+    Array.prototype.forEach.call(main.querySelectorAll("[data-e]"), function (el) {
+      el.addEventListener("change", function () { P[el.getAttribute("data-e")] = el.value; garder(P); peindre(); });
+    });
+    brancherLettres(P);
+    document.getElementById("p-arch").addEventListener("click", function () { P.statut = P.statut === "archivee" ? "en-cours" : "archivee"; garder(P); peindre(); });
+    var sup = document.getElementById("p-suppr");
+    sup.addEventListener("click", function () {
+      if (sup.getAttribute("data-ok") !== "1") { sup.setAttribute("data-ok", "1"); sup.textContent = "Toucher encore pour supprimer"; return; }
+      oter(P.id); aller("s=" + encodeURIComponent(P.sal));
+    });
+  }
+
+  function peindre() {
+    var titre = document.getElementById("titre-page");
+    if (PID) {
+      var P = toutes()[PID];
+      if (!P) { main.innerHTML = '<p class="vide">Cette procédure n\'existe plus.</p>'; return; }
+      if (titre) titre.textContent = P.nom;
+      return ecranProcedure(P);
+    }
+    if (SID && !SAL) { main.innerHTML = '<p class="vide">Ce salarié n\'est pas au registre du personnel.</p>'; return; }
+    if (titre && SAL) titre.textContent = SAL.nom;
+    if (SAL && Q.get("nouveau")) return ecranNouvelle();
+    ecranListe();
+  }
+  peindre();
+  /* Une procédure tenue sur un autre appareil arrive par le partage. */
+  window.addEventListener("storage", function (e) { if ((!e.key || e.key === CLE) && !Q.get("nouveau")) peindre(); });
+
+  window.Procedures = { TYPES: TYPES, resume: resume, toutes: toutes };
+})(window, document);

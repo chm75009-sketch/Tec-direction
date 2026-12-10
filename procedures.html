@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=988290a5"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=d9b07d3a"></script>
+<script src="verrou.js?v=7432a11c"></script>
+<title>Procédures disciplinaires</title>
+<meta name="theme-color" content="#1c2126">
+<!--
+  LES PROCÉDURES DISCIPLINAIRES, SALARIÉ PAR SALARIÉ (10 décembre 2026).
+
+  Demande du 9 décembre 2026 : relier la fiche du salarié aux courriers de
+  sanction, « comme pour Nomos-Haccp.fr », où le dossier du personnel tient
+  les procédures, leurs lettres et le suivi de leur remise. Les lettres ne sont
+  pas réécrites ici : ce sont celles de Gérer (avertissement, mise à pied
+  disciplinaire, mise à pied conservatoire, licenciement pour faute), avec
+  leurs contrôles. Cette page les ouvre déjà remplies pour le salarié, puis
+  suit chaque lettre jusqu'à sa remise : en main propre, signée ou refusée, ou
+  en recommandé, du dépôt à l'accusé de réception, à l'avis de passage ou au
+  pli revenu. Chaque pièce photographiée va dans le coffre-fort du salarié.
+  Quand la lettre qui prononce la sanction est remise, la sanction est portée
+  au registre des sanctions, à la date de remise.
+
+  Les délais affichés, et les textes lus au relais Légifrance le 10 décembre
+  2026 :
+    L. 1332-4  LEGIARTI000006901450  deux mois à compter du jour où
+               l'employeur a eu connaissance des faits pour engager les
+               poursuites ;
+    L. 1332-2  LEGIARTI000025560074  la sanction ne peut intervenir moins de
+               deux jours ouvrables, ni plus d'un mois après le jour fixé pour
+               l'entretien ;
+    L. 1232-2  LEGIARTI000006901000  l'entretien préalable au licenciement ne
+               peut avoir lieu moins de cinq jours ouvrables après la
+               présentation de la lettre recommandée ou la remise en main
+               propre de la convocation ;
+    L. 1332-3  LEGIARTI000006901449  la mise à pied conservatoire n'empêche
+               pas la procédure de L. 1332-2.
+  Les jours ouvrables sont tous les jours sauf le dimanche et les jours fériés
+  (jours-feries.js).
+-->
+<link rel="stylesheet" href="style.css?v=f53b7146">
+<script src="droits.js?v=9e3215c6"></script>
+<script src="flotte.js?v=7b96f189"></script>
+<script src="base-documents.js?v=b1f7a781"></script>
+<script src="jours-feries.js?v=5cf525b6"></script>
+<script src="barre.js?v=7bc4ca62"></script>
+<script src="installer.js?v=9fa48eb1"></script>
+<style>
+  main.wrap{max-width:600px;padding-bottom:var(--e7)}
+  [hidden]{display:none !important}
+  .intro{margin:14px 2px 0;font-size:15px;line-height:1.5;color:var(--texte-2)}
+  .bloc{background:var(--surface);border:1px solid var(--filet);border-radius:16px;padding:14px;margin:14px 0 0}
+  .bloc h2{margin:0 0 8px;font:700 16.5px/1.25 system-ui;color:var(--accent)}
+  .bloc h3{margin:14px 0 6px;font:700 15px/1.3 system-ui;color:var(--texte)}
+  .gros{display:block;width:100%;min-height:52px;margin:14px 0 0;border-radius:14px;border:0;background:var(--accent);color:#fff;font:700 16px system-ui;cursor:pointer;text-align:center;text-decoration:none;line-height:52px}
+  .gros.b2{background:var(--surface);color:var(--accent);border:1.5px solid var(--accent);line-height:49px}
+  .proc{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--filet);border-radius:14px;
+    padding:13px 14px;margin:10px 0 0;color:var(--texte);font:inherit;cursor:pointer;min-height:0}
+  .proc .t{flex:1;min-width:0}
+  .proc b{display:block;font:700 16px/1.3 system-ui}
+  .proc small{display:block;font-size:13.5px;color:var(--texte-2);margin-top:2px}
+  .proc .ch{flex:none;font-size:22px;color:#9aa2ad}
+  .badge{display:inline-block;margin-top:5px;padding:3px 9px;border-radius:999px;font:600 12.5px/1.5 system-ui}
+  .badge.o{background:var(--ambre-clair);color:var(--ambre)}.badge.v{background:var(--vert-clair);color:var(--vert)}
+  .badge.r{background:var(--rouge-clair);color:var(--rouge)}.badge.g{background:var(--creux);color:var(--texte-2)}
+  .types{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .types button{display:block;width:100%;min-height:0;margin:0;padding:12px 10px;border-radius:12px;border:1.5px solid var(--filet);background:#fff;
+    color:var(--texte);font:700 15px/1.25 system-ui;text-align:left;cursor:pointer}
+  .types button small{display:block;font:400 12.5px/1.3 system-ui;color:var(--texte-2);margin-top:3px}
+  .types button.on{border-color:var(--accent);background:var(--accent-clair)}
+  .champs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0}
+  .champs label{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--texte-2)}
+  .champs label.pleine{grid-column:1 / -1}
+  .champs input,.champs select,.champs textarea{min-height:46px;padding:8px 10px;border:1px solid var(--filet);border-radius:10px;font:16px system-ui;background:#fff;color:var(--encre);width:100%;box-sizing:border-box;font-family:inherit}
+  .champs textarea{min-height:96px;line-height:1.45}
+  .regles{display:flex;flex-direction:column;gap:6px;margin:8px 0 0}
+  .regle{display:flex;align-items:center;gap:8px;background:var(--accent-clair);border-radius:10px;padding:8px 10px;font-size:14.5px}
+  .regle span{flex:1;min-width:0}
+  .regle button{flex:none;width:auto;min-height:30px;margin:0;padding:0 10px;border-radius:8px;border:1px solid var(--filet);background:#fff;color:var(--texte-2);font:13px system-ui}
+  .delais{display:flex;flex-direction:column;gap:6px}
+  .delai{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--filet);font-size:14.5px}
+  .delai:last-child{border:0}
+  .delai span{color:var(--texte-2)}.delai b{text-align:right}
+  .delai.r b{color:var(--rouge)}
+  .alerte{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--rouge-clair);color:var(--rouge);font-size:14.5px;line-height:1.45}
+  .lettre{border:1px solid var(--filet);border-radius:14px;padding:12px;margin:12px 0 0}
+  .lettre.finie{border-color:#9fd5b2;background:#f3fbf6}
+  .lettre .tt{font:700 15.5px/1.3 system-ui;color:var(--texte)}
+  .lettre .et{font:600 14px/1.4 system-ui;margin:4px 0 8px}
+  .lettre .et.o{color:var(--ambre)}.lettre .et.v{color:var(--vert)}.lettre .et.r{color:var(--rouge)}
+  .deux{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 0}
+  .deux button,.un button{display:block;width:100%;min-height:46px;margin:0;border-radius:12px;border:1px solid var(--accent);background:var(--surface);color:var(--accent);font:600 14.5px system-ui;cursor:pointer;padding:6px}
+  .un{margin:8px 0 0}
+  .deux button.p,.un button.p{background:var(--accent);color:#fff}
+  .pieces{margin:8px 0 0;font-size:13.5px;color:var(--texte-2);line-height:1.5}
+  .retour-etape{margin:8px 0 0;width:auto;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--filet);background:#fff;color:var(--texte-2);font:13px system-ui}
+  .msg{margin:8px 2px 0;font-size:14px}
+  .msg.non{color:var(--rouge)}.msg.ok{color:var(--vert)}
+  .bas{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0 0}
+  .bas button{min-height:44px;margin:0;border-radius:12px;border:1px solid var(--filet);background:#fff;color:var(--texte-2);font:600 14px system-ui}
+  .bas button.suppr{color:var(--rouge)}
+  .vide{color:var(--texte-2);font-size:14.5px;margin:10px 2px 0}
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <p class="marque" id="titre-page">Procédures disciplinaires</p>
+    <div class="outils">
+      <a href="salaries.html">Salariés</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main"></main>
+
+<script src="profil.js?v=4c39503f"></script>
+<script src="procedures.js?v=149d1e5a"></script>
+</body>
+</html>
