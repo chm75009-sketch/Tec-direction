@@ -763,9 +763,10 @@
   /* LA PAGE DU SALARIÉ (26 novembre 2026), d'après le schéma dessiné et
      validé ce jour-là : sa Fiche, son Dossier, son Suivi tachygraphe, ses
      Échéances. Chaque chose n'y est qu'une fois. */
-  /* Les parties ouvertes restent ouvertes au retour d'une rubrique. */
-  var OUVERTES = {};
-  try { OUVERTES = JSON.parse(sessionStorage.getItem("salarie-parties") || "{}") || {}; } catch (e) { OUVERTES = {}; }
+  /* LES PARTIES SE REPLIENT (10 décembre 2026). Demande de ce jour : « quand
+     on déplie et on quitte, en revenant il faut que ce soit plié ». Rien
+     n'est plus gardé ouvert : la fiche revient toujours repliée. */
+  try { sessionStorage.removeItem("salarie-parties"); } catch (e) {}
   function peindreFiche(p) {
     var ini = p.nom.split(/\s+/).map(function (x) { return x.charAt(0); }).slice(0, 2).join("").toUpperCase();
     /* UN ANCIEN SALARIÉ (28 novembre 2026) : sa fiche et son coffre fort, en
@@ -802,7 +803,7 @@
        et ce qui demande l'attention ; on la touche pour l'ouvrir. */
     var pu = function (c, t) { return '<span class="puce ' + c + '">' + ech(t) + '</span>'; };
     var part = function (cle, titre, resume, corps) {
-      return '<details class="part p-' + cle + '" data-part="' + cle + '"' + (OUVERTES[cle] ? " open" : "") + '>' +
+      return '<details class="part p-' + cle + '" data-part="' + cle + '"' + "" + '>' +
         '<summary><h2>' + ech(titre) + '</h2>' + (resume || "") + '<i class="fl"></i></summary>' + corps + '</details>';
     };
     var etatF = ef === "vert" ? ["v", "validée"] : (ef === "orange" ? ["o", "à valider"] : ["r", "pas remplie"]);
@@ -860,12 +861,6 @@
     var n = (h.match(/<details class="part/g) || []).length;
     h = h.replace('<details class="part p-fiche"', '<div class="org-cols n' + n + '"><details class="part p-fiche"') + '</div>';
     $("fiche").innerHTML = h;
-    Array.prototype.forEach.call($("fiche").querySelectorAll("details.part"), function (d) {
-      d.addEventListener("toggle", function () {
-        OUVERTES[d.getAttribute("data-part")] = d.open;
-        try { sessionStorage.setItem("salarie-parties", JSON.stringify(OUVERTES)); } catch (e) {}
-      });
-    });
   }
 
   /* TROIS ÉCRANS : le choix roulant ou non roulant, la liste du groupe, la
