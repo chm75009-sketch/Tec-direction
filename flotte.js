@@ -222,6 +222,10 @@
       opts: [["", "- à préciser -"], ["oui", "Oui"], ["non", "Non"]] },
     { c: "marque", lib: "Marque et modèle", t: "text" },
     { c: "conducteur", lib: "Chauffeur attitré", t: "salarie" },
+    /* LE DOUBLE DE CLÉ (10 décembre 2026). Demande de ce jour : que le chef de
+       parc sache, camion par camion, s'il a le double de la clé. */
+    { c: "doubleCle", lib: "Double de clé", t: "select",
+      opts: [["", "- à préciser -"], ["oui", "Oui, nous avons le double"], ["non", "Non, pas de double"]] },
     { c: "mec", lib: "1re mise en circulation", t: "date" },
     { c: "km", lib: "Kilométrage", t: "num" },
     { c: "kmLe", lib: "Relevé le", t: "date" },
@@ -525,9 +529,42 @@
     Object.keys(A).forEach(function (id) { if (!vus[id]) J.noter("Véhicule retiré", net(A[id].immat), id); });
   }
   function immatJ(v) { return net(v.immat) || "sans immatriculation"; }
+  /* LES VÉHICULES RETIRÉS SONT ARCHIVÉS (10 décembre 2026). Demande de ce
+     jour : un véhicule retiré doit pouvoir être récupéré en cas d'erreur.
+     Tout véhicule qui sort de la liste, par « Retirer ce véhicule », « Vider
+     la flotte » ou l'annulation d'une importation, est rangé ici avec sa
+     fiche entière, la date et qui l'a retiré ; « Remettre dans le parc » le
+     fait revenir. L'archive voyage avec le parc. */
+  var CLE_RETIRES = "flotte-vehicules-retires";
+  function retires() { var R = lire(CLE_RETIRES, []); return Array.isArray(R) ? R : []; }
+  function archiver(avant, apres) {
+    var ici = {}; (apres || []).forEach(function (v) { if (v && v.id) ici[v.id] = 1; });
+    var partis = (avant || []).filter(function (v) { return v && v.id && !ici[v.id]; });
+    if (!partis.length) return;
+    var qui = ""; try { qui = window.ParcCommun ? window.ParcCommun.qui() : ""; } catch (e) {}
+    var R = retires(), le = new Date().toISOString();
+    /* Chaque retrait a son identifiant : deux appareils qui retirent chacun
+       un camion gardent les deux au partage (synchro.js, mode « liste »). */
+    partis.forEach(function (v) { R.unshift({ id: v.id + "@" + le, v: v, le: le, qui: qui }); });
+    garder(CLE_RETIRES, R.slice(0, 300));
+  }
+  function remettre(i) {
+    var R = retires(), x = R[i]; if (!x || !x.v) return false;
+    var S = vehiculesBruts();
+    if (S.some(function (v) { return v.id === x.v.id; })) { R.splice(i, 1); garder(CLE_RETIRES, R); return true; }
+    var v = JSON.parse(JSON.stringify(x.v));
+    /* Le chauffeur a perdu ce camion au retrait : il ne le retrouve pas
+       sans qu'on le lui rende sur la fiche. */
+    v.conducteur = "";
+    R.splice(i, 1); garder(CLE_RETIRES, R);
+    S.push(v); ecrireVehicules(S);
+    try { if (window.ParcCommun) window.ParcCommun.noter("Véhicule remis dans le parc", net(v.immat), v.id); } catch (e) {}
+    return true;
+  }
   function ecrireVehicules(L) {
     var avant = null; try { avant = JSON.parse(window.localStorage.getItem(CLE_V) || "null"); } catch (e) { avant = null; }
     if (avant && JSON.stringify(avant) === JSON.stringify(L)) return;
+    try { archiver(avant || [], L); } catch (e) {}
     garder(CLE_V, L);
     try { journaliser(avant || [], L); } catch (e) {}
   }
@@ -1008,7 +1045,7 @@
   var SECTIONS_V = {
     infos: [
       { k: "ident", titre: "Identification", fixe: true,
-        champs: ["immat", "genre", "carrosserie", "ptac", "volume", "interCabotage", "marque", "conducteur"] },
+        champs: ["immat", "genre", "carrosserie", "ptac", "volume", "interCabotage", "marque", "conducteur", "doubleCle"] },
       { k: "chrono", titre: "Chronotachygraphe", ech: ["Chronotachygraphe", "Téléchargement de l'unité embarquée"],
         champs: ["chronoType", "chronoRef", "telecUnite", "telecUniteJours", "chrono", "chronoMois"],
         si: function (v) { return chronoExige(v) || genreIncertain(v); } },
@@ -2589,9 +2626,24 @@
     $("compte").innerHTML = h;
   }
 
+  function rendreRetires() {
+    var z = $("retires"), rp = $("repli-retires"); if (!z || !rp) return;
+    var R = retires();
+    rp.hidden = !R.length;
+    var sm = rp.querySelector("summary"); if (sm) sm.textContent = "Véhicules retirés (" + R.length + ")";
+    var peut = peutSupprimer();
+    z.innerHTML = '<p class="doux">Les véhicules retirés gardent leur fiche entière. ' + (peut ? "« Remettre » les fait revenir dans le parc." : "Seuls T.E.C et le cabinet peuvent les remettre.") + "</p>" +
+      R.map(function (x, i) {
+        var v = x.v || {};
+        return '<div class="ret-l"><span><b>' + ech(net(v.immat) || "sans immatriculation") + "</b> " + ech(net(v.marque)) +
+          "<small>retiré le " + ech(enFrancais(String(x.le || "").slice(0, 10))) + (x.qui ? " par " + ech(x.qui) : "") + "</small></span>" +
+          (peut ? '<button type="button" class="second" data-remettre="' + i + '">Remettre</button>' : "") + "</div>";
+      }).join("");
+  }
   function rendre() {
     if (EMBARQUE) { rendreEmbarque(); return; }
     if (!$("compte")) return;
+    rendreRetires();
     rendreCompte();
     rendreJauge();
     rendreACompleter();
@@ -3009,7 +3061,50 @@
   }
   /* « rendre » : le module des fiches reçues redessine la liste quand il
      vient de ranger une fiche, sans recharger la page. */
-  window.Flotte = { echeances: toutesEcheances, rendre: function () { try { rendre(); } catch (e) {} },
+  /* L'ÉTAT DU PARC EN EXCEL (10 décembre 2026). Demande de ce jour : que le
+     chef de parc ait à tout moment l'état du parc en classeur, véhicule par
+     véhicule, avec toutes ses informations, et le chauffeur quand un
+     véhicule lui est attribué. Les papiers du chauffeur ne sortent que pour
+     qui peut voir les conducteurs. */
+  function valeurExport(ch, v) {
+    var x = v[ch.c]; if (x == null || x === "") return "";
+    if (ch.c === "conducteur") return nomSalarie(x);
+    if (ch.t === "date") return enFrancais(x) || x;
+    if (ch.opts && ch.opts.length) { var l = ""; ch.opts.forEach(function (o) { if (Array.isArray(o) && o[0] === x) l = o[1]; }); return l || x; }
+    return x;
+  }
+  function etatParc() {
+    var L = vehiculesBruts();
+    var voitConducteurs = !window.ParcCommun || window.ParcCommun.conducteursVisibles();
+    var C = CHAMPS_V.filter(function (ch) { return ch.t !== "textarea" || ch.c === "note"; });
+    var CHAUF = [["tel", "Téléphone du chauffeur"], ["permisNum", "Numéro du permis"], ["permisCat", "Catégories du permis"],
+      ["permisFin", "Permis valable jusqu'au"], ["carteCond", "Carte conducteur jusqu'au"], ["carteQualif", "Carte de qualification jusqu'au"],
+      ["fco", "Dernière FCO"], ["visitePermisFin", "Visite médicale du permis jusqu'au"]];
+    var tete = C.map(function (ch) { return ch.lib; }).concat(["Prochaines échéances"])
+      .concat(voitConducteurs ? CHAUF.map(function (c) { return c[1]; }) : []);
+    var lignes = L.map(function (v) {
+      var r = C.map(function (ch) { return String(valeurExport(ch, v)); });
+      r.push(echeancesVehicule(v).filter(function (e) { return e.date; }).map(function (e) { return e.quoi + " : " + enFrancais(e.date); }).join(" ; "));
+      if (voitConducteurs) {
+        var f = net(v.conducteur) ? fiche(v.conducteur) : {};
+        CHAUF.forEach(function (c) { var x = f[c[0]]; r.push(x ? (/^\d{4}-\d{2}-\d{2}$/.test(x) ? enFrancais(x) : String(x)) : ""); });
+      }
+      return r;
+    });
+    return { tete: tete, lignes: lignes };
+  }
+  function exporterEtatParc() {
+    if (!window.TableurExport) return false;
+    var E = etatParc(), ent = "";
+    try { var P = (window.Profil && window.Profil.lire) ? window.Profil.lire() : lire("profil-entreprise", {}); ent = (P && P.denomination) || ""; } catch (e) {}
+    var titre = "État du parc " + ent + ", au " + enFrancais(iso(new Date()));
+    window.TableurExport.telecharger(window.TableurExport.xlsx([{ titre: "État du parc",
+      largeurs: E.tete.map(function (t) { return Math.max(14, Math.min(40, t.length + 4)); }),
+      lignes: [[titre], []].concat([E.tete]).concat(E.lignes) }]), "etat-du-parc-" + iso(new Date()) + ".xlsx");
+    return true;
+  }
+
+  window.Flotte = { echeances: toutesEcheances, etatParc: etatParc, exporterEtatParc: exporterEtatParc, rendre: function () { try { rendre(); } catch (e) {} },
     /* La liste des salariés avec la réponse « roulant » de leur fiche
        (7 décembre 2026). conformite-transport.js la demandait déjà ici, mais
        elle n'était pas donnée : la page des salariés rangeait alors un
@@ -3052,6 +3147,9 @@
       var reste = Object.keys(brouillon).some(function (id) { return brouillonChange(id); });
       if (reste) { e.preventDefault(); e.returnValue = ""; }
     });
+    if ($("v-excel")) $("v-excel").addEventListener("click", function () {
+      if (!exporterEtatParc()) window.alert("L'export Excel n'est pas disponible sur cet appareil.");
+    });
     $("v-ajouter").addEventListener("click", function () {
       if (!peutModifier()) return;
       /* Le véhicule neuf naît en brouillon : il n'existe qu'à « Valider ». */
@@ -3081,7 +3179,7 @@
       if (!n) return;
       if (!confirmerDur("Vider la flotte : retirer les " + n + " véhicule" + (n > 1 ? "s" : "") +
         " de cet appareil ? Les fiches des conducteurs et les pièces déposées sont gardées. " +
-        "Cette action ne se rattrape pas.", "VIDER")) return;
+        "Ils sont rangés dans « Véhicules retirés », d'où chacun peut être remis.", "VIDER")) return;
       brouillon = {};
       ecrireVehicules([]);
       garder(CLE_IMP, null);
@@ -3100,7 +3198,7 @@
       if (!n) return;
       if (!confirmerDur("Retirer les " + n + " véhicule" + (n > 1 ? "s" : "") +
         " ajouté" + (n > 1 ? "s" : "") + " par l'importation du " + enFrancais(der.le) +
-        " ? Cette action ne se rattrape pas.", "ANNULER")) return;
+        " ? Ils sont rangés dans « Véhicules retirés », d'où chacun peut être remis.", "ANNULER")) return;
       ecrireVehicules(reste);
       Object.keys(dedans).forEach(function (i) { delete brouillon[i]; });
       garder(CLE_IMP, null);
@@ -3156,6 +3254,13 @@
         annulerEdition(idn);
         if (neuf) delete ouvert["v" + idn];
         rendre(); return;
+      }
+      var rem = ev.target.closest ? ev.target.closest("[data-remettre]") : null;
+      if (rem) {
+        var R0 = retires(), x0 = R0[+rem.getAttribute("data-remettre")];
+        if (!x0 || !peutSupprimer()) return;
+        if (!window.confirm("Remettre " + (net(x0.v && x0.v.immat) || "ce véhicule") + " dans le parc, avec sa fiche ?")) return;
+        remettre(+rem.getAttribute("data-remettre")); rendre(); return;
       }
       var pph = ev.target.closest ? ev.target.closest("[data-photo-sup]") : null;
       if (pph) {
@@ -3228,8 +3333,8 @@
         var id = s.getAttribute("data-sup");
         var L = vehicules(), v = null;
         L.forEach(function (x) { if (x.id === id) v = x; });
-        if (!confirmerDur("Retirer " + ((v && v.immat) || "ce véhicule") + " du fichier ? Son suivi, " +
-          "ses échéances et ses interventions seront perdus. Cette action ne se rattrape pas.", "SUPPRIMER")) return;
+        if (!confirmerDur("Retirer " + ((v && v.immat) || "ce véhicule") + " du parc ? Il est rangé dans « Véhicules retirés », " +
+          "avec sa fiche entière, et peut y être remis en cas d'erreur.", "SUPPRIMER")) return;
         if (v && v.conducteur) lierVehiculeConducteur(id, "", v.conducteur, true);
         garderVehicules(L.filter(function (x) { return x.id !== id; }));
         delete ouvert["v" + id];

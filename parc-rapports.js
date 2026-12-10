@@ -146,6 +146,11 @@
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";
     $("r-j-veh").addEventListener("change", function () { fJVeh = this.value; nJ = 60; rendre(); });
     $("r-excel").addEventListener("click", excel);
+    /* L'état du parc, véhicule par véhicule (10 décembre 2026). */
+    if ($("r-etat")) $("r-etat").addEventListener("click", function () {
+      var ok = window.Flotte && window.Flotte.exporterEtatParc && window.Flotte.exporterEtatParc();
+      $("r-dit").textContent = ok ? "L'état du parc est téléchargé : une ligne par véhicule, avec son chauffeur." : "L'export Excel n'est pas disponible sur cet appareil.";
+    });
     $("r-pdf").addEventListener("click", function () { window.print(); });
     rendre();
   }

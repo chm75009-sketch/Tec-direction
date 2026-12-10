@@ -173,6 +173,9 @@
        seconde relecture du 10 décembre 2026) : deux appareils qui inscrivent
        chacun une sanction au même salarié gardent les deux. */
     "sanctions-registre": "objet",
+    /* Les véhicules retirés du parc (flotte.js, 10 décembre 2026) : une
+       entrée par retrait, un appareil en retard n'efface pas l'archive. */
+    "flotte-vehicules-retires": "liste",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue
