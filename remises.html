@@ -67,6 +67,7 @@
   .apercu{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--creux);font-size:14px;line-height:1.45;color:var(--texte-2);word-break:break-word}
   .go{display:block;width:100%;min-height:52px;margin:14px 0 0;border-radius:14px;border:0;background:var(--accent);color:#fff;font:700 16.5px system-ui;cursor:pointer}
   .go:disabled{opacity:.45}
+  .go.attend{background:#8a96a8}
   .msg{margin:10px 2px 0;font-size:14.5px;line-height:1.45}
   .msg.ok{color:var(--vert)}.msg.non{color:var(--rouge)}
   .remise{border-top:1px solid var(--filet);padding:12px 0 0;margin:12px 0 0}
@@ -123,7 +124,7 @@
       <div class="gens" id="gens"></div>
     </div></div>
     <div class="apercu" id="apercu" hidden></div>
-    <button type="button" class="go" id="go" disabled>Déposer dans les coffres-forts</button>
+    <button type="button" class="go" id="go">Déposer dans les coffres-forts</button>
     <p class="msg" id="msg" hidden></p>
   </section>
 
@@ -200,11 +201,24 @@
     majBouton();
   }
   function coches() { return tous().filter(function (s) { return COCHES[s.id]; }); }
+  function manques() {
+    var m = [];
+    if (!FICHIERS.length) m.push("les fichiers");
+    if (!$("le").value) m.push("la date de transmission");
+    if (!coches().length) m.push("au moins un salarié coché");
+    return m;
+  }
   function majBouton() {
     var n = coches().length, k = FICHIERS.length;
     $("nb-coches").textContent = n ? "(" + n + " coché" + (n > 1 ? "s" : "") + ")" : "";
-    $("go").disabled = !n || !k || !$("le").value;
-    $("go").textContent = n && k ? "Déposer " + k + " document" + (k > 1 ? "s" : "") + " chez " + n + " salarié" + (n > 1 ? "s" : "") : "Déposer dans les coffres-forts";
+    /* LE BOUTON DIT CE QUI MANQUE (10 décembre 2026). Il restait gris sans un
+       mot quand la date, les fichiers ou les salariés manquaient : relevé le
+       jour même sur le téléphone de l'utilisatrice. Il reste actif, et dit
+       ce qu'il attend. */
+    var manque = manques();
+    $("go").classList.toggle("attend", manque.length > 0);
+    $("go").textContent = manque.length ? "Il manque : " + manque.join(", ")
+      : "Déposer " + k + " document" + (k > 1 ? "s" : "") + " chez " + n + " salarié" + (n > 1 ? "s" : "");
     var ap = $("apercu");
     if (k && $("le").value) {
       ap.hidden = false;
@@ -230,7 +244,10 @@
     var b = e.target.closest ? e.target.closest("[data-x]") : null; if (!b) return;
     FICHIERS.splice(+b.getAttribute("data-x"), 1); peindreFichiers();
   });
+  /* Sur iPhone, le choix d'une date ne prévient parfois qu'à la sortie du
+     champ : on écoute aussi la saisie. */
   $("le").addEventListener("change", peindreGens);
+  $("le").addEventListener("input", peindreGens);
   $("par").addEventListener("change", majBouton);
   $("gens").addEventListener("change", function (e) {
     var c = e.target; if (!c || !c.getAttribute || !c.getAttribute("data-id")) return;
@@ -254,7 +271,14 @@
 
   $("go").addEventListener("click", function () {
     var le = $("le").value, par = $("par").value, G = coches(), F = FICHIERS.slice();
-    if (!le || !G.length || !F.length || !window.Documents) return;
+    var mq = manques();
+    if (mq.length) {
+      dire("Avant de déposer, il manque : " + mq.join(", ") + ".", "non");
+      var cible = !F.length ? $("f").closest("label") : (!le ? $("le") : $("gens"));
+      try { cible.scrollIntoView({ behavior: "smooth", block: "center" }); if (cible === $("le")) cible.focus(); } catch (e) {}
+      return;
+    }
+    if (!window.Documents) return;
     var go = $("go"); go.disabled = true;
     var total = G.length * F.length, fait = 0, poses = 0, deja = 0, rates = [];
     dire("Dépôt en cours : 0 sur " + total + "…");
