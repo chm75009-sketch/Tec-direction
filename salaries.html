@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=f3d2910f"></script>
+<script src="synchro.js?v=fe205f91"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=d9b07d3a"></script>
@@ -110,6 +110,16 @@
   details.acc .at{flex:1;min-width:0}
   details.acc .at b{display:block;font:700 17px/1.25 system-ui;color:var(--accent)}
   details.acc .at > span{display:block;font:400 13.5px/1.35 system-ui;color:var(--texte-2);margin-top:2px}
+  /* Deux volets qui ouvrent une page plutôt qu'une liste : la direction et
+     les documents remis (10 décembre 2026). Même allure que les autres. */
+  a.acc{display:flex;align-items:center;gap:12px;padding:15px 16px;text-decoration:none;color:var(--texte);
+    background:var(--surface);border:1px solid var(--filet);border-radius:16px;margin:12px 0 0}
+  a.acc .ai{font-size:24px;flex:none}
+  a.acc .at{flex:1;min-width:0}
+  a.acc .at b{display:block;font:700 17px/1.25 system-ui;color:var(--accent)}
+  a.acc .at > span{display:block;font:400 13.5px/1.35 system-ui;color:var(--texte-2);margin-top:2px}
+  a.acc::after{content:"\203A";flex:none;font-size:24px;line-height:1;color:#7b838d;margin-right:2px}
+  a.acc:hover{background:var(--accent-clair)}
   details.acc-ech{background:#fff6f5;border-color:#f1c9c5}
   details.acc-ech .at b{color:#8E1B1B}
   .acc-corps{border-top:1px solid #eef0f3;padding:8px 12px 12px;background:#fafbfc}
@@ -247,6 +257,13 @@
       <summary><span class="ai">⏰</span><span class="at"><b>Échéances</b><span id="ech-res"></span></span></summary>
       <div class="acc-corps" id="ech-corps"></div>
     </details>
+    <!-- LA DIRECTION, VISIBLE ICI (10 décembre 2026) : « il faut mettre la
+         direction quelque part pour quand on clique, on voit que c'est qui la
+         direction ». Elle reste à part des salariés, comme demandé le
+         7 décembre, et s'ouvre sur sa page. -->
+    <a class="acc" id="acc-dir" href="direction.html">
+      <span class="ai">👔</span><span class="at"><b>La direction</b><span id="dir-qui">le gérant</span></span>
+    </a>
     <details class="acc" id="acc-sal" data-acc="sal">
       <summary><span class="ai">👥</span><span class="at"><b id="sal-titre">Les salariés</b><span>roulants, non roulants, anciens</span></span></summary>
       <div class="acc-corps">
@@ -262,6 +279,11 @@
         <div id="fiches-recues"></div>
       </div>
     </details>
+    <!-- Les documents transmis au personnel, rangés dans chaque coffre-fort
+         avec leur date (10 décembre 2026). -->
+    <a class="acc" id="acc-remis" href="remises.html">
+      <span class="ai">📄</span><span class="at"><b>Documents remis au personnel</b><span id="remis-res">ranger dans chaque coffre-fort, avec la date de transmission</span></span>
+    </a>
   </section>
 
   <!-- écran 1 : la liste -->
@@ -596,6 +618,17 @@
       return sous("ech-" + g[0], g[1], L.length, L.length ? L.map(ligneEch).join("") : '<p class="acc-rien">Aucune.</p>',
         '<i class="dot ' + g[2] + '"></i>');
     }).join("");
+    /* Qui est la direction, dit sur son volet ; et les remises déjà notées. */
+    (function () {
+      var D = {}; try { D = JSON.parse(localStorage.getItem("direction-entreprise") || "{}") || {}; } catch (e) { D = {}; }
+      var g = D.gerant || {}, pr = profil();
+      var qui = ((g.prenom || "") + " " + (g.nom || "")).trim() || net(pr.responsableNom);
+      var fn = net(g.fonction) || net(pr.responsableQualite) || "gérant";
+      $("dir-qui").textContent = qui ? qui + ", " + fn + (g.recue ? " · fiche remplie le " + jj(g.recue.le) : " · fiche pas remplie") : "le gérant, fiche pas remplie";
+      var R = {}; try { R = JSON.parse(localStorage.getItem("remises-personnel") || "{}") || {}; } catch (e) { R = {}; }
+      var n = Object.keys(R).length;
+      if (n) $("remis-res").textContent = n + " remise" + (n > 1 ? "s" : "") + " notée" + (n > 1 ? "s" : "") + ", rangées dans chaque coffre-fort avec leur date";
+    })();
     /* LA DIRECTION a sa propre page depuis le 7 décembre 2026 (direction.html),
        au-dessus de « Salariés » dans le menu : « ne la mets pas avec les
        salariés mais à part ». */
@@ -687,6 +720,15 @@
       '<span class="t"><b>' + ech(titre) + '</b>' + (sous ? '<span>' + ech(sous) + '</span>' : '') + '</span>' +
       (puce ? '<span class="puce ' + puce[0] + '">' + ech(puce[1]) + '</span>' : '') + '<span class="ch" aria-hidden="true">&rsaquo;</span></a>';
   }
+  function remisesDe(id) {
+    var R = {}; try { R = JSON.parse(localStorage.getItem("remises-personnel") || "{}") || {}; } catch (e) { R = {}; }
+    var L = Object.keys(R).map(function (k) { return R[k]; }).filter(function (r) {
+      return r && (r.qui || []).some(function (q) { return q.id === id; });
+    }).sort(function (a, b) { return a.le < b.le ? 1 : -1; });
+    if (!L.length) return "aucun pour l'instant";
+    var n = L.reduce(function (t, r) { return t + (r.docs || []).length; }, 0);
+    return n + " document" + (n > 1 ? "s" : "") + ", le dernier transmis le " + jj(L[0].le);
+  }
   /* LA PAGE DU SALARIÉ (26 novembre 2026), d'après le schéma dessiné et
      validé ce jour-là : sa Fiche, son Dossier, son Suivi tachygraphe, ses
      Échéances. Chaque chose n'y est qu'une fois. */
@@ -741,7 +783,9 @@
       /* Les heures de ce salarié, pas la page des heures en général
          (27 novembre 2026) : heures.html lit le paramètre s. */
       lien("heures.html?s=" + encodeURIComponent(p.id), "Heures de travail") +
-      lien("mes-documents.html?r=" + encodeURIComponent("salarie-" + p.id), "Coffre fort"));
+      lien("mes-documents.html?r=" + encodeURIComponent("salarie-" + p.id), "Coffre fort") +
+      /* Les documents qu'on lui a transmis, avec leur date (10 décembre 2026). */
+      lien("remises.html?s=" + encodeURIComponent(p.id), "Documents transmis", remisesDe(p.id)));
     if (transport && roulant(p)) {
       var c = "conformite-transport.html?c=" + encodeURIComponent(p.id) + "&e=";
       h += part("tachy", "Suivi de la carte conducteur", p.faits ? pu("o", p.faits + " à traiter") : "",

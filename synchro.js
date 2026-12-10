@@ -153,6 +153,9 @@
     "parc-ordres": "objet",
     "parc-inspections": "objet",
     "parc-journal": "objet",
+    /* Les documents remis au personnel (remises.html, 10 décembre 2026) : une
+       entrée par remise, deux appareils en notent sans s'écraser. */
+    "remises-personnel": "objet",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue
