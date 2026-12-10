@@ -241,8 +241,18 @@ export class Coffre extends Reserve {
   santeCalculee() {
     const n = this.sql.exec("SELECT count(*) AS n, sum(efface) AS r FROM fiche").one();
     const t = this.sql.exec("SELECT coalesce(sum(length(b)), 0) AS t FROM morceau").one();
+    /* Les dates des derniers enregistrements, sans aucun contenu : l'état
+       commun, celui du parc, et les fiches de salariés reçues. */
+    const quand = (cle) => {
+      const L = this.sql.exec("SELECT md FROM fiche WHERE cle = ? AND efface = 0", cle).toArray();
+      try { return L.length ? (JSON.parse(L[0].md) || {}).quand || null : null; } catch (e) { return null; }
+    };
+    const F = this.sql.exec("SELECT md FROM fiche WHERE cle >= 'fiches:depot:' AND cle < 'fiches:depot:\uffff' AND efface = 0").toArray()
+      .map(function (x) { try { return (JSON.parse(x.md) || {}).quand || ""; } catch (e) { return ""; } }).sort();
     return { phase: this.phase(), entrees: n.n, retraits: n.r || 0, octets: t.t,
-      copieFinie: this.reglage("copie") ? new Date(Number(this.reglage("copie"))).toISOString() : null };
+      copieFinie: this.reglage("copie") ? new Date(Number(this.reglage("copie"))).toISOString() : null,
+      etatLe: quand("synchro:etat"), parcLe: quand("synchro:parc:etat"),
+      fichesEnAttente: F.length, fichesDepuisLe10: F.filter(function (q) { return q >= "2026-12-10"; }) };
   }
   lectureDuJour() {
     const j = new Date().toISOString().slice(0, 10);
