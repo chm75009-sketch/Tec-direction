@@ -184,6 +184,13 @@
        identifiant ; le reste du registre (cadre, tenue...) une entrée par
        rubrique. Une ligne retirée volontairement l'est partout. */
     "registre-personnel": "registre",
+    /* LA LISTE DES VÉHICULES, VÉHICULE PAR VÉHICULE (10 décembre 2026).
+       Elle se remplaçait d'un bloc : un camion retiré sur un téléphone resté
+       hors ligne revenait quand ce téléphone se reconnectait, si un autre
+       appareil avait modifié la liste entre-temps. Chaque véhicule est
+       maintenant une entrée, par son identifiant, et la liste garde son
+       ordre, sans limite de nombre. */
+    "flotte-vehicules": "rangee",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue
@@ -218,7 +225,7 @@
     var g = FUSION[k], o = { ordre: [], m: {} };
     if (val === undefined) return null;
     if (val === null) return o;
-    if (g === "liste") {
+    if (g === "liste" || g === "rangee") {
       if (!Array.isArray(val)) return null;
       for (var i = 0; i < val.length; i++) {
         var e = val[i];
@@ -486,6 +493,8 @@
         val.forEach(function (x) { reste[String(x.id)] = 1; });
         Object.keys(e).forEach(function (id) { if (!reste[id]) delete e[id]; });
       }
+    } else if (g === "rangee") {
+      val = gardes.map(function (id) { return m[id]; });
     } else if (g === "registre") {
       val = registreDe(gardes, m);
     } else {
