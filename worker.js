@@ -863,6 +863,11 @@ async function fiches(request, env, chemin) {
       if (!(await jetonDossier(request, env))) return erreurSynchro(403, "jeton", "accès refusé");
       const o = await request.json();
       if (!o || !o.pub || !/^[0-9a-f]{64}$/.test(o.code || "")) return erreurSynchro(400, "requete", "requête invalide");
+      /* UNE CLÉ EN PLACE NE SE REMPLACE PAS (10 décembre 2026). Un appareil qui
+         n'a pas encore reçu la clé pouvait, après une coupure réseau, en créer
+         une seconde : les fiches en attente devenaient illisibles et le lien
+         des salariés était refusé. Seul un remplacement demandé exprès passe. */
+      if (o.remplacer !== true && (await kvLire(env, "fiches:pub"))) return erreurSynchro(409, "deja", "le lien existe déjà");
       await kvEcrire(env, "fiches:pub", JSON.stringify({ pub: o.pub }));
       await kvEcrire(env, "fiches:code", o.code);
       return new Response(null, { status: 204 });

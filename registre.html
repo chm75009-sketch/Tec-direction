@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="synchro.js?v=acae8e44"></script>
+<script src="synchro.js?v=b35c87ea"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
 <script src="sans-cache.js?v=a5285aff"></script>
@@ -466,7 +466,45 @@ DURAND&#9;Sophie&#9;05/02/2026&#9;Comptable&#9;Niveau 4&#9;CDD"></textarea>
   E.salaries = E.salaries || [];       /* la partie « salariés » du registre  */
   E.accueillis = E.accueillis || [];   /* la partie spécifique de L. 1221-13  */
   E.tenue = E.tenue || {};
-  function garder() { try { localStorage.setItem(CLE, JSON.stringify(E)); } catch (e) {} }
+  var BASE_LUE = null;
+  try { BASE_LUE = JSON.parse(localStorage.getItem(CLE) || "null"); } catch (e) { BASE_LUE = null; }
+  /* CE QUI ARRIVE D'AILLEURS PENDANT QUE LA PAGE EST OUVERTE (10 décembre 2026).
+     La page lit le registre à son ouverture, puis le réécrit à chaque saisie.
+     Un salarié ajouté entre-temps sur un autre appareil aurait été effacé par
+     la première saisie faite ici. Avant d'écrire, on relit donc le registre :
+     une ligne arrivée d'ailleurs est gardée, une ligne qu'on n'a pas touchée
+     ici prend sa version la plus récente, et seules les lignes modifiées ou
+     retirées sur cette page partent telles qu'elles sont ici. */
+  var BASE = BASE_LUE && typeof BASE_LUE === "object" ? BASE_LUE : null;
+  function cliche() { try { return JSON.parse(JSON.stringify(E)); } catch (e) { return null; } }
+  function reprendreAilleurs() {
+    var cur = null;
+    try { cur = JSON.parse(localStorage.getItem(CLE) || "null"); } catch (e) { cur = null; }
+    if (!cur || typeof cur !== "object" || !BASE) return;
+    var J = function (x) { return JSON.stringify(x === undefined ? null : x); };
+    ["salaries", "accueillis"].forEach(function (p) {
+      if (!Array.isArray(E[p]) || !Array.isArray(cur[p])) return;
+      var avant = {}, ici = {};
+      (BASE[p] || []).forEach(function (x) { if (x && x.id) avant[x.id] = x; });
+      E[p].forEach(function (x, i) { if (x && x.id) ici[x.id] = i; });
+      cur[p].forEach(function (x) {
+        if (!x || !x.id) return;
+        if (x.id in ici) {
+          var i = ici[x.id];
+          if (avant[x.id] && J(E[p][i]) === J(avant[x.id]) && J(x) !== J(E[p][i])) E[p][i] = x;
+        } else if (!(x.id in avant)) E[p].push(x);
+      });
+    });
+    Object.keys(cur).forEach(function (f) {
+      if (f === "salaries" || f === "accueillis") return;
+      if (J(E[f]) === J(BASE[f]) && J(cur[f]) !== J(E[f])) E[f] = cur[f];
+    });
+  }
+  function garder() {
+    try { reprendreAilleurs(); } catch (e) {}
+    try { localStorage.setItem(CLE, JSON.stringify(E)); } catch (e) {}
+    BASE = cliche();
+  }
 
   /* UNE LIGNE SANS IDENTIFIANT NE SE MODIFIE PAS, ET NE LE DIT PAS.
      Les champs des cartes portent l'identifiant de la ligne ; la saisie cherche
@@ -476,13 +514,29 @@ DURAND&#9;Sophie&#9;05/02/2026&#9;Comptable&#9;Niveau 4&#9;CDD"></textarea>
      lignes-là, tout ce qu'on tapait au registre était perdu sans un mot.
      Relevé le 27 septembre 2026. Chaque ligne reçoit donc un identifiant à
      l'ouverture, une fois pour toutes. */
+  /* L'IDENTIFIANT EST LE MÊME SUR TOUS LES APPAREILS (10 décembre 2026).
+     Le registre se partage désormais ligne par ligne : deux appareils qui
+     ouvrent le registre en même temps doivent donner à une ligne sans
+     identifiant le même, sinon elle serait doublée. Il est tiré du nom, des
+     prénoms, de l'entrée et de la naissance ; un tirage au hasard ne sert
+     qu'en cas de doublon exact. */
+  function empreinteLigne(s) {
+    var t = [s.nom, s.pre, s.ent, s.nais].map(function (v) { return String(v == null ? "" : v).trim().toLowerCase(); }).join("|");
+    var h = 0x811c9dc5;
+    for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ("0000000" + h.toString(16)).slice(-8);
+  }
   (function poserIdentifiants() {
-    var pose = 0;
+    var pose = 0, pris = {};
+    ["salaries", "accueillis"].forEach(function (partie) {
+      (E[partie] || []).forEach(function (s) { if (s && String(s.id || "").trim()) pris[String(s.id)] = 1; });
+    });
     ["salaries", "accueillis"].forEach(function (partie) {
       (E[partie] || []).forEach(function (s) {
         if (s && !String(s.id || "").trim()) {
-          s.id = (partie === "salaries" ? "s" : "a") + Date.now().toString(36) +
-            Math.random().toString(36).slice(2, 6);
+          var id = (partie === "salaries" ? "s" : "a") + "e" + empreinteLigne(s);
+          if (pris[id]) id = id + Math.random().toString(36).slice(2, 6);
+          s.id = id; pris[id] = 1;
           pose++;
         }
       });

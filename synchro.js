@@ -176,6 +176,14 @@
     /* Les véhicules retirés du parc (flotte.js, 10 décembre 2026) : une
        entrée par retrait, un appareil en retard n'efface pas l'archive. */
     "flotte-vehicules-retires": "liste",
+    /* LE REGISTRE DU PERSONNEL, LIGNE PAR LIGNE (10 décembre 2026).
+       Il se remplaçait encore d'un bloc : un appareil qui l'avait ouvert avant
+       qu'un salarié soit ajouté ailleurs pouvait, en corrigeant une case,
+       effacer ce salarié partout (relecture du 10 décembre). Chaque ligne de
+       salarié et de personne accueillie est maintenant une entrée, par son
+       identifiant ; le reste du registre (cadre, tenue...) une entrée par
+       rubrique. Une ligne retirée volontairement l'est partout. */
+    "registre-personnel": "registre",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue
@@ -221,8 +229,51 @@
       return o;
     }
     if (!estObjet(val)) return null;
+    if (g === "registre") return entreesRegistre(val, o);
     Object.keys(val).forEach(function (id) { o.ordre.push(id); o.m[id] = val[id]; });
     return o;
+  }
+  /* Le registre : « s:<id> » par salarié, « a:<id> » par personne accueillie,
+     « c:<rubrique> » pour le reste. Une ligne sans identifiant prend celui
+     que donnent son nom, ses prénoms, son entrée et sa naissance : le même
+     sur tous les appareils. */
+  var LIGNES_REGISTRE = { salaries: "s:", accueillis: "a:" };
+  function identiteLigne(x) {
+    var id = estObjet(x) ? String(x.id == null ? "" : x.id).trim() : "";
+    if (id) return id;
+    return "~" + empreinte(estObjet(x) ? [x.nom, x.pre, x.ent, x.nais].map(function (v) { return String(v == null ? "" : v).trim().toLowerCase(); }).join("|") : canon(x));
+  }
+  function entreesRegistre(val, o) {
+    Object.keys(val).forEach(function (f) {
+      var pre = LIGNES_REGISTRE[f];
+      if (pre && Array.isArray(val[f])) {
+        o.ordre.push("c:" + f + ":liste"); o.m["c:" + f + ":liste"] = 1;
+        val[f].forEach(function (x) {
+          var id = pre + identiteLigne(x), n = 2;
+          while (id in o.m) id = pre + identiteLigne(x) + "#" + (n++);
+          o.ordre.push(id); o.m[id] = x;
+        });
+      } else { o.ordre.push("c:" + f); o.m["c:" + f] = val[f]; }
+    });
+    return o;
+  }
+  function registreDe(ids, m) {
+    var r = {};
+    ids.forEach(function (id) {
+      if (id.indexOf("c:") === 0) {
+        var f = id.slice(2);
+        if (/:liste$/.test(f)) { f = f.replace(/:liste$/, ""); if (!Array.isArray(r[f])) r[f] = []; }
+        else r[f] = m[id];
+      }
+    });
+    ids.forEach(function (id) {
+      var f = null;
+      Object.keys(LIGNES_REGISTRE).forEach(function (k) { if (id.indexOf(LIGNES_REGISTRE[k]) === 0) f = k; });
+      if (!f) return;
+      if (!Array.isArray(r[f])) r[f] = [];
+      r[f].push(m[id]);
+    });
+    return r;
   }
   function canonDonnee(k, val) {
     var E = entreesDe(k, val);
@@ -430,11 +481,13 @@
           var x = String(a.le || "") + "|" + String(a.fait || "") + "|" + String(a.id);
           var y = String(b.le || "") + "|" + String(b.fait || "") + "|" + String(b.id);
           return x < y ? 1 : (x > y ? -1 : 0);
-        }).slice(0, 30);
+        }).slice(0, k === "flotte-vehicules-retires" ? 300 : 30);
         var reste = {};
         val.forEach(function (x) { reste[String(x.id)] = 1; });
         Object.keys(e).forEach(function (id) { if (!reste[id]) delete e[id]; });
       }
+    } else if (g === "registre") {
+      val = registreDe(gardes, m);
     } else {
       val = {};
       gardes.forEach(function (id) { val[id] = m[id]; });
@@ -446,8 +499,12 @@
   var applique = false;
   var minuterie = null;
 
+  /* Le nombre de modifications faites ici : un partage qui en voit arriver
+     pendant qu'il tourne en relance un aussitôt après lui (10 décembre 2026). */
+  var generation = 0;
   function noterSale(k, avant, apres) {
     if (applique || !partageable(k) || ls !== this) return;
+    generation++;
     if (FUSION[k]) { try { noterEntrees(k, avant, apres); } catch (e) {} }
     var t = lireJ(CLE_T, {});
     t[k] = Date.now();
@@ -651,9 +708,9 @@
         var V = lireVues(k);
         var r = fusionner(k, L, mL, tL, S, mS, tS, ancienS, V);
         /* Les versions vues passer : celles d'ici, du serveur, et la fusionnée. */
+        var Rf = entreesDe(k, r.v) || { m: {} };
         Object.keys(r.meta.e).forEach(function (id) {
-          var fin = Array.isArray(r.v) ? r.v.filter(function (x) { return String(x.id) === id; })[0] : r.v[id];
-          noterVues(k, id, [L.m[id], S.m[id], fin], V);
+          noterVues(k, id, [L.m[id], S.m[id], Rf.m[id]], V);
         });
         ecrireVues(k, V);
         var plein = r.v && (Array.isArray(r.v) ? r.v.length : Object.keys(r.v).length);
@@ -1038,6 +1095,7 @@
   }
   function synchroniser(auChargement) {
     if (enCours) return enCours;
+    var gen0 = generation;
     enCours = preparer().then(function (pret) {
       if (!pret) return null;
       var bilan = { venus: [], recus: 0 };
@@ -1061,12 +1119,18 @@
           });
         });
       }, Promise.resolve()).then(function () {
-        ecrireJ(CLE_SALES, {});
+        /* UNE MODIFICATION FAITE PENDANT LE PARTAGE NE SE PERD PAS
+           (10 décembre 2026). Elle restait marquée « à envoyer » jusqu'ici,
+           puis la fin du partage effaçait la marque : elle attendait la page
+           suivante, et un autre appareil pouvait la recouvrir entre-temps.
+           La marque reste, et un nouveau partage part aussitôt. */
+        if (generation === gen0) ecrireJ(CLE_SALES, {});
         surveillerPlace();
         return bilan;
       });
     }).then(function (res) {
       enCours = null;
+      if (generation !== gen0) window.setTimeout(function () { synchroniser(false); }, 500);
       if (!res) return;
       /* Des données sont arrivées d'ailleurs : la page se recharge une fois pour
          les montrer, sauf si l'on est en train d'écrire. */

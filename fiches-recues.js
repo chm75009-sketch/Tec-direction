@@ -130,6 +130,11 @@
         S.digest("SHA-256", new TextEncoder().encode(code))]);
     }).then(function (r) {
       return appel("PUT", "cle", { pub: r[1], code: hex(r[2]) }).then(function (rep) {
+        /* LE LIEN EXISTE DÉJÀ (10 décembre 2026) : le serveur refuse d'en
+           créer un second, qui rendrait illisibles les fiches en attente et
+           ferait refuser le lien envoyé aux salariés. Rien n'est gardé ici :
+           la clé arrive avec le partage du dossier. */
+        if (rep.status === 409) throw new Error("deja");
         if (!rep.ok) throw new Error("serveur");
         garder(CLE_PRIV, r[0]); ls.setItem(CLE_CODE, code); PRIV = null;
       });
@@ -537,6 +542,9 @@
       h += '<p class="fr-doux">Un lien à mettre dans vos groupes WhatsApp : chaque salarié remplit sa fiche sur son téléphone, ' +
         "photos de ses papiers et signature comprises, et elle arrive ici.</p>" +
         '<button type="button" class="fr-b" data-fr="activer">Créer le lien pour les salariés</button>';
+      /* Le message d'un essai refusé se lit ici (10 décembre 2026) : il ne
+         s'affichait que lorsque le lien existait déjà sur l'appareil. */
+      if (ETAT.msg) h += '<p class="fr-msg">' + ech(ETAT.msg) + "</p>";
     } else {
       h += '<div class="fr-lien"><span class="fr-l">Lien à envoyer dans les groupes WhatsApp</span>' +
         '<input type="text" readonly value="' + ech(lien()) + '">' +
@@ -730,7 +738,13 @@
     var deja = salarieDe(c, null);
     if (deja) return deja;
     var nt = String(c.nat || "").trim();
-    var s = { id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    /* L'identifiant vient du nom, des prénoms et de la naissance : deux
+       appareils qui inscrivent la même fiche donnent la même ligne, que le
+       partage du registre, ligne par ligne, ne double pas (10 décembre 2026). */
+    var idt = [c.nom, c.prenom, c.nais].map(function (v) { return String(v == null ? "" : v).trim().toLowerCase(); }).join("|");
+    var hh = 0x811c9dc5;
+    for (var ii = 0; ii < idt.length; ii++) { hh ^= idt.charCodeAt(ii); hh = Math.imul(hh, 0x01000193) >>> 0; }
+    var s = { id: "sf" + ("0000000" + hh.toString(16)).slice(-8),
       nom: String(c.nom || "").trim().toUpperCase(), pre: String(c.prenom || "").trim(),
       nat: nt ? nt.charAt(0).toLowerCase() + nt.slice(1) : "", nais: c.nais || "", naisLieu: c.naisLieu || "",
       sexe: c.sexe === "F" ? "Féminin" : (c.sexe === "M" ? "Masculin" : ""), emp: "", qua: "", ent: "", sor: "",
@@ -1743,7 +1757,12 @@
     var q = b.getAttribute("data-fr"), id = b.getAttribute("data-id");
     if (q === "activer") {
       b.disabled = true; b.textContent = "Création du lien...";
-      activer().then(charger, function () { ETAT.msg = "Le lien n'a pas pu être créé : vérifiez la connexion et réessayez."; rendre(); });
+      activer().then(charger, function (e) {
+        ETAT.msg = e && e.message === "deja"
+          ? "Le lien a déjà été créé sur un autre appareil. Il apparaîtra ici dès que le dossier se sera mis à jour : rouvrez la page dans un instant."
+          : "Le lien n'a pas pu être créé : vérifiez la connexion et réessayez.";
+        rendre();
+      });
     } else if (q === "copier") {
       var t = lien();
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () {
