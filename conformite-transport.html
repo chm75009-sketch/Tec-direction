@@ -312,7 +312,12 @@
     '<div id="cond-liste"></div></div>';
 
   /* ───────────────── ÉCHÉANCIER DES TÉLÉCHARGEMENTS ───────────────── */
-  html += '<div class="espace"><h2>Échéancier des téléchargements</h2>' +
+  /* Ouverte depuis la fiche d'un salarié (« ?c= »), la page ne montre pas
+     l'échéancier de toute la flotte (10 décembre 2026) : il n'a rien à faire
+     dans la fiche d'un salarié. Il reste quand on ouvre la page elle-même. */
+  var DEPUIS_SALARIE = false;
+  try { DEPUIS_SALARIE = !!new URLSearchParams(location.search).get("c"); } catch (e) { DEPUIS_SALARIE = false; }
+  html += '<div class="espace" id="espace-ech"' + (DEPUIS_SALARIE ? " hidden" : "") + '><h2>Échéancier des téléchargements</h2>' +
     '<p class="sous3">Carte tous les ' + CT.DELAI_CARTE + ' jours (registre), véhicule tous les ' +
     CT.DELAI_VEHICULE + ' jours (flotte). Portez la dernière date, l\'échéance se calcule.</p>' +
     '<div id="ech-corps"></div>' +
@@ -599,10 +604,12 @@
       return;
     }
     b = e.target.closest("[data-sup-v]");
-    if (b) { CT.supprimerAnomalieVehicule(b.getAttribute("data-qui"), +b.getAttribute("data-sup-v")); peindreEch(); return; }
+    /* Deux confirmations pour toute suppression (10 décembre 2026). */
+    if (b) { if (!confirmer2("Retirer ce fait du registre du véhicule " + b.getAttribute("data-qui") + " ?")) return;
+      CT.supprimerAnomalieVehicule(b.getAttribute("data-qui"), +b.getAttribute("data-sup-v")); peindreEch(); return; }
     b = e.target.closest("[data-vider-v]");
     if (b) { q = b.getAttribute("data-qui");
-      if (confirm("Vider le registre du véhicule " + q + " ?")) { CT.viderAnomaliesVehicule(q); peindreEch(); } }
+      if (confirmer2("Vider le registre du véhicule " + q + " ?")) { CT.viderAnomaliesVehicule(q); peindreEch(); } }
   });
 
   /* certificat ADR */
@@ -630,6 +637,9 @@
     apresChangement: function () { peindreEch(); }
   });
   function peindreConducteurs() { ST.peindre(); }
+  function confirmer2(m) {
+    return window.confirm(m) && window.confirm("Deuxième confirmation : supprimer définitivement ? Cette action ne se rattrape pas.");
+  }
   function reouvrir(id) { ST.choisir(id); }
   /* ARRIVER SUR UN CONDUCTEUR DONNÉ. La page des salariés ouvre le suivi de
      la personne choisie par « ?c=identifiant » : on ne lui fait pas rechercher
