@@ -1,3 +1,5 @@
+import { DurableObject } from "cloudflare:workers";
+
 /* LE WORKER DU SITE TEC. (v3, avec le partage : voir plus bas, /synchro)
 
    Les fichiers du site sont servis tels quels par la liaison ASSETS : pour
@@ -64,10 +66,137 @@ async function deposer(request, env) {
   const ua = request.headers.get("User-Agent") || "";
   const cle = "log:" + quand + ":" + Math.random().toString(36).slice(2, 8);
   try {
-    await env.JOURNAL.put(cle, JSON.stringify({ qui, quand, pays, ip, ua, page }),
+    await kvEcrire(env, cle, JSON.stringify({ qui, quand, pays, ip, ua, page }),
       { metadata: { qui, quand, pays, page } });
   } catch (e) {}
   return new Response("", { status: 204 });
+}
+
+/* LA RÉSERVE, QUAND CLOUDFLARE REFUSE D'ENREGISTRER (10 décembre 2026).
+
+   Le compte gratuit n'accepte que 1 000 enregistrements par jour dans l'espace
+   KV. Le 10 décembre vers 14 h, la limite a été atteinte : le parc ne se
+   partageait plus, et une fiche de salarié n'a pas pu partir (« la connexion
+   a coupé »). Il fallait que rien ne se perde en attendant la nuit.
+
+   Désormais, un enregistrement refusé pour cette raison part dans la réserve,
+   un stockage à part (un « Durable Object » avec sa petite base SQLite), qui a
+   sa propre limite, cent fois plus haute. La lecture regarde d'abord la
+   réserve, puis l'espace KV ; la liste réunit les deux. Dès qu'un
+   enregistrement repasse dans l'espace KV, sa copie de réserve est oubliée,
+   pour qu'une version ancienne ne cache jamais la nouvelle. Un retrait refusé
+   laisse une marque dans la réserve : la donnée n'est plus servie.
+
+   Tout reste chiffré : la réserve garde, comme l'espace KV, des blocs que le
+   serveur ne sait pas lire. Une valeur est coupée en morceaux d'un million
+   d'octets, une ligne de la base ne pouvant dépasser deux mégaoctets. */
+const MORCEAU = 1000000;
+export class Reserve extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS fiche (cle TEXT PRIMARY KEY, md TEXT, fin INTEGER, efface INTEGER NOT NULL DEFAULT 0)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS morceau (cle TEXT NOT NULL, n INTEGER NOT NULL, b BLOB, PRIMARY KEY (cle, n))");
+  }
+  ecrire(cle, valeur, md, fin) {
+    const u = new Uint8Array(valeur);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle = ?", cle);
+      for (let i = 0, n = 0; i < u.length || n === 0; i += MORCEAU, n++) {
+        this.sql.exec("INSERT INTO morceau (cle, n, b) VALUES (?, ?, ?)", cle, n, u.slice(i, i + MORCEAU).buffer);
+      }
+      this.sql.exec("INSERT OR REPLACE INTO fiche (cle, md, fin, efface) VALUES (?, ?, ?, 0)", cle, JSON.stringify(md || null), fin || null);
+    });
+    return true;
+  }
+  lire(cle) {
+    const L = this.sql.exec("SELECT efface FROM fiche WHERE cle = ? AND (fin IS NULL OR fin > ?)", cle, Date.now()).toArray();
+    if (!L.length) return { connu: false };
+    if (L[0].efface) return { connu: true, valeur: null };
+    const M = this.sql.exec("SELECT b FROM morceau WHERE cle = ? ORDER BY n", cle).toArray();
+    let total = 0; M.forEach(function (x) { total += x.b ? x.b.byteLength : 0; });
+    const out = new Uint8Array(total); let o = 0;
+    M.forEach(function (x) { if (x.b) { out.set(new Uint8Array(x.b), o); o += x.b.byteLength; } });
+    return { connu: true, valeur: out.buffer };
+  }
+  /* Le retrait refusé par l'espace KV : une marque, gardée trente et un jours. */
+  marquerRetire(cle) {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle = ?", cle);
+      this.sql.exec("INSERT OR REPLACE INTO fiche (cle, md, fin, efface) VALUES (?, NULL, ?, 1)", cle, Date.now() + 31 * 24 * 3600 * 1000);
+    });
+    return true;
+  }
+  oublier(cle) {
+    const L = this.sql.exec("SELECT 1 FROM fiche WHERE cle = ?", cle).toArray();
+    if (!L.length) return false;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle = ?", cle);
+      this.sql.exec("DELETE FROM fiche WHERE cle = ?", cle);
+    });
+    return true;
+  }
+  lister(prefixe) {
+    return this.sql.exec("SELECT cle, md, efface FROM fiche WHERE substr(cle, 1, ?) = ? AND (fin IS NULL OR fin > ?)",
+      prefixe.length, prefixe, Date.now()).toArray().map(function (x) {
+      let md = null; try { md = JSON.parse(x.md); } catch (e) {}
+      return { name: x.cle, metadata: md, efface: !!x.efface };
+    });
+  }
+}
+function reserveDe(env) {
+  try { return env.RESERVE ? env.RESERVE.get(env.RESERVE.idFromName("tec")) : null; } catch (e) { return null; }
+}
+function estLimite(e) { return /limit|quota|exceed|429/i.test(String((e && e.message) || e || "")); }
+function enType(buf, type) {
+  if (type === "arrayBuffer") return buf;
+  if (type === "stream") return new Response(buf).body;
+  return new TextDecoder().decode(buf);
+}
+async function kvLire(env, cle, type) {
+  const R = reserveDe(env);
+  if (R) {
+    try {
+      const r = await R.lire(cle);
+      if (r && r.connu) return r.valeur === null ? null : enType(r.valeur, type);
+    } catch (e) { /* la réserve muette : on lit l'espace KV */ }
+  }
+  return type ? env.JOURNAL.get(cle, { type: type }) : env.JOURNAL.get(cle);
+}
+async function kvEcrire(env, cle, valeur, opts) {
+  const R = reserveDe(env);
+  try {
+    await env.JOURNAL.put(cle, valeur, opts);
+  } catch (e) {
+    if (!R || !estLimite(e)) throw e;
+    const buf = typeof valeur === "string" ? new TextEncoder().encode(valeur).buffer : valeur;
+    const fin = opts && opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : null;
+    try { await R.ecrire(cle, buf, (opts && opts.metadata) || null, fin); } catch (e2) { throw e; }
+    return;
+  }
+  if (R) { try { await R.oublier(cle); } catch (e) {} }
+}
+async function kvRetirer(env, cle) {
+  const R = reserveDe(env);
+  try {
+    await env.JOURNAL.delete(cle);
+  } catch (e) {
+    if (!R || !estLimite(e)) throw e;
+    try { await R.marquerRetire(cle); } catch (e2) { throw e; }
+    return;
+  }
+  if (R) { try { await R.oublier(cle); } catch (e) {} }
+}
+async function kvLister(env, prefixe, limite) {
+  const L = await env.JOURNAL.list(limite ? { prefix: prefixe, limit: limite } : { prefix: prefixe });
+  const R = reserveDe(env);
+  if (!R) return L;
+  let D = [];
+  try { D = await R.lister(prefixe); } catch (e) { return L; }
+  const parNom = new Map();
+  L.keys.forEach(function (k) { parNom.set(k.name, k); });
+  D.forEach(function (k) { if (k.efface) parNom.delete(k.name); else parNom.set(k.name, { name: k.name, metadata: k.metadata }); });
+  return { keys: Array.from(parNom.values()) };
 }
 
 const NOMS = { tec: "TEC (direction)", lea: "Léa", "?": "inconnu" };
@@ -167,7 +296,7 @@ async function pageJournal(env) {
   if (!env.JOURNAL) {
     return cadre('<h1>Journal des accès</h1><p class="vide">Le registre n\'est pas encore configuré.</p>');
   }
-  const liste = await env.JOURNAL.list({ prefix: "log:", limit: 1000 });
+  const liste = await kvLister(env, "log:", 1000);
   const lignes = liste.keys.map(function (k) { return k.metadata || {}; })
     .filter(function (m) { return m.quand; })
     .sort(function (a, b) { return a.quand < b.quand ? 1 : -1; });
@@ -274,22 +403,22 @@ async function sauverEtat(env, prefixe, cle) {
   try {
     const h = heureParis(new Date()), jour = h.slice(0, 10);
     const cj = prefixe + "sauvegarde:etat:" + jour, ch = prefixe + "sauvegarde:etat:" + h;
-    const dejaJour = await env.JOURNAL.get(cj, { type: "stream" });
-    const dejaHeure = await env.JOURNAL.get(ch, { type: "stream" });
+    const dejaJour = await kvLire(env, cj, "stream");
+    const dejaHeure = await kvLire(env, ch, "stream");
     if (dejaJour) await dejaJour.cancel();
     if (dejaHeure) await dejaHeure.cancel();
     if (dejaJour && dejaHeure) return;
-    const avant = await env.JOURNAL.get(cle, { type: "arrayBuffer" });
+    const avant = await kvLire(env, cle, "arrayBuffer");
     if (!avant) return;
     const md = { taille: avant.byteLength, quand: new Date().toISOString() };
-    if (!dejaJour) await env.JOURNAL.put(cj, avant, { expirationTtl: 31 * JOUR, metadata: md });
-    if (!dejaHeure) await env.JOURNAL.put(ch, avant, { expirationTtl: 2 * JOUR, metadata: md });
+    if (!dejaJour) await kvEcrire(env, cj, avant, { expirationTtl: 31 * JOUR, metadata: md });
+    if (!dejaHeure) await kvEcrire(env, ch, avant, { expirationTtl: 2 * JOUR, metadata: md });
   } catch (e) { /* une sauvegarde manquée n'empêche pas l'enregistrement */ }
 }
 async function mettreALaCorbeille(env, cle, vers) {
   try {
-    const v = await env.JOURNAL.get(cle, { type: "arrayBuffer" });
-    if (v) await env.JOURNAL.put(vers, v, { expirationTtl: 30 * JOUR, metadata: { taille: v.byteLength, retire: new Date().toISOString() } });
+    const v = await kvLire(env, cle, "arrayBuffer");
+    if (v) await kvEcrire(env, vers, v, { expirationTtl: 30 * JOUR, metadata: { taille: v.byteLength, retire: new Date().toISOString() } });
   } catch (e) { /* idem */ }
 }
 
@@ -312,9 +441,9 @@ async function synchro(request, env, chemin) {
   if (!/^[0-9a-f]{64}$/.test(jeton)) return erreurSynchro(403, "jeton", "accès refusé");
   const recu = await empreinte(jeton);
   let garde = null;
-  try { garde = await env.JOURNAL.get(garde_cle); } catch (e) { return refusCloudflare(e); }
+  try { garde = await kvLire(env, garde_cle); } catch (e) { return refusCloudflare(e); }
   if (!garde) {
-    try { await env.JOURNAL.put(garde_cle, recu); } catch (e) { return refusCloudflare(e); }
+    try { await kvEcrire(env, garde_cle, recu); } catch (e) { return refusCloudflare(e); }
   } else if (!egal(garde, recu)) {
     return erreurSynchro(403, "jeton", "accès refusé");
   }
@@ -322,8 +451,8 @@ async function synchro(request, env, chemin) {
   /* LES SAUVEGARDES (5 décembre 2026). Lecture seule, avec le même jeton. */
   if (chemin === "sauvegardes" && request.method === "GET") {
     try {
-      const S = await env.JOURNAL.list({ prefix: prefixe + "sauvegarde:" });
-      const C = await env.JOURNAL.list({ prefix: prefixe + "corbeille:" });
+      const S = await kvLister(env, prefixe + "sauvegarde:");
+      const C = await kvLister(env, prefixe + "corbeille:");
       const liste = S.keys.concat(C.keys).map(function (k) { return { nom: k.name.slice(prefixe.length), info: k.metadata || {} }; });
       return new Response(JSON.stringify(liste), { headers: JSONH });
     } catch (e) { return refusCloudflare(e); }
@@ -331,7 +460,7 @@ async function synchro(request, env, chemin) {
   const ms = /^(sauvegarde:etat:[0-9T:-]+|corbeille:doc:[0-9a-f]{32})$/.exec(chemin);
   if (ms && request.method === "GET") {
     try {
-      const v = await env.JOURNAL.get(prefixe + ms[1], { type: "arrayBuffer" });
+      const v = await kvLire(env, prefixe + ms[1], "arrayBuffer");
       if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
       return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
     } catch (e) { return refusCloudflare(e); }
@@ -348,7 +477,7 @@ async function synchro(request, env, chemin) {
   const methode = request.method;
   try {
     if (methode === "GET") {
-      const v = await env.JOURNAL.get(cle, { type: "arrayBuffer" });
+      const v = await kvLire(env, cle, "arrayBuffer");
       if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
       return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
     }
@@ -359,13 +488,13 @@ async function synchro(request, env, chemin) {
          l'état est gardé : une copie par jour, trente jours, et une copie par
          heure, deux jours. Une perte peut ainsi être annulée. */
       if (/etat$/.test(cle)) await sauverEtat(env, prefixe, cle);
-      await env.JOURNAL.put(cle, corps, { metadata: { taille: corps.byteLength, quand: new Date().toISOString() } });
+      await kvEcrire(env, cle, corps, { metadata: { taille: corps.byteLength, quand: new Date().toISOString() } });
       return new Response(null, { status: 204 });
     }
     if (methode === "DELETE" && !/etat$/.test(cle)) {
       /* Un document retiré passe d'abord à la corbeille, trente jours. */
       await mettreALaCorbeille(env, cle, prefixe + "corbeille:" + cle.slice(prefixe.length));
-      await env.JOURNAL.delete(cle);
+      await kvRetirer(env, cle);
       return new Response(null, { status: 204 });
     }
   } catch (e) {
@@ -395,7 +524,7 @@ async function synchro(request, env, chemin) {
 async function jetonDossier(request, env) {
   const jeton = request.headers.get("x-synchro-jeton") || "";
   if (!/^[0-9a-f]{64}$/.test(jeton)) return false;
-  const garde = await env.JOURNAL.get("synchro:empreinte");
+  const garde = await kvLire(env, "synchro:empreinte");
   return !!garde && egal(garde, await empreinte(jeton));
 }
 async function fiches(request, env, chemin) {
@@ -406,7 +535,7 @@ async function fiches(request, env, chemin) {
   const methode = request.method;
   try {
     if (chemin === "cle" && methode === "GET") {
-      const pub = await env.JOURNAL.get("fiches:pub");
+      const pub = await kvLire(env, "fiches:pub");
       if (!pub) return erreurSynchro(404, "pas-de-cle", "le lien n'a pas encore été activé par l'entreprise");
       return new Response(pub, { headers: JSONH });
     }
@@ -414,13 +543,13 @@ async function fiches(request, env, chemin) {
       if (!(await jetonDossier(request, env))) return erreurSynchro(403, "jeton", "accès refusé");
       const o = await request.json();
       if (!o || !o.pub || !/^[0-9a-f]{64}$/.test(o.code || "")) return erreurSynchro(400, "requete", "requête invalide");
-      await env.JOURNAL.put("fiches:pub", JSON.stringify({ pub: o.pub }));
-      await env.JOURNAL.put("fiches:code", o.code);
+      await kvEcrire(env, "fiches:pub", JSON.stringify({ pub: o.pub }));
+      await kvEcrire(env, "fiches:code", o.code);
       return new Response(null, { status: 204 });
     }
     if (chemin === "depot" && methode === "POST") {
       const code = request.headers.get("x-fiche-code") || "";
-      const garde = await env.JOURNAL.get("fiches:code");
+      const garde = await kvLire(env, "fiches:code");
       if (!garde || !code || !egal(garde, await empreinte(code.trim().toUpperCase()))) {
         return erreurSynchro(403, "code", "le code n'est pas le bon");
       }
@@ -432,36 +561,36 @@ async function fiches(request, env, chemin) {
          métadonnées : la liste s'affiche sans télécharger chaque fiche. */
       let resume = request.headers.get("x-fiche-resume") || "";
       if (resume.length > 900 || !/^[A-Za-z0-9+/=]*$/.test(resume)) resume = "";
-      await env.JOURNAL.put("fiches:depot:" + id, corps, { metadata: { quand: new Date().toISOString(), taille: corps.byteLength, resume: resume } });
+      await kvEcrire(env, "fiches:depot:" + id, corps, { metadata: { quand: new Date().toISOString(), taille: corps.byteLength, resume: resume } });
       return new Response(JSON.stringify({ ok: true }), { headers: JSONH });
     }
     if (!(await jetonDossier(request, env))) return erreurSynchro(403, "jeton", "accès refusé");
     if (chemin === "liste" && methode === "GET") {
-      const L = await env.JOURNAL.list({ prefix: "fiches:depot:" });
+      const L = await kvLister(env, "fiches:depot:");
       return new Response(JSON.stringify(L.keys.map(function (k) {
         const md = k.metadata || {};
         return { id: k.name.slice(13), quand: md.quand || "", taille: md.taille || 0, resume: md.resume || "" };
       })), { headers: JSONH });
     }
     if (chemin === "corbeille" && methode === "GET") {
-      const L = await env.JOURNAL.list({ prefix: "fiches:corbeille:" });
+      const L = await kvLister(env, "fiches:corbeille:");
       return new Response(JSON.stringify(L.keys.map(function (k) { return { id: k.name.slice(17), info: k.metadata || {} }; })), { headers: JSONH });
     }
     const mc = /^corbeille\/([0-9a-z]+-[0-9a-f]{12})$/.exec(chemin);
     if (mc && methode === "GET") {
-      const v = await env.JOURNAL.get("fiches:corbeille:" + mc[1], { type: "arrayBuffer" });
+      const v = await kvLire(env, "fiches:corbeille:" + mc[1], "arrayBuffer");
       if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
       return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
     }
     const m = /^depot\/([0-9a-z]+-[0-9a-f]{12})$/.exec(chemin);
     if (m && methode === "GET") {
-      const v = await env.JOURNAL.get("fiches:depot:" + m[1], { type: "arrayBuffer" });
+      const v = await kvLire(env, "fiches:depot:" + m[1], "arrayBuffer");
       if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
       return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
     }
     if (m && methode === "DELETE") {
       await mettreALaCorbeille(env, "fiches:depot:" + m[1], "fiches:corbeille:" + m[1]);
-      await env.JOURNAL.delete("fiches:depot:" + m[1]);
+      await kvRetirer(env, "fiches:depot:" + m[1]);
       return new Response(null, { status: 204 });
     }
   } catch (e) {

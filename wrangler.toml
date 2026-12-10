@@ -40,3 +40,16 @@ run_worker_first = true
 [[kv_namespaces]]
 binding = "JOURNAL"
 id = "5d26b8498f89411295ad73635c0b1e71"
+
+# La réserve (10 décembre 2026) : quand l'espace KV refuse d'enregistrer, la
+# limite gratuite de 1 000 enregistrements par jour étant atteinte, la donnée
+# part ici, dans un Durable Object à base SQLite, permis sur le compte
+# gratuit. Voir worker.js, « la réserve ». Rien à créer à la main : la
+# migration ci-dessous suffit, wrangler deploy l'applique.
+[[durable_objects.bindings]]
+name = "RESERVE"
+class_name = "Reserve"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Reserve"]
