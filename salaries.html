@@ -809,7 +809,9 @@
     h += part("fiche", "Fiche", pu(etatF[0], etatF[1]), lien("#fiche", "Sa fiche", "ce que la personne a rempli", etatF));
     h += part("dossier", "Dossier", "",
       lien("#contrat", "Contrat") +
-      (roulant(p) ? lien("#camion", "Camion") + lien("#permis", "Permis") : "") +
+      /* « Permis » retiré du dossier (10 décembre 2026) : il fait double
+         emploi avec le coffre fort, où le permis se trouve. */
+      (roulant(p) ? lien("#camion", "Camion") : "") +
       lien("#medical", "Suivi médical") +
       /* Les heures de ce salarié, pas la page des heures en général
          (27 novembre 2026) : heures.html lit le paramètre s. */
