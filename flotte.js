@@ -561,8 +561,35 @@
     try { if (window.ParcCommun) window.ParcCommun.noter("Véhicule remis dans le parc", net(v.immat), v.id); } catch (e) {}
     return true;
   }
+  /* L'HISTORIQUE GARDE CHAQUE CONTRÔLE (10 décembre 2026, demande du chef de
+     parc). Les cases « Dernier contrôle technique », « du limiteur » et « du
+     chronotachygraphe » ne gardent qu'une date : la nouvelle effaçait
+     l'ancienne. Chaque date saisie entre maintenant aussi dans l'historique
+     du véhicule (onglet Entretien), et l'ancienne y est gardée avant d'être
+     remplacée. Une même date pour un même contrôle n'y entre qu'une fois. */
+  var CONTROLES_HISTO = [["ct", "Contrôle technique"], ["lim", "Contrôle du limiteur"], ["chrono", "Contrôle du chronotachygraphe"]];
+  function historiserControles(avant, L) {
+    var A = {};
+    (avant || []).forEach(function (v) { if (v && v.id) A[v.id] = v; });
+    (L || []).forEach(function (v) {
+      if (!v || !v.id) return;
+      var a = A[v.id] || {};
+      CONTROLES_HISTO.forEach(function (c) {
+        var neuf = net(v[c[0]]), ancien = net(a[c[0]]);
+        if (!neuf || neuf === ancien) return;
+        v.interventions = Array.isArray(v.interventions) ? v.interventions : [];
+        [ancien, neuf].forEach(function (d) {
+          if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+          var deja = v.interventions.some(function (it) { return it && it.date === d && net(it.objet) === c[1]; });
+          if (!deja) v.interventions.push({ date: d, objet: c[1], km: "", auto: c[0] });
+        });
+        v.interventions.sort(function (x, y) { return String((x && x.date) || "") < String((y && y.date) || "") ? -1 : 1; });
+      });
+    });
+  }
   function ecrireVehicules(L) {
     var avant = null; try { avant = JSON.parse(window.localStorage.getItem(CLE_V) || "null"); } catch (e) { avant = null; }
+    try { historiserControles(avant || [], L); } catch (e) {}
     if (avant && JSON.stringify(avant) === JSON.stringify(L)) return;
     try { archiver(avant || [], L); } catch (e) {}
     garder(CLE_V, L);
@@ -791,6 +818,54 @@
     return [["", "- à préciser -"]].concat((L || []).map(function (s) { return [String(s), String(s)]; }));
   }
 
+  function motsDe(t) { return sansAccent(t).split("-").filter(Boolean); }
+  function salariesTrouves(sel, q) {
+    var Q = motsDe(q);
+    if (!Q.length) return [];
+    var out = [];
+    Array.prototype.forEach.call(sel.options, function (o) {
+      if (!o.value) return;
+      var M = motsDe(o.textContent);
+      if (Q.every(function (x) { return M.some(function (m) { return m.indexOf(x) === 0; }); })) out.push(o);
+    });
+    return out;
+  }
+  if (!window.__flotteSalCherche) {
+    window.__flotteSalCherche = true;
+    try {
+      var st = document.createElement("style");
+      st.textContent = ".sal-cherche{display:block;width:100%;box-sizing:border-box;margin:4px 0 6px;padding:10px 12px;font-size:16px;" +
+        "border:1px solid #c9ccd3;border-radius:10px;background:#fff;color:#1a1a1a}" +
+        ".sal-props{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}" +
+        "button.sal-prop{padding:9px 12px;font-size:15px;border:1px solid #1f2a44;border-radius:18px;background:#fff;color:#1f2a44;font-weight:600}" +
+        ".sal-plus{font-size:13px;color:#666;align-self:center}";
+      document.head.appendChild(st);
+    } catch (e) {}
+    document.addEventListener("input", function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute || !t.hasAttribute("data-sal-cherche")) return;
+      var id = t.getAttribute("data-sal-cherche"), sel = document.getElementById(id);
+      var props = document.querySelector('[data-sal-props="' + id + '"]');
+      if (!sel || !props) return;
+      var T = salariesTrouves(sel, t.value);
+      props.innerHTML = !net(t.value) ? "" : (T.length ? T.slice(0, 8).map(function (o) {
+        return '<button type="button" class="sal-prop" data-sal-choisir="' + ech(id) + "|" + ech(o.value) + '">' + ech(o.textContent) + "</button>";
+      }).join("") + (T.length > 8 ? '<span class="sal-plus">et ' + (T.length - 8) + " autres : précisez</span>" : "")
+        : '<span class="sal-plus">Aucun salarié à ce nom.</span>');
+    });
+    document.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-sal-choisir]") : null;
+      if (!b) return;
+      var p = b.getAttribute("data-sal-choisir").split("|"), sel = document.getElementById(p[0]);
+      if (!sel || sel.disabled) return;
+      sel.value = p[1];
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      var c = document.querySelector('[data-sal-cherche="' + p[0] + '"]'), pr = document.querySelector('[data-sal-props="' + p[0] + '"]');
+      if (c) c.value = "";
+      if (pr) pr.innerHTML = "";
+    });
+  }
+
   function champHtml(ch, valeur, prefixe) {
     var id = prefixe + "-" + ch.c;
     var h = '<label' + (ch.large ? ' class="large"' : "") + '><span>' + ech(ch.lib) + "</span>";
@@ -809,7 +884,15 @@
     } else if (ch.t === "salarie") {
       /* Le nom ne se retape pas : il vient du registre du personnel, comme
          partout ailleurs dans l'application. */
-      var G = salaries(true);
+      /* DE A À Z, ET L'ON TAPE LE NOM OU LE PRÉNOM (10 décembre 2026, demande
+         du chef de parc). La liste suit l'ordre alphabétique ; le champ de
+         recherche, au clavier ou au micro, propose les salariés dont un mot
+         du nom ou du prénom commence par ce qu'on tape, et l'on touche le bon. */
+      var G = salaries(true).slice().sort(function (a, b) {
+        return sansAccent(a.nom).localeCompare(sansAccent(b.nom), "fr");
+      });
+      if (G.length > 1) h += '<input type="search" class="sal-cherche" data-sal-cherche="' + id + '" autocomplete="off" ' +
+        'placeholder="Taper un nom ou un prénom">' + '<span class="sal-props" data-sal-props="' + id + '"></span>';
       h += '<select id="' + id + '" data-ch="' + ch.c + '"><option value="">- aucun -</option>' +
         G.map(function (s) {
           return '<option value="' + ech(s.id) + '"' + (s.id === net(valeur) ? " selected" : "") +
@@ -2655,11 +2738,13 @@
     if (b) b.hidden = !vehicules().length;
     var a = $("v-annuler"), der = lire(CLE_IMP, null);
     if (a) {
-      var reste = der ? der.ids.filter(function (i) {
+      var reste = der ? (der.ids || []).filter(function (i) {
         return vehicules().some(function (v) { return v.id === i; });
       }).length : 0;
-      a.hidden = !reste;
-      if (reste) a.textContent = "Annuler la dernière importation (" + reste + ")";
+      var resteI = der && der.marque ? interventionsImportees(der.marque) : 0;
+      a.hidden = !reste && !resteI;
+      if (reste || resteI) a.textContent = "Annuler la dernière importation (" +
+        [reste ? reste + " véhicule" + (reste > 1 ? "s" : "") : "", resteI ? resteI + " intervention" + (resteI > 1 ? "s" : "") : ""].filter(Boolean).join(", ") + ")";
     }
   }
 
@@ -2681,6 +2766,14 @@
     ["ct", "Dernier contrôle technique"],
     ["km", "Kilométrage"],
     ["note", "Observations"],
+    /* L'historique ancien des entretiens (10 décembre 2026) : une ligne par
+       intervention, avec l'immatriculation. Le véhicule déjà présent reçoit
+       ses interventions, sans être doublé. */
+    ["iDate", "Date d'une intervention"],
+    ["iObjet", "Nature des travaux"],
+    ["iKm", "Kilométrage à l'intervention"],
+    ["iPar", "Garage ou atelier"],
+    ["iMontant", "Montant de l'intervention, en euros"],
   ];
 
   var IMMAT = /^[A-Z]{2}[- ]?\d{3}[- ]?[A-Z]{2}$|^\d{1,4}[- ]?[A-Z]{1,3}[- ]?\d{2}$/i;
@@ -2797,6 +2890,11 @@
     $("i-ajouter").addEventListener("click", importer);
   }
 
+  function interventionsImportees(m) {
+    var n = 0;
+    vehiculesBruts().forEach(function (v) { (v.interventions || []).forEach(function (it) { if (it && it.imp === m) n++; }); });
+    return n;
+  }
   function importer() {
     var choix = [];
     Array.prototype.forEach.call($("i-apercu").querySelectorAll("[data-col]"), function (sel) {
@@ -2810,7 +2908,19 @@
     }
     var L = vehiculesBruts(), connus = {};
     L.forEach(function (v) { connus[net(v.immat).toUpperCase()] = true; });
-    var ajoutes = 0, doublons = 0, sans = 0, nes = [];
+    var ajoutes = 0, doublons = 0, sans = 0, nes = [], inters = 0, interSansDate = 0;
+    var marque = "imp" + Date.now().toString(36);
+    var parImmat = function (im) { return L.filter(function (v) { return net(v.immat).toUpperCase() === im; })[0] || null; };
+    var ajouterInter = function (v, it) {
+      v.interventions = Array.isArray(v.interventions) ? v.interventions : [];
+      var deja = v.interventions.some(function (x) {
+        return x && x.date === it.date && net(x.objet) === net(it.objet) && net(x.sous) === net(it.sous) && net(x.km) === net(it.km);
+      });
+      if (deja) return;
+      v.interventions.push(it);
+      v.interventions.sort(function (x, y) { return String((x && x.date) || "") < String((y && y.date) || "") ? -1 : 1; });
+      inters++;
+    };
     LU.forEach(function (ligne) {
       var o = {};
       choix.forEach(function (c, i) {
@@ -2821,10 +2931,22 @@
         else if (c === "genre") o.genre = genreDe(val) || "autre";
         else if (c === "mec" || c === "ct") o[c] = dateDe(val);
         else if (c === "note") o.note = (o.note ? o.note + " " : "") + val;
+        else if (c === "iDate") o.iDate = dateDe(val);
         else o[c] = val;
       });
       if (!o.immat || !IMMAT.test(o.immat)) { sans++; return; }
-      if (connus[o.immat]) { doublons++; return; }
+      var it = null;
+      if (o.iDate || o.iObjet || o.iMontant || o.iKm || o.iPar) {
+        if (o.iDate) it = { date: o.iDate, km: net(o.iKm).replace(/\s/g, ""), objet: net(o.iObjet), par: net(o.iPar),
+          sous: net(o.iMontant).replace(/\s|€/g, "").replace(".", ","), imp: marque };
+        else interSansDate++;
+      }
+      ["iDate", "iObjet", "iKm", "iPar", "iMontant"].forEach(function (k) { delete o[k]; });
+      if (connus[o.immat]) {
+        if (it) ajouterInter(parImmat(o.immat), it);
+        else doublons++;
+        return;
+      }
       connus[o.immat] = true;
       o.id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       if (!o.genre) o.genre = "autre";
@@ -2834,10 +2956,12 @@
       L.push(o);
       nes.push(o.id);
       ajoutes++;
+      if (it) ajouterInter(o, it);
     });
     ecrireVehicules(L);
-    /* Une importation se défait : on retient ce qu'elle a ajouté, elle seule. */
-    if (nes.length) garder(CLE_IMP, { le: iso(new Date()), ids: nes });
+    /* Une importation se défait : on retient ce qu'elle a ajouté, elle seule,
+       véhicules et interventions. */
+    if (nes.length || inters) garder(CLE_IMP, { le: iso(new Date()), ids: nes, marque: inters ? marque : "" });
     LU = [];
     $("i-texte").value = "";
     $("i-fichier").value = "";
@@ -2849,6 +2973,8 @@
     }
     $("i-apercu").innerHTML = '<p class="dit">' + ajoutes + " véhicule" + (ajoutes > 1 ? "s" : "") +
       " ajouté" + (ajoutes > 1 ? "s" : "") +
+      (inters ? ", " + inters + " intervention" + (inters > 1 ? "s" : "") + " ajoutée" + (inters > 1 ? "s" : "") + " à l'historique" : "") +
+      (interSansDate ? ", " + interSansDate + " intervention" + (interSansDate > 1 ? "s" : "") + " sans date lisible, non reprise" + (interSansDate > 1 ? "s" : "") : "") +
       (doublons ? ", " + doublons + " déjà présent" + (doublons > 1 ? "s" : "") : "") +
       (sans ? ", " + sans + " ligne" + (sans > 1 ? "s" : "") + " sans immatriculation lisible" : "") +
       ". Ce qui manque à chacun est listé sous « À compléter », juste dessous.</p>";
@@ -3190,15 +3316,19 @@
 
     $("v-annuler").addEventListener("click", function () {
       var der = lire(CLE_IMP, null);
-      if (!der || !der.ids || !der.ids.length) return;
+      if (!der) return;
       var dedans = {};
-      der.ids.forEach(function (i) { dedans[i] = true; });
+      (der.ids || []).forEach(function (i) { dedans[i] = true; });
       var reste = vehiculesBruts().filter(function (v) { return !dedans[v.id]; });
       var n = vehicules().length - reste.length;
-      if (!n) return;
-      if (!confirmerDur("Retirer les " + n + " véhicule" + (n > 1 ? "s" : "") +
-        " ajouté" + (n > 1 ? "s" : "") + " par l'importation du " + enFrancais(der.le) +
-        " ? Ils sont rangés dans « Véhicules retirés », d'où chacun peut être remis.", "ANNULER")) return;
+      var nI = der.marque ? interventionsImportees(der.marque) : 0;
+      if (!n && !nI) return;
+      if (!confirmerDur("Annuler l'importation du " + enFrancais(der.le) + " : " +
+        [n ? "retirer les " + n + " véhicule" + (n > 1 ? "s" : "") + " ajouté" + (n > 1 ? "s" : "") + " (rangés dans « Véhicules retirés », d'où chacun peut être remis)" : "",
+          nI ? "retirer les " + nI + " intervention" + (nI > 1 ? "s" : "") + " ajoutée" + (nI > 1 ? "s" : "") + " à l'historique" : ""].filter(Boolean).join(", et ") + " ?", "ANNULER")) return;
+      if (der.marque) reste.forEach(function (v) {
+        if (Array.isArray(v.interventions)) v.interventions = v.interventions.filter(function (it) { return !it || it.imp !== der.marque; });
+      });
       ecrireVehicules(reste);
       Object.keys(dedans).forEach(function (i) { delete brouillon[i]; });
       garder(CLE_IMP, null);

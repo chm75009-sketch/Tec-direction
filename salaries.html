@@ -39,7 +39,7 @@
 <link rel="stylesheet" href="style.css?v=f53b7146">
 <link rel="stylesheet" href="fiche-salarie.css?v=ace0b0e0">
 <script src="droits.js?v=9e3215c6"></script>
-<script src="flotte.js?v=6d3eed33"></script>
+<script src="flotte.js?v=70b544a9"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
 <script src="fiches-recues.js?v=9f75c498" defer></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
@@ -565,6 +565,25 @@
       (sousTexte ? "<span>" + ech(sousTexte) + "</span>" : "") + '</span><span class="ch">&rsaquo;</span></button>';
   }
   function parNom(L) { return L.slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, "fr"); }); }
+  /* QUAND LA FICHE EST ARRIVÉE (10 décembre 2026). Demande : savoir quelles
+     fiches viennent d'arriver sans ouvrir les soixante. L'identifiant d'une
+     fiche reçue commence par l'heure de son dépôt sur le serveur : on la
+     relit, pour toutes les fiches, anciennes comprises. À défaut, la date
+     « fait le » de la fiche. */
+  function arriveeDe(p) {
+    var r = ficheDe(p.id).recue;
+    if (!r) return null;
+    var t = parseInt(String(r.id || "").split("-")[0], 36);
+    if (isFinite(t) && t > Date.UTC(2026, 0, 1) && t < Date.now() + 86400000) return { t: t, heure: true };
+    if (/^\d{4}-\d{2}-\d{2}/.test(String(r.le || ""))) return { t: new Date(String(r.le).slice(0, 10) + "T12:00:00").getTime(), heure: false };
+    return null;
+  }
+  function texteArrivee(a) {
+    if (!a) return "";
+    var d = new Date(a.t), z = function (n) { return ("0" + n).slice(-2); };
+    return "reçue le " + z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear() +
+      (a.heure ? " à " + d.getHours() + " h " + z(d.getMinutes()) : "");
+  }
   function groupeHtml(cle, titre, L) {
     var E = { p: [] }; ETATS.forEach(function (x) { E[x[0]] = []; });
     parNom(L).forEach(function (p) { var e = etatDe(p); p._m = e.m; p._le = e.le; E[e.k].push(p); });
@@ -572,7 +591,7 @@
       var G = E[x[0]];
       return sous(cle + "-" + x[0], x[1], G.length,
         G.length ? G.map(function (p) {
-          return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : "");
+          return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : (x[0] === "v" || x[0] === "a" ? texteArrivee(arriveeDe(p)) : ""));
         }).join("")
           : '<p class="acc-rien">Aucune pour l\'instant.</p>', '<i class="dot ' + x[0] + '"></i>');
     }).join("");
@@ -604,7 +623,16 @@
   function peindreChoix() {
     var R = PERSONNES.filter(roulant), N = PERSONNES.filter(function (p) { return !roulant(p); });
     $("sal-titre").textContent = "Les salariés (" + PERSONNES.length + ")";
-    $("sal-corps").innerHTML = (PERSONNES.length ? groupeHtml("roulant", "🚛 Roulants", R) + groupeHtml("non", "🏢 Non roulants", N)
+    /* LES DERNIÈRES FICHES REÇUES, EN TÊTE (10 décembre 2026) : les quinze
+       plus récentes, de la plus récente à la plus ancienne, avec l'heure
+       d'arrivée et leur état. */
+    var REC = PERSONNES.map(function (p) { return { p: p, a: arriveeDe(p) }; }).filter(function (x) { return x.a; })
+      .sort(function (x, y) { return y.a.t - x.a.t; }).slice(0, 15);
+    var recentes = REC.length ? sous("recentes", "🕘 Dernières fiches reçues", REC.length, REC.map(function (x) {
+      var e = etatDe(x.p).k;
+      return ligneNom(x.p, texteArrivee(x.a) + (e === "v" ? " · validée" : (e === "a" ? " · à valider" : "")));
+    }).join("")) : "";
+    $("sal-corps").innerHTML = recentes + (PERSONNES.length ? groupeHtml("roulant", "🚛 Roulants", R) + groupeHtml("non", "🏢 Non roulants", N)
       : '<p class="acc-rien">Le registre du personnel est vide. <a href="registre.html">Ouvrir le registre</a> pour y porter vos salariés.</p>') +
       (ANCIENS.length ? sous("anciens", "🗄️ Anciens", ANCIENS.length, ANCIENS.map(function (p) { return ligneNom(p, p.dit); }).join("")) : "") +
       '<p class="mention">Le partage se fait d\'après l\'emploi écrit au registre du personnel, ou d\'après la réponse de la fiche.</p>';
