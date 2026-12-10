@@ -125,5 +125,7 @@
     var v = new DataView(b), l = v.getUint32(16), h = v.getUint32(20);
     if (o[1] !== 0x50 || !l || !h) return;
     window.LOGO_COURRIER = { octets: o, l: l, h: h, url: URL_LOGO };
+    /* Les feuilles déjà à l'écran reçoivent le logo (audit-export.js). */
+    try { window.dispatchEvent(new Event("logo-courrier")); } catch (e) {}
   }).catch(function () {});
 })(window);

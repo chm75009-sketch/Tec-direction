@@ -6,7 +6,7 @@
 <script src="synchro.js?v=8e09ee0f"></script>
 <script src="journal-page.js?v=34f7b952"></script>
 <script src="fiche-tec.js?v=1f7df923"></script>
-<script src="sans-cache.js?v=a9416716"></script>
+<script src="sans-cache.js?v=a5285aff"></script>
 <script src="verrou.js?v=7432a11c"></script>
 <title>Gérer - SARL TEC</title>
 <meta name="description" content="Les documents du quotidien, de l'embauche à la rupture, remplis au nom de votre entreprise et prêts en Word.">
@@ -332,7 +332,7 @@
       <button type="button" id="btn-excel">Télécharger le classeur Excel</button>
     </div>
     <div id="d-tableau" class="tableau-doc" hidden></div>
-    <div id="d-feuille"></div>
+    <div id="d-feuille" data-logo-courrier></div>
     <div class="barre">
       <button type="button" id="btn-word">Télécharger en Word</button>
       <p class="doux" id="d-bloque" hidden></p>
@@ -365,7 +365,7 @@
 <script src="listes-valeurs.js?v=86b8eae2"></script>
 <script src="listes-auto.js?v=cc647c6a"></script>
 <script src="apercu.js?v=0d8afe7c"></script>
-<script src="audit-export.js?v=75dfc923"></script>
+<script src="audit-export.js?v=80ca7d3f"></script>
 <script>window.COURRIER_LOGO = true; /* le logo de l'entreprise en tête des courriers Word (10 décembre 2026) */</script>
 <!-- OUVERT DEPUIS UNE PROCÉDURE DISCIPLINAIRE (10 décembre 2026) :
      « gerer.html?s=<salarié>&proc=<procédure>#faute ». Le Word de la lettre se
@@ -2169,9 +2169,15 @@
       ", il travaille de " + quoi + ". Choisissez une heure comprise dans ce service.";
   }
 
+  /* CE QUI MANQUE NE FERME PLUS RIEN (10 décembre 2026). Demande de ce
+     jour : « pour imprimer une sanction, ne me bloque pas s'il manque le nom,
+     la date, la signature ; bloque si la prescription n'est pas respectée ».
+     Ce qui manque est dit, et la lettre sort avec ses crochets, à compléter à
+     la main. Seul un délai légal dépassé ferme encore le téléchargement. */
   function alerteManques(m, quoi) {
-    return { manque: true, t: "Cette " + quoi + " ne peut pas être envoyée en l'état : " +
-      m.length + " information" + (m.length > 1 ? "s" : "") + " manque" + (m.length > 1 ? "nt" : "") + ".",
+    return { manque: true, t: "À compléter sur la " + quoi + " avant de l'envoyer : " +
+      m.length + " information" + (m.length > 1 ? "s" : "") + " manque" + (m.length > 1 ? "nt" : "") +
+      ". Vous pouvez l'imprimer et les écrire à la main.",
       liste: m };
   }
   function deuxMois(v) {
@@ -2213,8 +2219,6 @@
   function blocageDe(dm, m) {
     if (dm && dm.prescrit) return "les faits sont prescrits : aucune sanction ne peut plus être " +
       "prononcée sur ces seuls faits (L. 1332-4)";
-    if (m && m.length) return m.length === 1 ? "une information manque encore"
-      : m.length + " informations manquent encore";
     return "";
   }
   function alertePrescrit(dm) {

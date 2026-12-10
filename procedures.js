@@ -827,7 +827,7 @@
     var L = lettreInterne(P), T = TYPES[P.type];
     main.innerHTML = '<p class="intro"><b>' + ech(nomLettre(P, l)) + "</b> · " + ech(P.nom) + "</p>" +
       (T.note ? '<p class="vide">' + ech(T.note) + "</p>" : "") +
-      '<div class="bloc" style="font:15px/1.55 Georgia,serif;color:#111">' + L.map(function (x) {
+      '<div class="bloc" data-logo-courrier style="font:15px/1.55 Georgia,serif;color:#111">' + L.map(function (x) {
         var t = ech(x.t).replace(/\[[^\]]{1,60}\]/g, function (c) { return '<span style="background:#fff3c4">' + c + "</span>"; });
         return '<p style="margin:0 0 9px;' + (x.k === "dest" ? "text-align:right;" : "") + (x.k === "sur" ? "font-size:13.5px;margin:0;" : "") + '">' + t + "</p>";
       }).join("") + "</div>" +

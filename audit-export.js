@@ -540,5 +540,38 @@
     setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 2000);
   }
 
-  global.AuditExport = { docx: docx, telecharger: telecharger };
+  /* LE LOGO SUR LA FEUILLE À L'ÉCRAN, DONC À L'IMPRESSION (10 décembre 2026).
+     « Où est-ce que je peux le voir quand je fais aperçu avant impression ? » :
+     le Word le portait, la feuille imprimée non. Chaque feuille de courrier
+     marquée data-logo-courrier reçoit le logo juste au-dessus d'elle (pas
+     dedans : la lettre reste modifiable, et le logo ne s'y efface pas). Les
+     écrans redessinent leurs feuilles : on le repose à chaque fois. */
+  function poserLogos() {
+    var L = global.LOGO_COURRIER;
+    if (!global.COURRIER_LOGO || !L || !L.url || !global.document) return;
+    Array.prototype.forEach.call(global.document.querySelectorAll("[data-logo-courrier]"), function (c) {
+      var p = c.previousElementSibling;
+      if (p && p.classList && p.classList.contains("logo-courrier")) return;
+      var im = global.document.createElement("img");
+      im.className = "logo-courrier"; im.alt = ""; im.src = L.url;
+      im.style.cssText = "display:block;width:4.5cm;max-width:45%;height:auto;margin:0 0 10px";
+      c.parentNode.insertBefore(im, c);
+    });
+  }
+  if (typeof global.document !== "undefined") {
+    global.addEventListener("logo-courrier", poserLogos);
+    var attente = null;
+    var surveiller = function () {
+      if (typeof MutationObserver !== "function" || !global.document.body) return;
+      new MutationObserver(function () {
+        if (attente) return;
+        attente = global.setTimeout(function () { attente = null; poserLogos(); }, 80);
+      }).observe(global.document.body, { childList: true, subtree: true });
+      poserLogos();
+    };
+    if (global.document.readyState === "loading") global.document.addEventListener("DOMContentLoaded", surveiller);
+    else surveiller();
+  }
+
+  global.AuditExport = { docx: docx, telecharger: telecharger, poserLogos: poserLogos };
 })(typeof window !== "undefined" ? window : this);
