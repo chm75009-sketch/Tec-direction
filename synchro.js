@@ -991,6 +991,28 @@
 
   /* LE CYCLE : relire l'espace commun, fusionner, renvoyer ce qui a changé. */
   var enCours = null;
+  /* LES DOCUMENTS NE SE RELISENT PLUS À CHAQUE PAGE (10 décembre 2026).
+
+     Relevé ce jour-là, avant une démonstration : sur le téléphone, des boutons
+     semblaient ne pas répondre. À chaque ouverture de page, le partage relisait
+     toute la base des documents de l'appareil, photos comprises, pour la
+     comparer à l'espace commun : du travail lourd, au moment même où l'on
+     touche l'écran. Les données (le stockage local) se partagent toujours à
+     chaque page ; les documents, au plus une fois par minute et demie à
+     l'ouverture, et sinon vingt secondes plus tard, page ouverte. Un document
+     déposé ou retiré ici part toujours tout de suite (suivreDocuments). */
+  var CLE_DOCS_LE = "synchro-docs-le";
+  var DOCS_PAUSE = 90 * 1000;
+  var docsDiffere = null;
+  function docsRecents(E) {
+    var t = Number((lireJ(CLE_DOCS_LE, {}) || {})[E.nom]) || 0;
+    return Date.now() - t < DOCS_PAUSE;
+  }
+  function docsFaits(E) {
+    var T = lireJ(CLE_DOCS_LE, {}) || {};
+    T[E.nom] = Date.now();
+    ecrireJ(CLE_DOCS_LE, T);
+  }
   function synchroniser(auChargement) {
     if (enCours) return enCours;
     enCours = preparer().then(function (pret) {
@@ -1000,7 +1022,14 @@
         return avant.then(function () {
           return lireEtat(E).then(function (etat) {
             var r = fusionnerCles(E, etat);
-            return reconcilierDocs(E, etat).then(function (rd) {
+            var sauter = auChargement && docsRecents(E);
+            if (sauter && !docsDiffere) docsDiffere = window.setTimeout(function () {
+              docsDiffere = null;
+              synchroniser(false);
+            }, 20000);
+            var docs = sauter ? Promise.resolve({ change: false, recus: 0 })
+              : reconcilierDocs(E, etat).then(function (rd) { docsFaits(E); return rd; });
+            return docs.then(function (rd) {
               E.poids = poidsDocs(etat);
               bilan.venus = bilan.venus.concat(r.venus);
               bilan.recus += rd.recus;
@@ -1026,12 +1055,27 @@
     return enCours;
   }
 
+  /* LE RECHARGEMENT N'AVALE PLUS UN TOUCHER (10 décembre 2026).
+
+     La page se rechargeait d'elle-même quand des données arrivaient d'un autre
+     appareil, quelques secondes après son ouverture. Si l'on venait de toucher
+     un bouton, le rechargement passait devant : la page suivante ne s'ouvrait
+     pas, et le bouton semblait mort. Dès qu'on a touché l'écran, ou qu'on
+     quitte la page, elle ne se recharge plus : un bandeau le propose, ou la
+     page suivante montre de toute façon les données arrivées. */
+  var touche = false, depart = false;
+  ["pointerdown", "touchstart", "keydown"].forEach(function (t) {
+    document.addEventListener(t, function () { touche = true; }, { capture: true, passive: true });
+  });
+  window.addEventListener("pagehide", function () { depart = true; });
+  window.addEventListener("beforeunload", function () { depart = true; });
   function recharger() {
+    if (depart) return;
     var a = document.activeElement;
     var saisie = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
     var deja = 0;
     try { deja = Number(window.sessionStorage.getItem("synchro-recharge")) || 0; } catch (e) {}
-    if (saisie || Date.now() - deja < 15000) {
+    if (saisie || touche || Date.now() - deja < 15000) {
       bandeau("Des modifications faites sur un autre appareil sont arrivées. Rechargez la page pour les voir.", "alerte");
       return;
     }

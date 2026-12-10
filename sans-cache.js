@@ -16,6 +16,50 @@
 
    Ce qu'on perd toujours : la consultation hors réseau.                     */
 
+/* UN TOUCHER SE VOIT TOUT DE SUITE (10 décembre 2026).
+
+   Sur un téléphone au réseau lent, l'écran restait figé le temps que la page
+   suivante arrive, et l'on croyait le bouton mort. Dès qu'un lien vers une
+   autre page est touché, une fine barre bleue parcourt le haut de l'écran
+   jusqu'à ce que la page suivante s'affiche. Elle disparaît d'elle-même au
+   bout de quinze secondes, ou au retour sur cette page. */
+(function (window, document) {
+  "use strict";
+  var barre = null, fin = null;
+  function poser() {
+    if (!document.body) return;
+    if (!barre) {
+      var st = document.createElement("style");
+      st.textContent = "#ouverture-page{position:fixed;left:0;top:0;height:3px;width:0;z-index:2147483647;" +
+        "background:#1f6feb;box-shadow:0 0 6px rgba(31,111,235,.6);transition:width 8s cubic-bezier(.1,.7,.3,1);pointer-events:none}" +
+        "#ouverture-page.va{width:92%}";
+      document.head.appendChild(st);
+      barre = document.createElement("div");
+      barre.id = "ouverture-page";
+      document.body.appendChild(barre);
+    }
+    barre.className = "";
+    void barre.offsetWidth;
+    barre.className = "va";
+    window.clearTimeout(fin);
+    fin = window.setTimeout(oter, 15000);
+  }
+  function oter() { if (barre) barre.className = ""; }
+  window.addEventListener("click", function (ev) {
+    if (ev.defaultPrevented || ev.button > 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+    var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+    if (!a || a.hasAttribute("download") || (a.target && a.target !== "_self")) return;
+    var h = a.getAttribute("href") || "";
+    if (!h || h.charAt(0) === "#" || /^(javascript|mailto|tel|sms|blob|data):/i.test(h)) return;
+    var u;
+    try { u = new URL(a.href, location.href); } catch (e) { return; }
+    if (u.origin !== location.origin) return;
+    if (u.pathname === location.pathname && u.search === location.search) return;
+    poser();
+  });
+  window.addEventListener("pageshow", oter);
+})(window, document);
+
 (function (window) {
   "use strict";
   if (!window.navigator || !navigator.serviceWorker) return;
