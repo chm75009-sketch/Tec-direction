@@ -49,6 +49,8 @@
   .dir-h{margin:30px 2px 0;font:700 19px/1.3 system-ui;color:var(--texte)}
   .dp-l{display:flex;gap:12px;align-items:flex-start;padding:13px 4px;border-bottom:1px solid var(--filet);cursor:pointer;font:400 15.5px/1.4 system-ui;color:var(--texte)}
   .dp-l:last-child{border:0}
+  .dp-g{margin:14px 4px 0;font:700 12.5px/1.2 system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+  .dp-g:first-child{margin-top:6px}
   .dp-l input{flex:none;width:24px;height:24px;min-height:0;margin:0;accent-color:var(--accent)}
   .dp-l.fixe{cursor:default;color:var(--texte-2)}
   .dp-l small{display:block;margin-top:3px;font-size:13px;color:var(--texte-2)}
@@ -149,26 +151,44 @@
      « parc-droits » (et « parc-conducteurs-visibles » pour les conducteurs,
      la case que l'espace du parc lit déjà). Sans réglage : voir, créer et
      modifier ; ni supprimer, ni retirer une ligne du journal. */
-  var LIGNES = [
-    ["voir", "Voir le parc, les rapports et le journal", "Décoché, son accès au parc est fermé."],
-    ["modifier", "Créer et modifier véhicules, ordres de travail, inspections, sinistres", "Décoché, il ne fait que regarder."],
-    ["supprimer", "Supprimer un véhicule, un ordre de travail, une intervention ou un sinistre", ""],
-    ["conducteurs", "Voir les conducteurs (permis, cartes, visites)", ""],
-    ["journal", "Retirer une ligne du journal des modifications", ""]
+  /* En tête, les gestes du quotidien, chacun sa case (10 décembre 2026) :
+     « la partie la plus importante ». Puis les véhicules et l'accès. */
+  var GROUPES = [
+    ["Au quotidien", [
+      ["sinistres", "Déclarer et suivre les sinistres", ""],
+      ["entretiens", "Signaler un problème et suivre les entretiens", "Ordres de travail, garage, immobilisation, facture."],
+      ["inspections", "Faire les inspections", "Le tour du véhicule, avec photos."],
+      ["depenses", "Ajouter une dépense", "Carburant, péage, assurance, pneus."]
+    ]],
+    ["Les véhicules et l'accès", [
+      ["voir", "Voir le parc, les rapports et le journal", "Décoché, son accès au parc est fermé."],
+      ["modifier", "Modifier les véhicules", "Fiche, documents, photo, ajouter un véhicule."],
+      ["supprimer", "Supprimer un véhicule, un ordre de travail, une intervention ou un sinistre", ""],
+      ["conducteurs", "Voir les conducteurs (permis, cartes, visites)", ""],
+      ["journal", "Retirer une ligne du journal des modifications", ""]
+    ]]
   ];
-  var DEFAUT = { voir: true, modifier: true, supprimer: false, journal: false };
+  var DEFAUT = { voir: true, sinistres: true, entretiens: true, inspections: true, depenses: true,
+    modifier: true, supprimer: false, journal: false };
+  var QUOTIDIEN = ["sinistres", "entretiens", "inspections", "depenses"];
   function droits() {
     var d = {}; try { d = JSON.parse(localStorage.getItem("parc-droits") || "{}") || {}; } catch (e) { d = {}; }
     var r = {};
-    Object.keys(DEFAUT).forEach(function (k) { r[k] = typeof d[k] === "boolean" ? d[k] : DEFAUT[k]; });
+    Object.keys(DEFAUT).forEach(function (k) {
+      var def = DEFAUT[k];
+      if (QUOTIDIEN.indexOf(k) >= 0 && typeof d.modifier === "boolean") def = d.modifier;
+      r[k] = typeof d[k] === "boolean" ? d[k] : def;
+    });
     try { r.conducteurs = localStorage.getItem("parc-conducteurs-visibles") === "oui"; } catch (e) { r.conducteurs = false; }
     return r;
   }
   function peindreDroits() {
     var D = droits();
-    $("droits-parc").innerHTML = LIGNES.map(function (l) {
-      return '<label class="dp-l"><input type="checkbox" data-droit="' + l[0] + '"' + (D[l[0]] ? " checked" : "") + "><span>" +
-        ech(l[1]) + (l[2] ? "<small>" + ech(l[2]) + "</small>" : "") + "</span></label>";
+    $("droits-parc").innerHTML = GROUPES.map(function (g) {
+      return '<p class="dp-g">' + ech(g[0]) + "</p>" + g[1].map(function (l) {
+        return '<label class="dp-l"><input type="checkbox" data-droit="' + l[0] + '"' + (D[l[0]] ? " checked" : "") + "><span>" +
+          ech(l[1]) + (l[2] ? "<small>" + ech(l[2]) + "</small>" : "") + "</span></label>";
+      }).join("");
     }).join("") +
       '<div class="dp-l fixe"><input type="checkbox" disabled aria-label="Non"><span>Voir les salariés, le registre et le reste de l\'application' +
       "<small>Son accès ne porte que le parc. Pour le reste, il lui faudrait le mot de passe du dossier.</small></span></div>";

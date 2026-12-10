@@ -157,7 +157,7 @@
   /* LE CHEF DE PARC QUI NE PEUT QUE REGARDER (10 décembre 2026) : T.E.C l'a
      réglé dans « La direction ». Les ordres se lisent, rien ne se touche. */
   function lectureSeule() {
-    if (P.peutModifier()) return;
+    if (P.peutEntretiens()) return;
     if ($("m-signaler")) $("m-signaler").hidden = true;
     Array.prototype.forEach.call(document.querySelectorAll("#m-liste [data-ot], #m-liste [data-photos]"), function (el) { el.disabled = true; });
     Array.prototype.forEach.call(document.querySelectorAll("#m-liste .fichier, #m-liste [data-clore], #m-defauts [data-ot-defaut]"), function (el) { el.hidden = true; });
@@ -185,7 +185,7 @@
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";
     try {
       var q = new URLSearchParams(location.search);
-      if (q.get("nouveau") && P.peutModifier()) { var o = nouveau(q.get("nouveau")); ouverts[o.id] = true; history.replaceState(null, "", "parc-maintenance.html?ot=" + o.id); }
+      if (q.get("nouveau") && P.peutEntretiens()) { var o = nouveau(q.get("nouveau")); ouverts[o.id] = true; history.replaceState(null, "", "parc-maintenance.html?ot=" + o.id); }
       if (q.get("ot")) { ouverts[q.get("ot")] = true; fStatut = ""; $("m-f-statut").value = ""; }
       if (q.get("v")) fVeh = q.get("v");
     } catch (e) {}
@@ -199,7 +199,7 @@
 
     var hote = document.querySelector("main");
     function ecrire(el, redessiner) {
-      if (!P.peutModifier()) return;
+      if (!P.peutEntretiens()) return;
       var o = P.ordre(el.getAttribute("data-ot")); if (!o) return;
       var c = el.getAttribute("data-c"), avant = o[c];
       o[c] = el.value;
@@ -218,7 +218,7 @@
     hote.addEventListener("change", function (ev) {
       var el = ev.target;
       if (el.getAttribute && el.getAttribute("data-photos")) {
-        if (!P.peutModifier()) return;
+        if (!P.peutEntretiens()) return;
         var id = el.getAttribute("data-photos"), o = P.ordre(id), F = Array.prototype.slice.call(el.files || []);
         if (!F.length || !window.Documents) return;
         Promise.all(F.map(function (f, i) {
@@ -234,7 +234,7 @@
       var t = ev.target.closest ? ev.target : null; if (!t) return;
       var pl = t.closest("[data-plier]");
       if (pl) { var k = pl.getAttribute("data-plier"); ouverts[k] = !ouverts[k]; rendre(); return; }
-      if (!P.peutModifier() && t.closest("[data-etape], [data-clore], [data-ot-defaut]")) return;
+      if (!P.peutEntretiens() && t.closest("[data-etape], [data-clore], [data-ot-defaut]")) return;
       var et = t.closest("[data-etape]");
       if (et) { var o = P.ordre(et.getAttribute("data-ot")); if (!o) return;
         if (et.getAttribute("data-etape") === "Clos") clore(o); else changerStatut(o, et.getAttribute("data-etape")); rendre(); return; }

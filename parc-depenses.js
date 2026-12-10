@@ -76,7 +76,7 @@
   function formulaire() {
     var P = window.ParcCommun; if (!P || !$("ajout")) return;
     /* Le chef de parc qui ne peut que regarder n'ajoute pas de dépense. */
-    if (P.peutModifier && !P.peutModifier()) { $("ajout").innerHTML = ""; return; }
+    if (P.peutDepenses && !P.peutDepenses()) { $("ajout").innerHTML = ""; return; }
     var postes = [];
     try { postes = (window.ParcParametres ? window.ParcParametres.lire().typeDepense : []) || []; } catch (e) { postes = []; }
     $("ajout").innerHTML = '<details class="aj"><summary>+ Ajouter une dépense (carburant, péage, assurance, pneus...)</summary><div class="gr2">' +

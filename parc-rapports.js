@@ -58,8 +58,12 @@
     var D = P.droitsParc ? P.droitsParc() : {};
     function on(x) { return x ? "Oui" : "Non"; }
     return [
+      ["Déclarer et suivre les sinistres", "Oui", "Oui", on(D.sinistres)],
+      ["Signaler un problème et suivre les entretiens", "Oui", "Oui", on(D.entretiens)],
+      ["Faire les inspections", "Oui", "Oui", on(D.inspections)],
+      ["Ajouter une dépense (carburant, péage, pneus...)", "Oui", "Oui", on(D.depenses)],
       ["Voir le parc, les rapports et le journal", "Oui", "Oui", on(D.voir)],
-      ["Créer et modifier véhicules, ordres de travail, inspections, sinistres", "Oui", "Oui", on(D.modifier)],
+      ["Modifier les véhicules (fiche, documents, photo, ajouter un véhicule)", "Oui", "Oui", on(D.modifier)],
       ["Supprimer un véhicule, un ordre de travail, une intervention ou un sinistre", "Oui", "Oui", on(D.supprimer)],
       ["Voir les conducteurs (permis, cartes, visites)", "Oui", "Oui", on(D.conducteurs)],
       ["Voir les salariés, le registre et le reste de l'application", "Oui", "Oui", "Non"],

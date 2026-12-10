@@ -54,6 +54,7 @@
   }
 
   function enregistrer() {
+    if (!P.peutInspections()) return;
     var vid = $("i-veh").value, dit = $("i-dit");
     if (!vid) { dit.className = "dit mal"; dit.textContent = "Choisissez d'abord le véhicule."; $("i-veh").focus(); return; }
     var manquants = POINTS.filter(function (p) { return !R[p.k]; });
@@ -130,9 +131,11 @@
       if (t.id === "i-photos") { GEN = GEN.concat(Array.prototype.slice.call(t.files || [])); t.value = ""; $("i-nbph").textContent = GEN.length ? GEN.length + " photo" + (GEN.length > 1 ? "s" : "") + " générale" + (GEN.length > 1 ? "s" : "") : ""; }
     });
     $("i-enregistrer").addEventListener("click", enregistrer);
+    /* Sans le droit aux entretiens, l'inspection n'ouvre pas d'ordre de travail. */
+    if (!P.peutEntretiens() && $("i-ot")) { $("i-ot").checked = false; var lo = $("i-ot").closest("label"); if (lo) lo.hidden = true; }
     /* Le chef de parc qui ne peut que regarder (réglé par T.E.C dans « La
        direction ») voit les inspections faites, sans en saisir. */
-    if (!P.peutModifier() && $("i-form")) {
+    if (!P.peutInspections() && $("i-form")) {
       $("i-form").hidden = true;
       $("i-form").insertAdjacentHTML("beforebegin", '<p class="dit">T.E.C ne vous a pas ouvert la saisie des inspections : vous voyez celles qui sont faites.</p>');
     }

@@ -78,10 +78,21 @@
      réglage, il garde ce qu'il avait : voir, créer et modifier ; ni supprimer,
      ni retirer une ligne du journal. Les conducteurs gardent leur propre case,
      « parc-conducteurs-visibles », que l'espace du parc lit déjà. */
-  var DROITS_DEFAUT = { voir: true, modifier: true, supprimer: false, journal: false };
+  /* Les gestes du quotidien ont chacun leur case (10 décembre 2026) :
+     déclarer les sinistres, signaler et suivre les entretiens, faire les
+     inspections, ajouter une dépense. « modifier » ne vise plus que la fiche
+     des véhicules. Une case jamais touchée suit l'ancienne case « Créer et
+     modifier », qui les réunissait toutes. */
+  var DROITS_DEFAUT = { voir: true, sinistres: true, entretiens: true, inspections: true, depenses: true,
+    modifier: true, supprimer: false, journal: false };
+  var QUOTIDIEN = ["sinistres", "entretiens", "inspections", "depenses"];
   function droitsParc() {
     var d = lire("parc-droits", null) || {}, r = {};
-    Object.keys(DROITS_DEFAUT).forEach(function (k) { r[k] = typeof d[k] === "boolean" ? d[k] : DROITS_DEFAUT[k]; });
+    Object.keys(DROITS_DEFAUT).forEach(function (k) {
+      var def = DROITS_DEFAUT[k];
+      if (QUOTIDIEN.indexOf(k) >= 0 && typeof d.modifier === "boolean") def = d.modifier;
+      r[k] = typeof d[k] === "boolean" ? d[k] : def;
+    });
     try { r.conducteurs = ls.getItem("parc-conducteurs-visibles") === "oui"; } catch (e) { r.conducteurs = false; }
     return r;
   }
@@ -91,6 +102,10 @@
   }
   function peutSupprimer() { return role() !== "parc" || droitsParc().supprimer; }
   function peutModifier() { return role() !== "parc" || droitsParc().modifier; }
+  function peutSinistres() { return role() !== "parc" || droitsParc().sinistres; }
+  function peutEntretiens() { return role() !== "parc" || droitsParc().entretiens; }
+  function peutInspections() { return role() !== "parc" || droitsParc().inspections; }
+  function peutDepenses() { return role() !== "parc" || droitsParc().depenses; }
   function peutVoir() { return role() !== "parc" || droitsParc().voir; }
   function peutRetirerJournal() { return role() !== "parc" || droitsParc().journal; }
   function conducteursVisibles() {
@@ -100,7 +115,12 @@
   /* La page le sait avant d'être dessinée : ce qui crée ou modifie se cache
      quand le chef de parc ne peut que regarder. */
   try {
-    if (role() === "parc" && !droitsParc().modifier) document.documentElement.setAttribute("data-parc-lecture", "oui");
+    if (role() === "parc") {
+      var D0 = droitsParc();
+      if (!D0.modifier) document.documentElement.setAttribute("data-parc-lecture", "oui");
+      if (!D0.inspections) document.documentElement.setAttribute("data-parc-sans-inspection", "oui");
+      if (!D0.entretiens) document.documentElement.setAttribute("data-parc-sans-entretien", "oui");
+    }
   } catch (e) {}
   /* Accès au parc fermé par T.E.C : la page ne montre plus rien du parc. */
   function fermerSiInterdit() {
@@ -370,7 +390,9 @@
       ".pc-ht{grid-column:1/-1;color:#16233a}" +
       ".pc-rien{color:#8893a3;font:400 14px/1.5 system-ui}" +
       ":root[data-parc-lecture] #v-ajouter,:root[data-parc-lecture] #v-annuler,:root[data-parc-lecture] #import," +
-      ":root[data-parc-lecture] #repli-vider,:root[data-parc-lecture] .gestes-parc,:root[data-parc-lecture] .parc-ecrit{display:none!important}";
+      ":root[data-parc-lecture] #repli-vider,:root[data-parc-lecture] .parc-ecrit{display:none!important}" +
+      ":root[data-parc-sans-inspection] a[href^=\"parc-inspection.html\"]{display:none!important}" +
+      ":root[data-parc-sans-entretien] a[href^=\"parc-maintenance.html?nouveau\"]{display:none!important}";
     document.head.appendChild(s);
   }
   function nav(actif) {
@@ -391,6 +413,7 @@
     iso: iso, enFrancais: enFrancais, heureFr: heureFr, joursAvant: joursAvant, idNeuf: idNeuf,
     role: role, qui: qui, peutSupprimer: peutSupprimer, conducteursVisibles: conducteursVisibles,
     peutModifier: peutModifier, peutVoir: peutVoir, peutRetirerJournal: peutRetirerJournal,
+    peutSinistres: peutSinistres, peutEntretiens: peutEntretiens, peutInspections: peutInspections, peutDepenses: peutDepenses,
     droitsParc: droitsParc, garderDroitsParc: garderDroitsParc, confirmer2: confirmer2,
     boutonRetirer: boutonRetirer, oterJournal: oterJournal,
     noter: noter, noterChamp: noterChamp, journal: entreesJournal,

@@ -95,7 +95,7 @@
   var ouvert = {};
 
   function peutSupprimer() { return !window.ParcCommun || window.ParcCommun.peutSupprimer(); }
-  function peutModifier() { return !window.ParcCommun || !window.ParcCommun.peutModifier || window.ParcCommun.peutModifier(); }
+  function peutModifier() { return !window.ParcCommun || !window.ParcCommun.peutSinistres || window.ParcCommun.peutSinistres(); }
   function confirmer2(m) {
     if (window.ParcCommun && window.ParcCommun.confirmer2) return window.ParcCommun.confirmer2(m);
     return window.confirm(m) && window.confirm("Deuxième confirmation : supprimer définitivement ? Cette action ne se rattrape pas.");
