@@ -135,10 +135,15 @@
      dans le dossier du personnel de Nomos. Ajoutés le 10 décembre 2026, après
      la relecture. */
   var TYPES = {
-    rappel: { titre: "Rappel à l'ordre", sous: "une lettre, qui n'est pas une sanction", interne: true, lettres: ["notif"],
-      note: "Le rappel écrit doit rester neutre : un écrit qui reproche une faute peut être regardé comme une sanction, puisque constitue une sanction toute mesure, autre que les observations verbales, prise à la suite d'un agissement considéré comme fautif (L. 1331-1)." },
-    garde: { titre: "Mise en garde", sous: "une lettre, avant toute sanction", interne: true, lettres: ["notif"],
-      note: "Une mise en garde écrite qui reproche une faute peut être regardée comme une sanction (L. 1331-1) : faites-la dans les deux mois qui suivent la connaissance des faits (L. 1332-4)." },
+    /* LE RAPPEL RESTE NEUTRE, LA MISE EN GARDE COMPTE COMME UNE SANCTION
+       (seconde relecture du 10 décembre 2026). La lettre de rappel reprenait
+       le récit de la faute, ce que sa propre note déconseille : elle ne
+       rappelle plus que les règles. La mise en garde, qui reproche des faits,
+       est traitée comme une sanction : portée au registre, dans les deux mois. */
+    rappel: { titre: "Rappel à l'ordre", sous: "rappel des règles, sans reproche", interne: true, lettres: ["notif"],
+      note: "La lettre rappelle les règles du poste sans reprendre le récit des faits : un écrit qui reproche une faute peut être regardé comme une sanction, puisque constitue une sanction toute mesure, autre que les observations verbales, prise à la suite d'un agissement considéré comme fautif (L. 1331-1). Le récit reste dans la procédure." },
+    garde: { titre: "Mise en garde", sous: "une lettre, traitée comme une sanction", interne: true, lettres: ["notif"], nature: "miseengarde",
+      note: "Une mise en garde écrite reproche des faits : elle peut être regardée comme une sanction (L. 1331-1). Elle est donc traitée comme telle : faite dans les deux mois qui suivent la connaissance des faits (L. 1332-4) et portée au registre des sanctions une fois remise." },
     avert: { titre: "Avertissement", sous: "une lettre, sans entretien", doc: "avert", lettres: ["notif"], nature: "avertissement" },
     blame: { titre: "Blâme", sous: "une lettre, sans entretien", interne: true, lettres: ["notif"], nature: "blame",
       note: "Le blâme est une sanction : vérifiez que votre règlement intérieur le prévoit, et notifiez-le dans les deux mois qui suivent la connaissance des faits (L. 1332-4)." },
@@ -157,54 +162,210 @@
     return P.decision === "faute" ? "Notification du licenciement" : (P.decision === "miseapied" ? "Notification de la mise à pied" : "Notification de la décision");
   }
 
-  /* LES RÈGLES DU TRANSPORT. Ce que le poste impose, en mots simples, pour la
-     phrase « votre poste impose notamment » de la lettre. Ce sont des règles
-     de l'entreprise, pas des citations de textes. Elles s'adressent au
-     salarié : « votre carte », jamais « sa carte » (relecture du
-     10 décembre 2026). */
+  /* LES GRIEFS DU TRANSPORT (10 décembre 2026, liste complétée le même jour à
+     la demande : « regarde sur Nomos ce qu'on a fait, un certain nombre de
+     griefs parmi lesquels on peut choisir, avec la possibilité d'autres, mais
+     adapté au transport, le maximum possible »). Les catégories de Nomos
+     (horaires, consignes, comportement, biens, sécurité), plus celles du
+     métier : carte conducteur, temps de conduite, clientèle et livraisons,
+     conduite, véhicule, chargement, documents de bord, carburant, ADR.
+     Chaque ligne : ce que l'on choisit dans la liste, puis ce que le poste
+     impose, dans la phrase « votre poste impose notamment » de la lettre. Ce
+     sont des règles de l'entreprise, pas des citations de textes, et elles
+     s'adressent au salarié : « votre carte », jamais « sa carte ». « Autre »
+     permet d'écrire un grief à la main. */
+  /* La première rubrique reprend, dans ses mots et dans son ordre, la liste
+     donnée par l'utilisatrice le 10 décembre 2026 ; la deuxième détaille la
+     carte conducteur, cas par cas (« ça c'est très important »), d'après les
+     documents remis aux conducteurs le 24 novembre 2026. */
   var REGLES = [
-    { g: "Temps de conduite et de repos", l: [
-      ["Temps de conduite dépassé", "le respect des temps de conduite journaliers et hebdomadaires"],
-      ["Pause non prise après 4 h 30 de conduite", "la prise d'une pause après quatre heures trente de conduite"],
-      ["Repos journalier ou hebdomadaire insuffisant", "le respect des temps de repos journaliers et hebdomadaires"]] },
-    { g: "Carte conducteur et chronotachygraphe", l: [
-      ["Conduite sans carte conducteur", "l'insertion de votre carte conducteur dans le chronotachygraphe avant tout départ"],
-      ["Carte retirée ou mauvaise activité sélectionnée", "l'utilisation correcte de la carte conducteur et du sélecteur d'activité"],
-      ["Saisie manuelle non faite", "la saisie manuelle des activités qui n'ont pas été enregistrées"],
-      ["Utilisation de la carte d'un autre conducteur", "l'usage exclusif de votre propre carte conducteur"],
-      ["Problème de carte non signalé", "le signalement immédiat à la direction de tout problème de carte"]] },
-    { g: "Conduite et sécurité", l: [
+    { g: "Les griefs les plus fréquents", l: [
       ["Excès de vitesse", "le respect des limitations de vitesse"],
-      ["Téléphone au volant", "l'interdiction d'utiliser votre téléphone en conduisant"],
-      ["Conduite dangereuse", "une conduite prudente et respectueuse du code de la route"],
-      ["Alcool ou stupéfiants", "l'interdiction de conduire sous l'emprise de l'alcool ou de stupéfiants"],
-      ["Personne étrangère à l'entreprise à bord", "l'interdiction de prendre à bord une personne étrangère à l'entreprise"],
-      ["Contrôle du véhicule avant départ non fait", "la vérification du véhicule avant chaque départ"],
-      ["Chargement mal arrimé ou surcharge", "l'arrimage du chargement et le respect des charges autorisées"]] },
-    { g: "Véhicule et documents de bord", l: [
-      ["Accident ou dégât non déclaré", "la déclaration immédiate de tout accident ou dégât au véhicule"],
-      ["Véhicule dégradé par négligence", "le soin apporté au véhicule confié"],
-      ["Usage personnel du véhicule", "l'interdiction d'utiliser le véhicule à des fins personnelles"],
-      ["Documents de bord absents", "la présence à bord des documents exigés"],
-      ["Carte carburant mal utilisée", "l'usage de la carte carburant pour le seul véhicule de l'entreprise"]] },
-    { g: "Livraisons et clients", l: [
-      ["Retard non signalé", "le signalement immédiat de tout retard de livraison"],
-      ["Bons de livraison non rapportés ou non signés", "la remise des bons de livraison signés"],
-      ["Comportement incorrect envers un client", "un comportement courtois envers la clientèle"],
-      ["Marchandise endommagée par négligence", "le soin apporté à la marchandise transportée"]] },
-    { g: "Horaires et présence", l: [
-      ["Retard", "le respect des horaires de travail"],
-      ["Absence non justifiée", "la justification de toute absence dans les 48 heures"],
+      ["Non-respect des distances de sécurité", "le respect des distances de sécurité"],
+      ["Franchissement de feu rouge ou de stop", "le respect des feux rouges et des panneaux stop"],
+      ["Dépassement interdit", "le respect des interdictions de dépasser"],
+      ["Refus de priorité", "le respect des règles de priorité"],
+      ["Utilisation du téléphone au volant", "l'interdiction d'utiliser votre téléphone en conduisant"],
+      ["Non-port de la ceinture de sécurité", "le port de la ceinture de sécurité"],
+      ["Dépassement des temps de conduite", "le respect des temps de conduite"],
+      ["Non-respect des temps de pause et de repos", "le respect des temps de pause et de repos"],
+      ["Manipulation ou falsification du chronotachygraphe", "l'interdiction de toute manipulation ou falsification du chronotachygraphe ou de ses données"],
+      ["Conduite sans carte conducteur ou avec une carte périmée", "la conduite avec votre carte conducteur insérée et en cours de validité"],
+      ["Conduite sous l'emprise de l'alcool", "l'interdiction de conduire sous l'emprise de l'alcool"],
+      ["Conduite sous l'emprise de stupéfiants", "l'interdiction de conduire sous l'emprise de stupéfiants"],
+      ["Refus de se soumettre à un dépistage", "le respect des contrôles d'alcoolémie et de dépistage prévus par le règlement intérieur"],
+      ["Conduite avec un permis suspendu, retiré ou périmé", "la détention d'un permis de conduire valable pour le véhicule conduit"],
+      ["Défaut de FIMO / FCO à jour", "la détention d'une FIMO ou d'une FCO à jour"],
+      ["Défaut d'arrimage ou arrimage défectueux", "l'arrimage correct du chargement avant tout départ"],
+      ["Surcharge du véhicule ou dépassement de gabarit", "le respect des charges autorisées et du gabarit du véhicule"],
+      ["Avarie, casse ou perte de marchandise par négligence", "le soin apporté à la marchandise transportée jusqu'à sa livraison"],
+      ["Vol de marchandise ou de carburant", "le respect des marchandises confiées et des biens de l'entreprise, carburant compris"],
+      ["Erreur de livraison ou retard injustifié de livraison", "la livraison au bon destinataire, à l'heure prévue"],
+      ["Non-respect de la chaîne du froid", "le respect des températures exigées pour la marchandise transportée"],
+      ["Non-respect des règles ADR (matières dangereuses)", "le respect des règles du transport de matières dangereuses (ADR)"],
+      ["Dégradation volontaire ou par négligence du véhicule ou des équipements", "le soin apporté au véhicule et aux équipements confiés"],
+      ["Absence de vérification du véhicule avant le départ", "la vérification du véhicule avant chaque départ"],
+      ["Non-signalement d'une panne, d'un voyant ou d'un accrochage", "le signalement immédiat à la direction de toute panne, de tout voyant d'alerte et de tout accrochage"],
+      ["Mauvaise utilisation des équipements (hayon, groupe froid, sangles)", "l'utilisation correcte des équipements : hayon, groupe froid, sangles"],
+      ["Refus d'exécuter une mission ou une consigne légitime", "l'exécution des missions et des consignes données par la direction"],
+      ["Non-respect de l'itinéraire imposé", "le respect de l'itinéraire fixé par la direction"],
+      ["Non-port des équipements de protection individuelle (EPI)", "le port des équipements de protection individuelle fournis"],
+      ["Oubli, perte ou mauvaise tenue des documents de transport (CMR, lettre de voiture)", "la tenue et la présence à bord des documents de transport : CMR, lettre de voiture"],
+      ["Retards répétés à la prise de poste", "le respect de vos horaires de prise de poste"],
+      ["Absences injustifiées", "la justification de toute absence"],
       ["Abandon de poste", "la présence à votre poste pendant toute la durée du service"],
-      ["Arrêt maladie non transmis", "l'envoi de l'arrêt de travail à l'employeur dans les 48 heures"]] },
+      ["Non-prévenance en cas d'absence ou de retard", "l'information de la direction avant la prise de poste en cas d'absence ou de retard"],
+      ["Insubordination ou refus d'obéissance", "l'exécution des consignes données par la direction"],
+      ["Comportement agressif, insultes ou menaces envers les clients, collègues ou la hiérarchie", "l'interdiction de tout comportement agressif, de toute insulte et de toute menace"],
+      ["Atteinte à l'image de marque de l'entreprise", "le respect de l'image de marque de l'entreprise"],
+      ["Usage personnel non autorisé du véhicule de l'entreprise", "l'interdiction d'utiliser le véhicule de l'entreprise à des fins personnelles"],
+      ["Utilisation frauduleuse de la carte carburant ou du badge télépéage", "l'usage de la carte carburant et du badge télépéage pour les seuls besoins de l'entreprise"],
+      ["Non-déclaration d'une infraction ou d'un retrait de points/permis", "la déclaration à la direction de toute infraction et de tout retrait de points ou de permis"],
+      ["Fausse déclaration d'accident ou d'arrêt de travail", "la sincérité de vos déclarations d'accident et d'arrêt de travail"]]},
+    { g: "Carte conducteur et chronotachygraphe", l: [
+      ["Carte non insérée au départ", "l'insertion de votre carte conducteur dans le chronotachygraphe avant tout départ"],
+      ["Carte non insérée dès la prise en charge du véhicule", "l'insertion de votre carte dès que vous prenez en charge le véhicule, chaque jour de conduite"],
+      ["Carte oubliée et départ quand même", "la vérification, avant chaque départ, que votre carte est présente et fonctionne, et l'interdiction de partir sans elle"],
+      ["Conduite sans carte conducteur", "l'interdiction de conduire sans carte conducteur insérée"],
+      ["Carte insérée en cours de route seulement", "l'insertion de votre carte avant le premier mouvement du véhicule"],
+      ["Carte insérée dans la mauvaise fente (équipage)", "l'insertion de votre carte dans la bonne fente du chronotachygraphe en conduite en équipage"],
+      ["Carte retirée en cours de journée", "le maintien de votre carte dans le chronotachygraphe jusqu'à la fin de votre journée de travail"],
+      ["Carte retirée pour faire autre chose que conduire", "le maintien de votre carte insérée et le changement d'activité par le bouton du chronotachygraphe"],
+      ["Carte retirée pendant une pause ou un chargement", "le maintien de votre carte insérée pendant les pauses, les chargements et les déchargements"],
+      ["Carte retirée pour masquer une infraction", "l'interdiction de retirer votre carte pour dissimuler un temps de conduite ou de travail"],
+      ["Carte laissée dans le véhicule à la fin du service", "la garde de votre carte conducteur sur vous à la fin du service"],
+      ["Sélecteur d'activité mal positionné", "la sélection de l'activité réellement exercée : conduite, autre travail, disponibilité, repos"],
+      ["Repos sélectionné pendant une activité professionnelle", "l'interdiction de sélectionner « pause ou repos » pendant une activité professionnelle"],
+      ["Saisie manuelle non faite", "la saisie manuelle des activités qui n'ont pas été enregistrées automatiquement"],
+      ["Saisie manuelle inexacte", "la saisie manuelle fidèle de vos activités réelles"],
+      ["Saisie manuelle utilisée pour couvrir une conduite sans carte", "l'interdiction d'utiliser la saisie manuelle pour régulariser une conduite sans carte"],
+      ["Symbole du pays non saisi au passage d'une frontière", "la saisie du symbole du pays au franchissement d'une frontière"],
+      ["Utilisation de la carte d'un autre conducteur", "l'usage exclusif de votre propre carte conducteur"],
+      ["Prêt de sa carte à un autre conducteur", "l'interdiction de confier votre carte conducteur à quiconque"],
+      ["Détention de plusieurs cartes conducteur", "la détention d'une seule carte conducteur, la vôtre"],
+      ["Falsification ou altération de la carte conducteur", "l'interdiction de toute falsification ou altération de votre carte conducteur"],
+      ["Manipulation du chronotachygraphe (aimant, coupure, dispositif)", "l'interdiction de toute manipulation du chronotachygraphe ou de ses données"],
+      ["Effacement ou modification des données", "l'interdiction d'effacer ou de modifier les données de la carte ou du chronotachygraphe"],
+      ["Perte de la carte non signalée", "le signalement immédiat à la direction de la perte de votre carte"],
+      ["Vol de la carte non signalé", "le signalement immédiat à la direction du vol de votre carte"],
+      ["Carte endommagée ou défaillante non signalée", "le signalement immédiat de toute carte endommagée ou défaillante"],
+      ["Panne du chronotachygraphe non signalée", "le signalement immédiat de toute panne ou anomalie du chronotachygraphe"],
+      ["Remplacement de la carte non demandé sous 7 jours", "la demande de remplacement de votre carte dans les sept jours civils qui suivent sa perte, son vol ou sa panne"],
+      ["Conduite sans carte au-delà de 15 jours", "l'interdiction de conduire sans carte au-delà de la période permise"],
+      ["Tickets non imprimés au départ et à l'arrivée", "l'impression d'un ticket au départ et à l'arrivée quand la carte ne peut pas être utilisée"],
+      ["Tickets non complétés ou non signés", "l'inscription de votre nom, de votre numéro de carte ou de permis et de vos activités sur les tickets, et leur signature"],
+      ["Relevé manuscrit de l'activité non établi", "l'établissement du relevé manuscrit de votre activité quand la carte n'est pas insérée"],
+      ["Formulaire de signalement de carte non rempli", "le remplissage du formulaire de signalement de carte dès qu'un problème de carte survient"],
+      ["Reprise de la conduite sans accord de la direction", "l'accord de la direction avant de reprendre la conduite après un problème de carte"],
+      ["Renouvellement de carte non demandé à temps", "la demande de renouvellement de votre carte avant son expiration"],
+      ["Carte conducteur périmée non signalée", "le signalement à la direction de l'expiration de votre carte conducteur"],
+      ["Conduite avec une carte périmée", "la détention d'une carte conducteur en cours de validité"],
+      ["Carte non remise pour le téléchargement", "la remise de votre carte à la direction pour le téléchargement de ses données, aux dates demandées"],
+      ["Données de la journée et des 56 jours non présentables", "la présentation, lors d'un contrôle, des informations de la journée en cours et des cinquante-six jours précédents"],
+      ["Tickets ou justificatifs non conservés", "la conservation de vos tickets imprimés et de vos justificatifs"],
+      ["Absence de carte constatée lors d'un contrôle", "la présence de votre carte insérée à tout moment de la conduite, y compris lors d'un contrôle"],
+      ["Contrôle routier non signalé", "le signalement immédiat à la direction de tout contrôle, routier ou en entreprise, et de son résultat"],
+      ["Procès-verbal de contrôle non transmis", "la remise sans délai à la direction du procès-verbal et de tout document remis par le contrôleur"],
+      ["Refus de coopérer lors d'un contrôle", "la coopération avec les agents de contrôle et la présentation de vos justificatifs"]]},
+    { g: "Temps de conduite, pauses et repos", l: [
+      ["Temps de conduite hebdomadaire dépassé", "le respect du temps de conduite hebdomadaire et sur deux semaines"],
+      ["Pause non prise après 4 h 30 de conduite", "la prise d'une pause après quatre heures trente de conduite"],
+      ["Pause prise dans le mauvais ordre ou trop courte", "le respect de la durée et de l'ordre des pauses fractionnées"],
+      ["Repos journalier insuffisant", "le respect du temps de repos journalier"],
+      ["Repos hebdomadaire insuffisant", "le respect du temps de repos hebdomadaire"],
+      ["Amplitude de travail dépassée", "le respect de l'amplitude de votre journée de travail"],
+      ["Demande d'un client de dépasser les temps acceptée", "le refus de toute demande de dépasser vos temps de conduite, et l'information de la direction"]]},
+    { g: "Horaires et présence", l: [
+      ["Retard à la prise de poste", "le respect de vos horaires de prise de poste"],
+      ["Départ avant la fin du service sans autorisation", "l'accord préalable de la direction pour tout départ anticipé"],
+      ["Pause prolongée ou prise sans accord", "le respect des horaires et de la durée des pauses"],
+      ["Arrêt maladie non transmis à temps", "l'envoi de votre arrêt de travail à l'employeur dans les 48 heures"],
+      ["Heures ou activités déclarées fausses", "la déclaration exacte de vos heures et de vos activités"],
+      ["Absence à une visite médicale ou une formation", "la présence aux visites médicales et aux formations pour lesquelles vous êtes convoqué"],
+      ["Retour au dépôt sans autorisation avant la fin de la tournée", "l'accord de la direction avant tout retour anticipé au dépôt"],
+      ["Prise de service sans être en état de conduire (fatigue)", "une prise de service en état de conduire, reposé"]]},
+    { g: "Consignes et obéissance", l: [
+      ["Détour ou arrêt non autorisé", "l'interdiction de tout détour ou arrêt non justifié par la mission"],
+      ["Consignes de la fiche cabine non respectées", "le respect des consignes de la fiche cabine remise par l'entreprise"],
+      ["Non-respect du règlement intérieur", "le respect du règlement intérieur"],
+      ["Travail mal fait ou négligé", "l'exécution soignée et complète des missions confiées"],
+      ["Injoignable pendant le service", "votre joignabilité par la direction pendant le service"],
+      ["Incident non signalé à la direction", "le signalement immédiat à la direction de tout incident survenu pendant la mission"],
+      ["Terminal ou application de suivi non utilisé", "l'utilisation du terminal ou de l'application de suivi des livraisons fournis"],
+      ["Informations de l'entreprise divulguées", "la discrétion sur les informations de l'entreprise et de ses clients"],
+      ["Dénigrement de l'entreprise (réseaux sociaux)", "la loyauté envers l'entreprise, y compris sur les réseaux sociaux"]]},
+    { g: "Clientèle et livraisons", l: [
+      ["Comportement incorrect envers un client", "un comportement courtois envers la clientèle"],
+      ["Retard de livraison non signalé", "le signalement immédiat de tout retard de livraison"],
+      ["Livraison non effectuée ou incomplète", "l'exécution complète des livraisons confiées"],
+      ["Bons de livraison non signés ou non rapportés", "la remise des bons de livraison signés à la direction"],
+      ["Réserves non portées sur le bon de livraison", "l'inscription des réserves sur le bon de livraison en cas de dommage ou de manquant"],
+      ["Consignes du client non respectées", "le respect des consignes du client sur son site"],
+      ["Plainte d'un client", "un service irréprochable auprès de la clientèle"],
+      ["Encaissement ou somme remise par un client non reversée", "la remise à l'entreprise de toute somme reçue d'un client"]]},
+    { g: "Conduite et sécurité routière", l: [
+      ["Conduite dangereuse", "une conduite prudente et respectueuse du code de la route"],
+      ["Filmer ou diffuser en conduisant", "l'interdiction de filmer ou de diffuser des images pendant la conduite"],
+      ["Conduite sous médicament contre-indiqué", "l'information de la direction et l'arrêt de la conduite en cas de traitement contre-indiqué avec la conduite"],
+      ["Personne étrangère à l'entreprise à bord", "l'interdiction de prendre à bord une personne étrangère à l'entreprise"],
+      ["Stationnement interdit ou dangereux", "le respect des règles de stationnement"],
+      ["Accident non déclaré", "la déclaration immédiate de tout accident à la direction"],
+      ["Constat amiable non rempli", "la rédaction d'un constat amiable en cas d'accident"],
+      ["FIMO ou FCO périmée non signalée", "le signalement à la direction de l'expiration de votre FIMO ou FCO"]]},
+    { g: "Véhicule, entretien et matériel", l: [
+      ["Contrôle du véhicule au retour non fait", "la vérification du véhicule au retour et le signalement de toute anomalie"],
+      ["Dégât non déclaré", "la déclaration immédiate de tout dégât causé ou constaté sur le véhicule"],
+      ["Véhicule rendu sale ou en désordre", "la restitution du véhicule propre et rangé"],
+      ["Véhicule mal stationné ou non verrouillé", "le stationnement du véhicule dans un lieu sûr, verrouillé"],
+      ["Clés ou documents du véhicule perdus", "la garde des clés et des documents du véhicule"],
+      ["Fumer dans le véhicule", "l'interdiction de fumer et de vapoter dans le véhicule"],
+      ["Matériel de l'entreprise dégradé ou perdu", "le soin apporté au matériel confié : transpalette, sangles, téléphone, terminal"],
+      ["Matériel non restitué", "la restitution du matériel de l'entreprise à la fin de la mission"],
+      ["Attelage mal fait ou non vérifié", "la vérification de l'attelage avant tout départ"],
+      ["Remorque ou semi-remorque non vérifiée", "la vérification de la remorque avant tout départ : feux, pneus, freins, fermetures"],
+      ["Portes de la caisse ou bâche non fermées", "la fermeture des portes et de la bâche avant de rouler"],
+      ["Hayon laissé ouvert ou déployé en roulant", "le relevage et le verrouillage du hayon avant de rouler"],
+      ["Véhicule rendu sans le plein ou sur la réserve", "la restitution du véhicule avec le carburant demandé par l'entreprise"]]},
+    { g: "Chargement et marchandises", l: [
+      ["Marchandise manquante ou non contrôlée au chargement", "le contrôle de la marchandise au chargement et la signalisation de tout écart"],
+      ["Plombs ou scellés non contrôlés", "le contrôle des plombs et des scellés au chargement et à la livraison"],
+      ["Palettes ou supports non rapportés", "le retour au dépôt des palettes et des supports de charge"],
+      ["Marchandise laissée sans surveillance", "la surveillance du véhicule et de son chargement"],
+      ["Livraison sans contrôle du destinataire", "la remise de la marchandise au seul destinataire prévu, contre signature"]]},
+    { g: "Documents et formalités", l: [
+      ["Documents de bord absents", "la présence à bord des documents exigés : lettre de voiture, copie de licence, certificat d'immatriculation, assurance"],
+      ["Permis, FIMO ou FCO non présentés", "la présentation de votre permis, de votre carte de qualification et de votre carte conducteur lors des contrôles"],
+      ["Documents demandés par l'entreprise non fournis", "la remise à l'entreprise des documents demandés : permis, titres, attestations"],
+      ["Feuille de route ou relevé d'activité non rendu", "la remise de votre feuille de route et de vos relevés d'activité"],
+      ["Document falsifié", "l'interdiction de toute falsification de document"]]},
+    { g: "Carburant, frais et biens de l'entreprise", l: [
+      ["Plein non justifié", "la justification de chaque plein de carburant"],
+      ["Note de frais inexacte", "la déclaration exacte de vos frais professionnels"],
+      ["Péage ou parking non justifié", "la justification des frais de péage et de stationnement"],
+      ["Vol ou détournement", "le respect des biens et des fonds de l'entreprise"],
+      ["Gaspillage de carburant (moteur au ralenti)", "une conduite économe et l'arrêt du moteur à l'arrêt"]]},
     { g: "Comportement", l: [
-      ["Insubordination", "l'exécution des consignes données par la direction"],
-      ["Manque de respect", "un comportement correct envers vos collègues et la direction"],
-      ["Insultes, menaces ou violence", "l'interdiction de tout propos injurieux, de toute menace et de toute violence"],
-      ["Non-respect du règlement intérieur", "le respect du règlement intérieur"]] },
-    { g: "Sécurité au travail", l: [
-      ["Équipements de protection non portés", "le port des équipements de protection fournis"],
-      ["Consigne de sécurité non respectée", "le respect des consignes de sécurité, notamment au chargement et au déchargement"]] }
+      ["Manque de respect envers un collègue", "un comportement correct et respectueux envers vos collègues"],
+      ["Manque de respect envers la direction", "un comportement correct et respectueux envers la direction"],
+      ["Manque de respect envers un exploitant", "un comportement correct et respectueux envers les exploitants"],
+      ["Propos ou gestes déplacés (harcèlement)", "l'interdiction de tout propos ou geste constitutif de harcèlement"],
+      ["Propos discriminatoires", "l'interdiction de tout propos discriminatoire"],
+      ["Dispute pendant le service", "le maintien d'un climat de travail serein"]]},
+    { g: "Sécurité au travail et prévention", l: [
+      ["Consigne de sécurité non respectée", "le respect des consignes de sécurité, notamment au chargement et au déchargement"],
+      ["Consignes de sécurité d'un site client non respectées", "le respect des protocoles de sécurité des sites de chargement et de livraison"],
+      ["Accident du travail non signalé", "le signalement immédiat de tout accident ou incident"],
+      ["Conduite d'un engin sans autorisation", "l'interdiction de conduire un engin sans autorisation de conduite"],
+      ["Fumer dans les locaux ou sur un site", "l'interdiction de fumer et de vapoter dans les locaux et sur les sites"]]},
+    { g: "Matières dangereuses (ADR)", l: [
+      ["Documents ADR absents", "la présence à bord du document de transport et des consignes écrites pour les matières dangereuses"],
+      ["Équipements ADR absents ou incomplets", "la présence et le bon état des équipements exigés pour les matières dangereuses"],
+      ["Transport ADR sans formation à jour", "la détention d'une formation à jour pour le transport de matières dangereuses"],
+      ["Signalisation ADR non mise", "la mise en place de la signalisation du véhicule pour les matières dangereuses"]]},
+    { g: "Tenue et hygiène", l: [
+      ["Tenue de travail non portée", "le port de la tenue de travail fournie"],
+      ["Tenue négligée devant les clients", "une tenue correcte et propre devant la clientèle"],
+      ["Règles d'hygiène des sites alimentaires non respectées", "le respect des règles d'hygiène des sites alimentaires livrés"]]}
   ];
 
   var HEURES = [""]; for (var h = 6; h <= 20; h++) { HEURES.push(h + " h 00"); if (h < 20) HEURES.push(h + " h 30"); }
@@ -334,11 +495,8 @@
     var nature = TYPES[P.type].nature || (P.type === "conservatoire" ? (P.decision === "faute" ? "licenciement" : P.decision) : "");
     if (!nature || P.registre || !finie(P, "notif")) return;
     var le = suivi(P, "notif").date_remise; if (!le) return;
-    var T = lire("sanctions-salaries", {}) || {};
-    T[P.sal] = T[P.sal] || [];
-    if (!T[P.sal].some(function (x) { return x.le === le && x.nature === nature; }))
-      T[P.sal].push({ le: le, nature: nature, faits: P.faits || "", motif: griefs(P) });
-    ecrire("sanctions-salaries", T);
+    /* Une entrée par sanction (registre-sanctions.js, 10 décembre 2026). */
+    if (window.RegistreSanctions) window.RegistreSanctions.ajouter(P.sal, { le: le, nature: nature, faits: P.faits || "", motif: griefs(P) });
     P.registre = true;
   }
 
@@ -558,7 +716,11 @@
     L.push({ k: "p", t: "Lettre remise en main propre contre décharge, ou recommandée avec avis de réception" });
     L.push({ k: "p", t: "Objet : " + T.titre });
     L.push({ k: "p", t: D.civ + "," });
-    griefs(P).split(/\n+/).forEach(function (x) { if (net(x)) L.push({ k: "p", t: net(x) }); });
+    if (P.type === "rappel") {
+      var RR = (P.regles || []).map(function (r) { return r.t; });
+      L.push({ k: "p", t: RR.length ? "Nous vous rappelons que votre poste impose " + (RR.length > 1 ? "notamment " + RR.join(" ; ") : RR[0]) + "."
+        : "Nous vous rappelons les consignes de travail qui s'appliquent à votre poste." });
+    } else griefs(P).split(/\n+/).forEach(function (x) { if (net(x)) L.push({ k: "p", t: net(x) }); });
     if (P.type === "rappel" || P.type === "garde") L.push({ k: "p", t: "Nous vous demandons de respecter " + ((P.regles || []).length > 1 ? "ces règles" : "cette règle") + " à chaque service, dès aujourd'hui." });
     if (P.type === "rappel") L.push({ k: "p", t: "Le présent courrier constitue un simple rappel à l'ordre. Il n'a pas le caractère d'une sanction disciplinaire." });
     if (P.type === "garde") L.push({ k: "p", t: "Nous vous mettons en garde : si ces faits se reproduisaient, nous pourrions être amenés à envisager une sanction disciplinaire." });

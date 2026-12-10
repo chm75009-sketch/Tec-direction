@@ -169,6 +169,10 @@
     "procedures-lettres": "objet",
     "procedures-etat": "objet",
     "sanctions-salaries": "objet",
+    /* Le registre des sanctions, une entrée par sanction (registre-sanctions.js,
+       seconde relecture du 10 décembre 2026) : deux appareils qui inscrivent
+       chacun une sanction au même salarié gardent les deux. */
+    "sanctions-registre": "objet",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue

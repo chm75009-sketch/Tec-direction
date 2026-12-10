@@ -60,7 +60,7 @@
     return c.passe ? "Tant que ce document n'est pas à jour, nous ne pouvons plus vous confier de véhicule."
       : "Sans ce document à jour à cette date, nous ne pourrons plus vous confier de véhicule.";
   }
-  function avant(c) { return c.passe ? "sans attendre" : "avant cette date"; }
+  function avant(c) { return c.passe ? "dès que possible" : "avant cette date"; }
   var CONVOCATION = [
     { id: "cDate", nom: "Date du rendez-vous", t: "date" },
     { id: "cHeure", nom: "Heure", t: "text", ph: "9 h 30" },
