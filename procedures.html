@@ -89,6 +89,16 @@
   .champs input,.champs select,.champs textarea{min-height:46px;padding:8px 10px;border:1px solid var(--filet);border-radius:10px;font:16px system-ui;background:#fff;color:var(--encre);width:100%;box-sizing:border-box;font-family:inherit}
   .champs textarea{min-height:96px;line-height:1.45}
   .regles{display:flex;flex-direction:column;gap:6px;margin:8px 0 0}
+  /* LA DICTÉE DES FAITS (10 décembre 2026), comme dans Gérer : un bouton sous
+     la zone de texte, qui passe au rouge tant que l'écoute dure. */
+  .champs .dictee{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin:6px 0 0;padding:8px 14px;
+    border-radius:10px;border:1px solid var(--filet-2,#d6dce5);background:var(--accent-clair,#eef1f7);color:var(--accent,#1F3864);
+    font:600 16px/1.2 system-ui;cursor:pointer;-webkit-appearance:none;appearance:none}
+  .champs .dictee svg{width:22px;height:22px;flex:0 0 auto}
+  .champs .dictee.on{background:#fde7e7;border-color:var(--rouge,#b42318);color:var(--rouge,#b42318);animation:dictee-pouls 1s ease-in-out infinite}
+  @keyframes dictee-pouls{0%,100%{opacity:1}50%{opacity:.55}}
+  @media (prefers-reduced-motion:reduce){.champs .dictee.on{animation:none}}
+  .champs .dictee-msg{display:block;margin:6px 0 0;font-size:14px;line-height:1.45;color:var(--texte-2)}
   /* CHERCHER UN GRIEF, À L'ÉCRIT OU À LA VOIX (10 décembre 2026) : la liste
      est trop longue pour être parcourue sur un téléphone. */
   .rech{grid-column:1 / -1;display:flex;gap:8px;align-items:center}
@@ -141,6 +151,6 @@
 <main class="wrap" id="main"></main>
 
 <script src="profil.js?v=4c39503f"></script>
-<script src="procedures.js?v=cf355dac"></script>
+<script src="procedures.js?v=79a9f11b"></script>
 </body>
 </html>

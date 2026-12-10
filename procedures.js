@@ -606,6 +606,57 @@
     });
   }
 
+  /* LA DICTÉE DE CE QUI S'EST PASSÉ (10 décembre 2026). Demande de ce jour :
+     « quand j'invoque le motif d'une sanction, d'un licenciement, la dictée
+     aussi ». On touche « Dicter », on raconte, le texte s'écrit à la suite de
+     ce qui est déjà là ; on touche de nouveau pour arrêter. Même mécanique que
+     la dictée de Gérer ; sans reconnaissance vocale (Chrome sur iPhone), le
+     micro du clavier. */
+  var MICRO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M8 21h8"/></svg>';
+  var ARRET = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+  function brancherDictee(btn, zone, msg) {
+    var IOS_AUTRE = /(CriOS|FxiOS|EdgiOS|OPiOS|GSA)\//.test(navigator.userAgent || "");
+    var SR = IOS_AUTRE ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
+    var reco = null, on = false, base = "", minuterie = null;
+    function dire(t) { msg.textContent = t; msg.hidden = !t; }
+    function fin() {
+      on = false; btn.classList.remove("on"); btn.innerHTML = MICRO + "<span>Dicter</span>";
+      if (minuterie) { window.clearTimeout(minuterie); minuterie = null; }
+    }
+    btn.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      if (on && reco) { try { reco.stop(); } catch (e) { fin(); } return; }
+      if (!SR) { zone.focus(); dire((IOS_AUTRE ? "Sur iPhone, seul Safari sait dicter ici. " : "") + "Touchez le micro de votre clavier pour dicter, ou écrivez."); return; }
+      try {
+        reco = new SR(); reco.lang = "fr-FR"; reco.continuous = true; reco.interimResults = true; reco.maxAlternatives = 1;
+        base = String(zone.value || "").replace(/\s+$/, "");
+        reco.onstart = function () {
+          on = true; btn.classList.add("on"); btn.innerHTML = ARRET + "<span>Arrêter la dictée</span>";
+          dire("Je vous écoute. Racontez les faits : le texte s'écrit pendant que vous parlez.");
+          minuterie = window.setTimeout(function () { try { reco.stop(); } catch (e) {} }, 120000);
+        };
+        reco.onresult = function (e) {
+          var t = "";
+          for (var k = 0; k < e.results.length; k++) t += e.results[k][0].transcript;
+          t = t.replace(/\s+/g, " ").trim(); if (!t) return;
+          if (!base || /[.!?]$/.test(base)) t = t.charAt(0).toUpperCase() + t.slice(1);
+          zone.value = base + (base ? " " : "") + t;
+          zone.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        reco.onerror = function (er) {
+          var c = er && er.error; fin();
+          if (c === "aborted") return;
+          if (window.MicroChamp && window.MicroChamp.raison) { zone.focus(); dire(window.MicroChamp.raison(c)); return; }
+          if (c === "no-speech") dire("Je n'ai rien entendu. Touchez « Dicter » et réessayez.");
+          else { zone.focus(); dire("Touchez le micro de votre clavier pour dicter, ou écrivez."); }
+        };
+        reco.onend = function () { var parlait = on; fin(); if (parlait) dire("Dictée terminée. Relisez et corrigez ; touchez « Dicter » pour ajouter une suite."); };
+        reco.start();
+      } catch (e) { fin(); zone.focus(); dire("Touchez le micro de votre clavier pour dicter, ou écrivez."); }
+    });
+  }
+
   function ecranNouvelle() {
     var auj = iso(aujourdhui()), type = "avert", regles = [];
     var opt = REGLES.map(function (g) { return '<optgroup label="' + ech(g.g) + '">' + g.l.map(function (r) { return '<option value="' + ech(r[1]) + '">' + ech(r[0]) + "</option>"; }).join("") + "</optgroup>"; }).join("") +
@@ -615,12 +666,14 @@
         return '<button type="button" data-t="' + k + '">' + ech(TYPES[k].titre) + "<small>" + ech(TYPES[k].sous) + "</small></button>"; }).join("") + '</div><p class="vide" id="n-note" hidden></p></section>' +
       '<section class="bloc"><h2>Les faits</h2><div class="champs">' +
       '<label>Date des faits<input type="date" id="n-faits"></label><label>Connus de vous le<input type="date" id="n-conn"></label>' +
-      '<label class="pleine">Ce qui s\'est passé<textarea id="n-recit" placeholder="Le 3 décembre 2026, vous avez pris la route sans insérer votre carte conducteur..."></textarea></label>' +
+      '<label class="pleine">Ce qui s\'est passé<textarea id="n-recit" placeholder="Le 3 décembre 2026, vous avez pris la route sans insérer votre carte conducteur..."></textarea>' +
+      '<button type="button" class="dictee" id="n-dicter">' + MICRO + "<span>Dicter</span></button>" +
+      '<span class="dictee-msg" id="n-dmsg" hidden></span></label>' +
       '<label class="pleine" for="n-cherche">Chercher un grief : écrivez un mot ou dites-le</label>' +
       '<div class="rech"><input type="search" id="n-cherche" autocomplete="off" placeholder="carte, vitesse, alcool, retard..."></div>' +
       '<p class="rech-dit" id="n-rdit" hidden></p><div class="trouves" id="n-trouves"></div>' +
       '<label class="pleine">ou choisir dans la liste complète<select id="n-regle"><option value="">Choisir une règle</option>' + opt + "</select></label>" +
-      '<label class="pleine" id="n-autre-l" hidden>Autre règle<input id="n-autre" placeholder="le respect de ..."></label></div><div class="regles" id="n-regles"></div></section>' +
+      '<label class="pleine" id="n-autre-l" hidden>Autre règle, à écrire ou à dire<input id="n-autre" data-micro="oui" placeholder="le respect de ..."></label></div><div class="regles" id="n-regles"></div></section>' +
       '<section class="bloc" id="n-ent" hidden><h2>L\'entretien préalable</h2><div class="champs">' +
       '<label>Convocation remise<select id="n-remise"><option value="recommande">en recommandé</option><option value="main">en main propre</option></select></label>' +
       '<label>Date de l\'entretien<input type="date" id="n-edate"></label>' +
@@ -671,6 +724,7 @@
           "<small>" + ech(o.x.g) + (pris ? " · déjà ajouté" : "") + "</small></button>";
       }).join("");
     }
+    brancherDictee(document.getElementById("n-dicter"), document.getElementById("n-recit"), document.getElementById("n-dmsg"));
     document.getElementById("n-cherche").addEventListener("input", chercher);
     document.getElementById("n-trouves").addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest("[data-ajout]") : null; if (!b) return;
