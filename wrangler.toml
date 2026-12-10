@@ -53,3 +53,14 @@ class_name = "Reserve"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Reserve"]
+
+# Le coffre en Europe (10 décembre 2026) : toutes les données y vont, dans la
+# zone « Union européenne » garantie par Cloudflare. Voir worker.js, « le
+# coffre en Europe ». La réserve ci-dessus reste liée le temps du déménagement.
+[[durable_objects.bindings]]
+name = "COFFRE"
+class_name = "Coffre"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Coffre"]

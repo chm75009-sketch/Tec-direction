@@ -137,12 +137,183 @@ export class Reserve extends DurableObject {
     return true;
   }
   lister(prefixe) {
-    return this.sql.exec("SELECT cle, md, efface FROM fiche WHERE substr(cle, 1, ?) = ? AND (fin IS NULL OR fin > ?)",
+    return this.sql.exec("SELECT cle, md, fin, efface FROM fiche WHERE substr(cle, 1, ?) = ? AND (fin IS NULL OR fin > ?)",
       prefixe.length, prefixe, Date.now()).toArray().map(function (x) {
       let md = null; try { md = JSON.parse(x.md); } catch (e) {}
-      return { name: x.cle, metadata: md, efface: !!x.efface };
+      return { name: x.cle, metadata: md, fin: x.fin || null, efface: !!x.efface };
     });
   }
+  /* Une entrée connue ici, valeur ou marque de retrait, et pas expirée. */
+  connait(cle) {
+    return this.sql.exec("SELECT 1 FROM fiche WHERE cle = ? AND (fin IS NULL OR fin > ?)", cle, Date.now()).toArray().length > 0;
+  }
+  ecrireSiAbsent(cle, valeur, md, fin) {
+    if (this.connait(cle)) return false;
+    this.ecrire(cle, valeur, md, fin);
+    return true;
+  }
+  /* Les entrées expirées (sauvegardes, corbeille, marques) s'effacent. */
+  nettoyer() {
+    const t = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle IN (SELECT cle FROM fiche WHERE fin IS NOT NULL AND fin <= ?)", t);
+      this.sql.exec("DELETE FROM fiche WHERE fin IS NOT NULL AND fin <= ?", t);
+    });
+  }
+}
+
+/* LE COFFRE EN EUROPE (10 décembre 2026).
+
+   Demande de T.E.C, pour le RGPD : que les données restent en Europe. Le
+   coffre est un Durable Object créé dans la zone « Union européenne »
+   (jurisdiction("eu")) : Cloudflare garantit qu'il y est stocké. Toutes les
+   écritures y vont désormais, et l'espace KV, qui ne peut pas être déplacé, ne
+   reçoit plus rien.
+
+   Le déménagement se fait seul, sans rien perdre, en quatre temps :
+   1. « reserve » : chaque donnée de la réserve du 10 décembre est recopiée
+      dans le coffre. Elle passe en premier, parce qu'elle est plus récente que
+      sa copie de l'espace KV quand les deux existent ;
+   2. « kv » : de même pour l'espace KV, si le coffre ne connaît pas déjà la
+      donnée (une donnée écrite depuis est plus récente, elle n'est jamais
+      remplacée par l'ancienne) ;
+   3. « attente » : sept jours où l'on ne touche à rien. L'espace KV et la
+      réserve restent intacts, et toute donnée absente du coffre y est encore
+      lue : c'est le filet de sécurité ;
+   4. « purge » puis « fini » : l'espace KV et la réserve sont vidés. Une
+      donnée qu'on y trouverait et que le coffre ignore est d'abord recopiée.
+   Pendant tout ce temps, la lecture regarde le coffre d'abord, puis la
+   réserve, puis l'espace KV ; un retrait laisse une marque dans le coffre,
+   pour qu'une vieille copie ne revienne pas.                               */
+const ATTENTE_COFFRE = 7 * 24 * 3600 * 1000;
+const LECTURES_PAR_JOUR = 40000;   /* le compte gratuit en permet 100 000 */
+export class Coffre extends Reserve {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reglage (k TEXT PRIMARY KEY, v TEXT)");
+    ctx.blockConcurrencyWhile(async () => {
+      if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + 2000);
+    });
+  }
+  reglage(k) { const L = this.sql.exec("SELECT v FROM reglage WHERE k = ?", k).toArray(); return L.length ? L[0].v : null; }
+  regler(k, v) {
+    if (v === null || v === undefined) this.sql.exec("DELETE FROM reglage WHERE k = ?", k);
+    else this.sql.exec("INSERT OR REPLACE INTO reglage (k, v) VALUES (?, ?)", k, String(v));
+  }
+  phase() { return this.reglage("phase") || "reserve"; }
+  attente() { const a = Number((this.env && this.env.ATTENTE_COFFRE_MS) || 0); return a > 0 ? a : ATTENTE_COFFRE; }
+  lire(cle) { const r = super.lire(cle); r.phase = this.phase(); return r; }
+  listerTout(prefixe) { return { keys: super.lister(prefixe), phase: this.phase() }; }
+  /* La marque de retrait reste tant que l'ancien espace n'est pas vidé. */
+  marquerRetire(cle) {
+    const fin = this.phase() === "fini" ? Date.now() + 31 * 24 * 3600 * 1000 : null;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle = ?", cle);
+      this.sql.exec("INSERT OR REPLACE INTO fiche (cle, md, fin, efface) VALUES (?, NULL, ?, 1)", cle, fin);
+    });
+    return true;
+  }
+  sante() {
+    const n = this.sql.exec("SELECT count(*) AS n, sum(efface) AS r FROM fiche").one();
+    const t = this.sql.exec("SELECT coalesce(sum(length(b)), 0) AS t FROM morceau").one();
+    return { phase: this.phase(), entrees: n.n, retraits: n.r || 0, octets: t.t,
+      copieFinie: this.reglage("copie") ? new Date(Number(this.reglage("copie"))).toISOString() : null };
+  }
+  lectureDuJour() {
+    const j = new Date().toISOString().slice(0, 10);
+    if (this.reglage("jour") !== j) { this.regler("jour", j); this.regler("lus", 0); }
+    return Number(this.reglage("lus")) || 0;
+  }
+  async copierDeKv(k) {
+    if (this.connait(k.name)) return;
+    const v = await this.env.JOURNAL.get(k.name, { type: "arrayBuffer" });
+    this.regler("lus", (Number(this.reglage("lus")) || 0) + 1);
+    if (v === null) return;
+    this.ecrireSiAbsent(k.name, v, k.metadata || null, k.expiration ? k.expiration * 1000 : null);
+  }
+  async alarm() {
+    const t = Date.now();
+    let prochain = t + 24 * 3600 * 1000;
+    try { this.nettoyer(); } catch (e) {}
+    const env = this.env;
+    try {
+      const ph = this.phase();
+      if (ph === "kv") {
+        if (!env.JOURNAL) { this.regler("phase", "attente"); this.regler("copie", t); prochain = t + this.attente(); }
+        else if (this.lectureDuJour() >= LECTURES_PAR_JOUR) { prochain = t + 3600 * 1000; }
+        else {
+          const o = { limit: 500 }, c = this.reglage("curseur");
+          if (c) o.cursor = c;
+          const L = await env.JOURNAL.list(o);
+          for (const k of L.keys) await this.copierDeKv(k);
+          if (L.list_complete) {
+            this.regler("curseur", null); this.regler("phase", "attente"); this.regler("copie", t);
+            prochain = t + this.attente();
+          } else { this.regler("curseur", L.cursor); prochain = t + 1000; }
+        }
+      } else if (ph === "reserve") {
+        if (env.RESERVE) {
+          const A = env.RESERVE.get(env.RESERVE.idFromName("tec"));
+          const L = await A.lister("");
+          for (const k of L) {
+            if (this.connait(k.name)) continue;
+            if (k.efface) { this.marquerRetire(k.name); continue; }
+            const r = await A.lire(k.name);
+            if (r && r.connu && r.valeur) this.ecrireSiAbsent(k.name, r.valeur, k.metadata, k.fin);
+          }
+        }
+        this.regler("phase", "kv"); prochain = t + 1000;
+      } else if (ph === "attente") {
+        const c = Number(this.reglage("copie")) || t;
+        if (t >= c + this.attente()) { this.regler("phase", "purge"); prochain = t + 1000; }
+        else prochain = c + this.attente();
+      } else if (ph === "purge") {
+        if (env.JOURNAL) {
+          const o = { limit: 500 }, c = this.reglage("curseur");
+          if (c) o.cursor = c;
+          const L = await env.JOURNAL.list(o);
+          for (const k of L.keys) {
+            await this.copierDeKv(k);
+            if (this.connait(k.name)) await env.JOURNAL.delete(k.name);
+          }
+          if (!L.list_complete) { this.regler("curseur", L.cursor); prochain = t + 1000; }
+          else { this.regler("curseur", null); this.regler("phase", "verif"); prochain = t + Math.min(5 * 60 * 1000, this.attente()); }
+        } else { this.regler("phase", "verif"); prochain = t + 1000; }
+      } else if (ph === "verif") {
+        /* La liste de l'espace KV peut retarder d'une minute : on revérifie. */
+        let reste = 0;
+        if (env.JOURNAL) reste = (await env.JOURNAL.list({ limit: 10 })).keys.length;
+        if (reste) { this.regler("phase", "purge"); prochain = t + 1000; }
+        else {
+          if (env.RESERVE) {
+            const A = env.RESERVE.get(env.RESERVE.idFromName("tec"));
+            const L = await A.lister("");
+            for (const k of L) {
+              if (!this.connait(k.name) && !k.efface) {
+                const r = await A.lire(k.name);
+                if (r && r.connu && r.valeur) this.ecrireSiAbsent(k.name, r.valeur, k.metadata, k.fin);
+              }
+              if (this.connait(k.name)) await A.oublier(k.name);
+            }
+          }
+          this.regler("phase", "fini");
+          this.sql.exec("UPDATE fiche SET fin = ? WHERE efface = 1 AND fin IS NULL", t + 31 * 24 * 3600 * 1000);
+        }
+      }
+    } catch (e) {
+      prochain = t + (estLimite(e) ? 3600 * 1000 : 60 * 1000);
+    }
+    await this.ctx.storage.setAlarm(prochain);
+  }
+}
+function coffreDe(env) {
+  try {
+    if (!env.COFFRE) return null;
+    /* COFFRE_SANS_ZONE ne sert qu'aux essais sur ordinateur, où le simulateur
+       de Cloudflare ne connaît pas les zones. Il n'est jamais posé en ligne. */
+    const ns = env.COFFRE_SANS_ZONE === "oui" ? env.COFFRE : env.COFFRE.jurisdiction("eu");
+    return ns.get(ns.idFromName("tec"));
+  } catch (e) { return null; }
 }
 function reserveDe(env) {
   try { return env.RESERVE ? env.RESERVE.get(env.RESERVE.idFromName("tec")) : null; } catch (e) { return null; }
@@ -153,7 +324,12 @@ function enType(buf, type) {
   if (type === "stream") return new Response(buf).body;
   return new TextDecoder().decode(buf);
 }
-async function kvLire(env, cle, type) {
+function enOctets(valeur) {
+  return typeof valeur === "string" ? new TextEncoder().encode(valeur).buffer : valeur;
+}
+/* L'ancien chemin : réserve, puis espace KV. Il ne sert plus qu'à lire ce que
+   le coffre n'a pas encore recopié, ou si le coffre n'est pas lié. */
+async function ancienLire(env, cle, type) {
   const R = reserveDe(env);
   if (R) {
     try {
@@ -163,20 +339,33 @@ async function kvLire(env, cle, type) {
   }
   return type ? env.JOURNAL.get(cle, { type: type }) : env.JOURNAL.get(cle);
 }
+async function kvLire(env, cle, type) {
+  const C = coffreDe(env);
+  if (C) {
+    const r = await C.lire(cle);
+    if (r.connu) return r.valeur === null ? null : enType(r.valeur, type);
+    if (r.phase === "fini") return null;
+  }
+  return ancienLire(env, cle, type);
+}
 async function kvEcrire(env, cle, valeur, opts) {
+  const C = coffreDe(env);
+  const md = (opts && opts.metadata) || null;
+  const fin = opts && opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : null;
+  if (C) { await C.ecrire(cle, enOctets(valeur), md, fin); return; }
   const R = reserveDe(env);
   try {
     await env.JOURNAL.put(cle, valeur, opts);
   } catch (e) {
     if (!R || !estLimite(e)) throw e;
-    const buf = typeof valeur === "string" ? new TextEncoder().encode(valeur).buffer : valeur;
-    const fin = opts && opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : null;
-    try { await R.ecrire(cle, buf, (opts && opts.metadata) || null, fin); } catch (e2) { throw e; }
+    try { await R.ecrire(cle, enOctets(valeur), md, fin); } catch (e2) { throw e; }
     return;
   }
   if (R) { try { await R.oublier(cle); } catch (e) {} }
 }
 async function kvRetirer(env, cle) {
+  const C = coffreDe(env);
+  if (C) { await C.marquerRetire(cle); return; }
   const R = reserveDe(env);
   try {
     await env.JOURNAL.delete(cle);
@@ -187,16 +376,30 @@ async function kvRetirer(env, cle) {
   }
   if (R) { try { await R.oublier(cle); } catch (e) {} }
 }
-async function kvLister(env, prefixe, limite) {
-  const L = await env.JOURNAL.list(limite ? { prefix: prefixe, limit: limite } : { prefix: prefixe });
+async function ancienLister(env, prefixe) {
+  const L = await env.JOURNAL.list({ prefix: prefixe });
   const R = reserveDe(env);
-  if (!R) return L;
+  if (!R) return L.keys;
   let D = [];
-  try { D = await R.lister(prefixe); } catch (e) { return L; }
+  try { D = await R.lister(prefixe); } catch (e) { return L.keys; }
   const parNom = new Map();
   L.keys.forEach(function (k) { parNom.set(k.name, k); });
   D.forEach(function (k) { if (k.efface) parNom.delete(k.name); else parNom.set(k.name, { name: k.name, metadata: k.metadata }); });
-  return { keys: Array.from(parNom.values()) };
+  return Array.from(parNom.values());
+}
+async function kvLister(env, prefixe, limite) {
+  const C = coffreDe(env);
+  let keys;
+  if (C) {
+    const r = await C.listerTout(prefixe);
+    const parNom = new Map();
+    if (r.phase !== "fini") (await ancienLister(env, prefixe)).forEach(function (k) { parNom.set(k.name, k); });
+    r.keys.forEach(function (k) { if (k.efface) parNom.delete(k.name); else parNom.set(k.name, { name: k.name, metadata: k.metadata }); });
+    keys = Array.from(parNom.values());
+  } else keys = await ancienLister(env, prefixe);
+  /* Le journal des accès n'en montre que les plus récentes. */
+  if (limite && keys.length > limite) keys = keys.sort(function (a, b) { return a.name < b.name ? 1 : -1; }).slice(0, limite);
+  return { keys: keys };
 }
 
 const NOMS = { tec: "TEC (direction)", lea: "Léa", "?": "inconnu" };
@@ -643,6 +846,14 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/journal") return journal(request, env);
+    /* L'état du coffre en Europe, sans aucune donnée : la phase du
+       déménagement et le nombre d'entrées. */
+    if (url.pathname === "/sante") {
+      const C = coffreDe(env);
+      let r = { coffre: "absent" };
+      if (C) { try { r = await C.sante(); r.coffre = "ok"; } catch (e) { r = { coffre: "erreur", message: String((e && e.message) || e).slice(0, 200) }; } }
+      return new Response(JSON.stringify(r), { headers: JSONH });
+    }
     if (url.pathname.indexOf("/synchro/") === 0) return synchro(request, env, url.pathname.slice(9));
     if (url.pathname.indexOf("/fiches/") === 0) return fiches(request, env, url.pathname.slice(8));
     return fichierDuSite(request, env, url);
