@@ -54,6 +54,10 @@ class_name = "Reserve"
 tag = "v1"
 new_sqlite_classes = ["Reserve"]
 
+# NE RETIRER NI « JOURNAL », NI « RESERVE », NI « COFFRE » : le serveur en a
+# besoin (le partage répond 503 sans JOURNAL), et sans le coffre il relirait
+# l'ancien stockage, vide après la purge.
+#
 # Le coffre en Europe (10 décembre 2026) : toutes les données y vont, dans la
 # zone « Union européenne » garantie par Cloudflare. Voir worker.js, « le
 # coffre en Europe ». La réserve ci-dessus reste liée le temps du déménagement.

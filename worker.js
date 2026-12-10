@@ -139,12 +139,28 @@ export class Reserve extends DurableObject {
     });
     return true;
   }
-  lister(prefixe) {
-    return this.sql.exec("SELECT cle, md, fin, efface FROM fiche WHERE substr(cle, 1, ?) = ? AND (fin IS NULL OR fin > ?)",
-      prefixe.length, prefixe, Date.now()).toArray().map(function (x) {
+  /* Par plage de clés, pour que la base se serve de son index au lieu de
+     relire toute la table ; dans l'ordre des clés, comme l'espace KV.
+     « limite » rend les plus récentes (les dernières dans l'ordre). */
+  lister(prefixe, limite) {
+    const sql = "SELECT cle, md, fin, efface FROM fiche WHERE cle >= ? AND cle < ? AND (fin IS NULL OR fin > ?) ORDER BY cle" +
+      (limite ? " DESC LIMIT " + Math.max(1, Math.floor(limite)) : "");
+    const L = this.sql.exec(sql, prefixe, prefixe + "\uffff", Date.now()).toArray();
+    if (limite) L.reverse();
+    return L.map(function (x) {
       let md = null; try { md = JSON.parse(x.md); } catch (e) {}
       return { name: x.cle, metadata: md, fin: x.fin || null, efface: !!x.efface };
     });
+  }
+  /* Une valeur présente (pas une marque de retrait), sans la lire. */
+  existe(cle) {
+    const L = this.sql.exec("SELECT efface FROM fiche WHERE cle = ? AND (fin IS NULL OR fin > ?)", cle, Date.now()).toArray();
+    return { connu: L.length > 0, existe: L.length > 0 && !L[0].efface, phase: this.phase ? this.phase() : null };
+  }
+  /* Tout effacer (la réserve, une fois le déménagement fini). */
+  vider() {
+    this.ctx.storage.transactionSync(() => { this.sql.exec("DELETE FROM morceau"); this.sql.exec("DELETE FROM fiche"); });
+    return true;
   }
   /* Une entrée connue ici, valeur ou marque de retrait, et pas expirée. */
   connait(cle) {
@@ -206,7 +222,7 @@ export class Coffre extends Reserve {
   phase() { return this.reglage("phase") || "reserve"; }
   attente() { const a = Number((this.env && this.env.ATTENTE_COFFRE_MS) || 0); return a > 0 ? a : ATTENTE_COFFRE; }
   lire(cle) { const r = super.lire(cle); r.phase = this.phase(); return r; }
-  listerTout(prefixe) { return { keys: super.lister(prefixe), phase: this.phase() }; }
+  listerTout(prefixe, limite) { return { keys: super.lister(prefixe, limite), phase: this.phase() }; }
   /* La marque de retrait reste tant que l'ancien espace n'est pas vidé. */
   marquerRetire(cle) {
     const fin = this.phase() === "fini" ? Date.now() + 31 * 24 * 3600 * 1000 : null;
@@ -217,6 +233,12 @@ export class Coffre extends Reserve {
     return true;
   }
   sante() {
+    if (this._sante && Date.now() - this._sante.t < 10000) return this._sante.r;
+    const r = this.santeCalculee();
+    this._sante = { t: Date.now(), r: r };
+    return r;
+  }
+  santeCalculee() {
     const n = this.sql.exec("SELECT count(*) AS n, sum(efface) AS r FROM fiche").one();
     const t = this.sql.exec("SELECT coalesce(sum(length(b)), 0) AS t FROM morceau").one();
     return { phase: this.phase(), entrees: n.n, retraits: n.r || 0, octets: t.t,
@@ -244,7 +266,12 @@ export class Coffre extends Reserve {
     if (!curseur) {
       const d = Number(this.reglage("verif:" + source)) || 0;
       if (t - d < 2 * 60 * 1000) return { refuse: "une vérification vient d'être lancée, réessayez dans deux minutes" };
-      this.regler("verif:" + source, t);
+      this.regler("verif:" + source, t); this.regler("verif:" + source + ":n", 0);
+    } else {
+      /* Une suite de vérification : vingt minutes et quarante lots au plus. */
+      const d = Number(this.reglage("verif:" + source)) || 0, n = Number(this.reglage("verif:" + source + ":n")) || 0;
+      if (t - d > 20 * 60 * 1000 || n >= 40) return { refuse: "vérification close, relancez-la" };
+      this.regler("verif:" + source + ":n", n + 1);
     }
     const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b))).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
     const out = { source: source, vus: 0, identiques: 0, retires: 0, expires: 0, manquants: [], differents: [], fini: false, curseur: null };
@@ -326,6 +353,17 @@ export class Coffre extends Reserve {
         if (t >= c + this.attente()) { this.regler("phase", "purge"); prochain = t + 1000; }
         else prochain = c + this.attente();
       } else if (ph === "purge") {
+        /* La réserve d'abord, plus récente que l'espace KV : ce qu'elle a et
+           que le coffre ignore y passe avant toute copie de l'espace KV. */
+        if (env.RESERVE && !this.reglage("curseur")) {
+          const A = env.RESERVE.get(env.RESERVE.idFromName("tec"));
+          for (const k of await A.lister("")) {
+            if (this.connait(k.name)) continue;
+            if (k.efface) { this.marquerRetire(k.name); continue; }
+            const r = await A.lire(k.name);
+            if (r && r.connu && r.valeur) this.ecrireSiAbsent(k.name, r.valeur, k.metadata, k.fin);
+          }
+        }
         if (env.JOURNAL) {
           const o = { limit: 500 }, c = this.reglage("curseur");
           if (c) o.cursor = c;
@@ -340,19 +378,21 @@ export class Coffre extends Reserve {
       } else if (ph === "verif") {
         /* La liste de l'espace KV peut retarder d'une minute : on revérifie. */
         let reste = 0;
-        if (env.JOURNAL) reste = (await env.JOURNAL.list({ limit: 10 })).keys.length;
+        if (env.JOURNAL) { const L = await env.JOURNAL.list({ limit: 10 }); reste = L.keys.length || (L.list_complete ? 0 : 1); }
         if (reste) { this.regler("phase", "purge"); prochain = t + 1000; }
         else {
           if (env.RESERVE) {
             const A = env.RESERVE.get(env.RESERVE.idFromName("tec"));
             const L = await A.lister("");
             for (const k of L) {
-              if (!this.connait(k.name) && !k.efface) {
-                const r = await A.lire(k.name);
-                if (r && r.connu && r.valeur) this.ecrireSiAbsent(k.name, r.valeur, k.metadata, k.fin);
-              }
-              if (this.connait(k.name)) await A.oublier(k.name);
+              if (this.connait(k.name)) continue;
+              if (k.efface) { this.marquerRetire(k.name); continue; }
+              const r = await A.lire(k.name);
+              if (r && r.connu && r.valeur) this.ecrireSiAbsent(k.name, r.valeur, k.metadata, k.fin);
             }
+            /* Tout ce qui vit dans la réserve est dans le coffre : elle est
+               vidée en entier, entrées expirées comprises. */
+            await A.vider();
           }
           this.regler("phase", "fini");
           this.sql.exec("UPDATE fiche SET fin = ? WHERE efface = 1 AND fin IS NULL", t + 31 * 24 * 3600 * 1000);
@@ -365,13 +405,18 @@ export class Coffre extends Reserve {
   }
 }
 function coffreDe(env) {
-  try {
-    if (!env.COFFRE) return null;
-    /* COFFRE_SANS_ZONE ne sert qu'aux essais sur ordinateur, où le simulateur
-       de Cloudflare ne connaît pas les zones. Il n'est jamais posé en ligne. */
-    const ns = env.COFFRE_SANS_ZONE === "oui" ? env.COFFRE : env.COFFRE.jurisdiction("eu");
-    return ns.get(ns.idFromName("tec"));
-  } catch (e) { return null; }
+  if (!env || !env.COFFRE) return null;
+  /* Le coffre est toujours celui de la zone « eu ». Seul le simulateur de
+     Cloudflare, sur ordinateur, ne connaît pas les zones : là seulement, on
+     prend le coffre sans zone. En ligne, une erreur ici fait échouer la
+     requête : jamais on ne retombe en silence sur un stockage vide. */
+  let ns;
+  try { ns = env.COFFRE.jurisdiction("eu"); }
+  catch (e) {
+    if (!/not implemented in workerd/i.test(String((e && e.message) || e))) throw e;
+    ns = env.COFFRE;
+  }
+  return ns.get(ns.idFromName("tec"));
 }
 function reserveDe(env) {
   try { return env.RESERVE ? env.RESERVE.get(env.RESERVE.idFromName("tec")) : null; } catch (e) { return null; }
@@ -405,6 +450,18 @@ async function kvLire(env, cle, type) {
     if (r.phase === "fini") return null;
   }
   return ancienLire(env, cle, type);
+}
+/* Savoir si une donnée existe, sans la rapatrier (les sauvegardes). */
+async function kvExiste(env, cle) {
+  const C = coffreDe(env);
+  if (C) {
+    const r = await C.existe(cle);
+    if (r.connu) return r.existe;
+    if (r.phase === "fini") return false;
+  }
+  const s = await ancienLire(env, cle, "stream");
+  if (s) { try { await s.cancel(); } catch (e) {} return true; }
+  return false;
 }
 async function kvEcrire(env, cle, valeur, opts) {
   const C = coffreDe(env);
@@ -449,9 +506,13 @@ async function kvLister(env, prefixe, limite) {
   const C = coffreDe(env);
   let keys;
   if (C) {
-    const r = await C.listerTout(prefixe);
+    const r = await C.listerTout(prefixe, limite);
     const parNom = new Map();
-    if (r.phase !== "fini") (await ancienLister(env, prefixe)).forEach(function (k) { parNom.set(k.name, k); });
+    /* Tant que la copie n'est pas finie, l'ancien stockage peut avoir ce que le
+       coffre n'a pas encore. Ensuite, il n'a plus rien de neuf (plus rien n'y
+       est écrit) : on ne l'interroge plus, sa liste étant limitée à 1 000
+       appels par jour. */
+    if (r.phase === "reserve" || r.phase === "kv") (await ancienLister(env, prefixe)).forEach(function (k) { parNom.set(k.name, k); });
     r.keys.forEach(function (k) { if (k.efface) parNom.delete(k.name); else parNom.set(k.name, { name: k.name, metadata: k.metadata }); });
     keys = Array.from(parNom.values());
   } else keys = await ancienLister(env, prefixe);
@@ -664,10 +725,8 @@ async function sauverEtat(env, prefixe, cle) {
   try {
     const h = heureParis(new Date()), jour = h.slice(0, 10);
     const cj = prefixe + "sauvegarde:etat:" + jour, ch = prefixe + "sauvegarde:etat:" + h;
-    const dejaJour = await kvLire(env, cj, "stream");
-    const dejaHeure = await kvLire(env, ch, "stream");
-    if (dejaJour) await dejaJour.cancel();
-    if (dejaHeure) await dejaHeure.cancel();
+    const dejaJour = await kvExiste(env, cj);
+    const dejaHeure = await kvExiste(env, ch);
     if (dejaJour && dejaHeure) return;
     const avant = await kvLire(env, cle, "arrayBuffer");
     if (!avant) return;
@@ -676,11 +735,11 @@ async function sauverEtat(env, prefixe, cle) {
     if (!dejaHeure) await kvEcrire(env, ch, avant, { expirationTtl: 2 * JOUR, metadata: md });
   } catch (e) { /* une sauvegarde manquée n'empêche pas l'enregistrement */ }
 }
+/* Une erreur ici remonte : le retrait n'a pas lieu si la copie à la corbeille
+   n'a pas pu se faire (relecture du 10 décembre 2026). L'appareil réessaiera. */
 async function mettreALaCorbeille(env, cle, vers) {
-  try {
-    const v = await kvLire(env, cle, "arrayBuffer");
-    if (v) await kvEcrire(env, vers, v, { expirationTtl: 30 * JOUR, metadata: { taille: v.byteLength, retire: new Date().toISOString() } });
-  } catch (e) { /* idem */ }
+  const v = await kvLire(env, cle, "arrayBuffer");
+  if (v) await kvEcrire(env, vers, v, { expirationTtl: 30 * JOUR, metadata: { taille: v.byteLength, retire: new Date().toISOString() } });
 }
 
 async function synchro(request, env, chemin) {
@@ -907,7 +966,8 @@ export default {
     /* L'état du coffre en Europe, sans aucune donnée : la phase du
        déménagement et le nombre d'entrées. */
     if (url.pathname === "/sante") {
-      const C = coffreDe(env);
+      let C = null;
+      try { C = coffreDe(env); } catch (e) { return new Response(JSON.stringify({ coffre: "erreur", message: String((e && e.message) || e).slice(0, 200) }), { headers: JSONH }); }
       let r = { coffre: "absent" };
       const verif = url.searchParams.get("verif");
       if (C && (verif === "kv" || verif === "reserve")) {
