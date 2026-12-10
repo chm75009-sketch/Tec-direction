@@ -100,6 +100,8 @@
 .fr-x{flex:0 0 auto;background:none;border:1px solid var(--rouge);color:var(--rouge);border-radius:9px;
   font:600 var(--t1) system-ui;padding:7px 10px;min-height:0;width:auto;cursor:pointer}
 .fr-ouvrir{border-color:var(--accent);color:var(--accent);text-decoration:none;display:inline-block}
+/* Relancer sur WhatsApp (10 décembre 2026). */
+.fr-wa{border-color:#1f8a4c;color:#1f8a4c;text-decoration:none;display:inline-block;white-space:nowrap}
 /* LA FICHE VALIDÉE (27 novembre 2026) : ses réponses verrouillées, et trois
    gestes en haut, modifier, supprimer, remettre à zéro. */
 .fp-gestes{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:0 0 12px}

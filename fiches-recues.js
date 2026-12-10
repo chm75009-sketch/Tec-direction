@@ -180,6 +180,42 @@
     });
   }
   function nonRemplis() { return etats().filter(function (p) { return p.etat === "rouge"; }); }
+  /* RELANCER SUR WHATSAPP D'UN CLIC (10 décembre 2026). Demande de ce jour :
+     depuis la liste de ceux qui n'ont pas rempli, un clic ouvre WhatsApp sur
+     la conversation du salarié, message et lien déjà écrits ; il ne reste qu'à
+     appuyer sur Envoyer. Sur un ordinateur, l'application WhatsApp installée
+     s'ouvre directement (whatsapp://) ; sur un téléphone, wa.me ouvre
+     l'application. Le numéro est celui de sa fiche ; sans numéro, WhatsApp
+     s'ouvre avec le message et l'on choisit le contact. */
+  function numeroWa(tel) {
+    var t = String(tel || "").trim(); if (!t) return "";
+    var plus = t.charAt(0) === "+", d = t.replace(/\D/g, "");
+    if (!d) return "";
+    if (plus) return d;
+    if (d.indexOf("00") === 0) return d.slice(2);
+    if (d.length === 10 && d.charAt(0) === "0") return "33" + d.slice(1);
+    return d;
+  }
+  function messageRelance(p) {
+    var pre = String(((lire("registre-personnel", {}) || {}).salaries || []).filter(function (s) {
+      return sansAccent(((s.nom || "") + " " + (s.pre || "")).trim()) === p.sid; }).map(function (s) { return s.pre || ""; })[0] || "").trim();
+    var ent = "";
+    try { var P = (window.Profil && window.Profil.lire) ? window.Profil.lire() : lire("profil-entreprise", {}); ent = String((P && P.denomination) || "").trim(); } catch (e) {}
+    return "Bonjour" + (pre ? " " + pre : "") + ",\n\nMerci de remplir votre fiche salarié" + (ent ? " " + ent : "") +
+      " sur votre téléphone, avec les photos de vos papiers. Cela prend quelques minutes :\n" + lien() + "\n\nMerci.";
+  }
+  function lienWhatsApp(p) {
+    var n = numeroWa(p.f && p.f.tel), txt = encodeURIComponent(messageRelance(p));
+    var ordi = !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+    if (ordi) return "whatsapp://send?" + (n ? "phone=" + n + "&" : "") + "text=" + txt;
+    return "https://wa.me/" + n + "?text=" + txt;
+  }
+  function boutonWhatsApp(p) {
+    if (!lire(CLE_PRIV, null)) return "";
+    var n = numeroWa(p.f && p.f.tel);
+    return '<a class="fr-x fr-wa" href="' + ech(lienWhatsApp(p)) + '" target="_blank" rel="noopener" data-wa="' + ech(p.sid) + '"' +
+      (n ? "" : ' title="Pas de numéro sur sa fiche : choisissez le contact dans WhatsApp"') + ">WhatsApp</a>";
+  }
   function suivi() {
     var E = etats();
     if (!E.length) return "";
@@ -191,6 +227,7 @@
         (f.recue ? " du " + enFrancais(f.recue.le) : ", en cours de rangement") + ", à vérifier";
       if (p.etat === "vert") sous = "validée le " + enFrancais(f.validee.le) + (f.validee.par ? " par " + f.validee.par : "");
       if (p.etat === "perdue") sous = "fiche du " + enFrancais(f.recue.le) + " perdue, à faire remplir de nouveau";
+      if ((p.etat === "rouge" || p.etat === "perdue") && lire(CLE_PRIV, null) && !numeroWa(f.tel)) sous = (sous ? sous + " · " : "") + "pas de numéro sur sa fiche";
       var lienF = p.etat === "rouge" ? "<b>" + ech(p.nom) + "</b>"
         : '<a href="salaries.html?s=' + encodeURIComponent(p.sid) + '&v=fiche"><b>' + ech(p.nom) + "</b></a>";
       return '<li class="fr-' + p.etat + '"><i class="fr-pt"></i><span class="fr-qui">' + lienF +
@@ -199,6 +236,9 @@
            à sa place, « Ouvrir » mène à sa fiche, où la modification, la
            suppression et la remise à zéro sont en haut, avec confirmation. */
         (p.etat === "vert" ? '<a class="fr-x fr-ouvrir" href="salaries.html?s=' + encodeURIComponent(p.sid) + '&v=fiche">Ouvrir</a>'
+          : p.etat === "rouge" ? boutonWhatsApp(p)
+          : p.etat === "perdue" ? boutonWhatsApp(p) + (f.recue ? '<button type="button" class="fr-x" data-fr="retirer" data-id="' + ech(f.recue.id) +
+          '" data-sid="' + ech(p.sid) + '">Supprimer</button>' : "")
           : p.etat !== "rouge" && f.recue ? '<button type="button" class="fr-x" data-fr="retirer" data-id="' + ech(f.recue.id) +
           '" data-sid="' + ech(p.sid) + '">Supprimer</button>' : "") + "</li>";
     }
