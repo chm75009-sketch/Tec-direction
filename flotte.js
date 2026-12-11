@@ -1931,8 +1931,8 @@
           var hh = champIHtml(ch, it[ch.c], pref);
           if (ch.c !== "objet") return hh;
           (it.objetsSuite || []).forEach(function (o, j) {
-            hh += '<div class="it-tr">' + champIHtml({ c: "objet~" + j, lib: "Travail n° " + (j + 2), t: "liste", parc: "typeDepense", large: true }, o, pref) +
-              '<button type="button" class="it-tr-x" data-it-tr-sup="' + ech(v.id) + "|" + idx + "|" + j + '" aria-label="Retirer ce travail">×</button></div>';
+            hh += '<div class="it-tr">' + champIHtml({ c: "objet~" + j, lib: "Intervention n° " + (j + 2), t: "liste", parc: "typeDepense", large: true }, o, pref) +
+              '<button type="button" class="it-tr-x" data-it-tr-sup="' + ech(v.id) + "|" + idx + "|" + j + '" aria-label="Retirer cette intervention">×</button></div>';
           });
           return hh + '<div class="it-tr-l"><button type="button" class="second it-tr-add" data-it-tr-add="' + ech(v.id) + "|" + idx + '">+ Ajouter une intervention</button></div>';
         }).join("") + "</div>" +
