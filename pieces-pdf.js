@@ -20,6 +20,7 @@
     identite: { lib: "de la pièce d'identité", motif: /pi[eè]ce d.identit[eé]/i, fichier: "piece d'identite" },
     vitale: { lib: "de la carte Vitale", motif: /carte vitale/i, fichier: "carte Vitale" },
     permis: { lib: "du permis de conduire", motif: /permis de conduire/i, fichier: "permis de conduire" },
+    titre: { lib: "du titre de séjour", motif: /titre de s[eé]jour/i, fichier: "titre de sejour" },
   };
 
   function sansAccent(s) {
@@ -108,8 +109,38 @@
     window.setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 4000);
   }
 
+  function extension(x, b) {
+    var t = String((b && b.type) || x.type || ""), n = String(x.nom || "");
+    var m = n.match(/\.([a-z0-9]{2,5})$/i);
+    if (m) return m[1].toLowerCase();
+    if (/png/i.test(t)) return "png";
+    if (/pdf/i.test(t)) return "pdf";
+    return "jpg";
+  }
+  /* LE CHOIX JPG OU PDF (11 décembre 2026). Demande : « tu mets les deux
+     possibilités, soit en JPG, soit en PDF ; soit en Word si c'est des
+     documents Word ». En JPG, chaque photo part telle qu'elle a été reçue,
+     recto puis verso, sans être retouchée. */
+  function telechargerPhotos(X, qui, P) {
+    var n = 0;
+    X.forEach(function (x, i) {
+      var b = x.contenu instanceof Blob ? x.contenu : new Blob([x.contenu], { type: x.type || "" });
+      var face = /verso/i.test(x.nom || "") ? " - verso" : (/recto/i.test(x.nom || "") ? " - recto" : (X.length > 1 ? " - " + (i + 1) : ""));
+      var nom = nomFichier(qui, P.fichier + face).replace(/\.pdf$/, "." + extension(x, b));
+      window.setTimeout(function () { donner(b, nom); }, i * 700);
+      n++;
+    });
+    return { ok: true, dit: "Téléchargé : " + n + " photo" + (n > 1 ? "s" : "") + "." };
+  }
+  /* Une ou plusieurs images en un PDF (le coffre fort s'en sert). */
+  function versPdf(blobs) {
+    return blobs.reduce(function (pr, b) {
+      return pr.then(function (acc) { return enJpeg(b).then(function (j) { acc.push(j); return acc; }, function () { return acc; }); });
+    }, Promise.resolve([])).then(function (J) { return J.length ? pdf(J) : null; });
+  }
+
   /* Rend une promesse : { ok, dit } pour que la page dise ce qui s'est passé. */
-  function telecharger(sid, quoi, qui) {
+  function telecharger(sid, quoi, qui, format) {
     var P = PIECES[quoi];
     if (!P) return Promise.resolve({ ok: false, dit: "Pièce inconnue." });
     if (!window.Documents || !window.Documents.liste) return Promise.resolve({ ok: false, dit: "Le coffre fort n'est pas disponible sur cet appareil." });
@@ -118,6 +149,7 @@
       if (!D.length) return { ok: false, dit: "Aucune photo " + P.lib + " dans son coffre fort." };
       return Promise.all(D.map(function (d) { return window.Documents.lire(d.id); })).then(function (X) {
         X = X.filter(function (x) { return x && x.contenu; });
+        if (format === "jpg") return telechargerPhotos(X, qui, P);
         var blobs = X.map(function (x) {
           return x.contenu instanceof Blob ? x.contenu : new Blob([x.contenu], { type: x.type || "" });
         });
@@ -136,5 +168,5 @@
     }).catch(function () { return { ok: false, dit: "Le coffre fort n'a pas pu être lu." }; });
   }
 
-  window.PiecesPdf = { telecharger: telecharger, choisir: choisir, PIECES: PIECES };
+  window.PiecesPdf = { telecharger: telecharger, choisir: choisir, PIECES: PIECES, versPdf: versPdf, donner: donner };
 })(window, document);

@@ -186,6 +186,7 @@
      qu'un .xlsx déposé se regarde ici au lieu de renvoyer au téléchargement. -->
 <script src="lire-classeur.js?v=8eed8dc2"></script>
 <script src="apercu.js?v=0d8afe7c"></script>
+<script src="pieces-pdf.js?v=122bef16"></script>
 <script>
 (function () {
   "use strict";
@@ -253,12 +254,37 @@
           (d.taille ? " · " + ech(window.Documents.poids(d.taille)) : "") +
           (d.note ? " · " + ech(d.note) : "") + "</p>") +
       '<div class="barre"><button type="button" data-voir="' + d.id + '">Voir</button>' +
-      '<button type="button" data-tel="' + d.id + '">Télécharger</button>' +
+      /* Une photo se télécharge au choix telle quelle (JPG) ou en PDF
+         (11 décembre 2026). Un document Word, lui, reste en Word. */
+      (estPhoto(d) ? '<button type="button" data-tel="' + d.id + '">En ' + extPhoto(d) + '</button>' +
+        '<button type="button" data-telpdf="' + d.id + '">En PDF</button>'
+        : '<button type="button" data-tel="' + d.id + '">Télécharger</button>') +
       /* Renommer un document mal nommé (27 novembre 2026). */
       (lecture ? "" : '<button type="button" data-ren="' + d.id + '" data-nom="' + ech(d.nom) + '">Renommer</button>' +
       '<button type="button" class="second" data-del="' + d.id + '">Retirer</button>') + "</div></div>";
   }
 
+  function estPhoto(d) { return /^image\//i.test(String(d.type || "")) || /\.(jpe?g|png|heic|webp)$/i.test(String(d.nom || "")); }
+  function extPhoto(d) {
+    var m = String(d.nom || "").match(/\.([a-z0-9]{2,5})$/i), e = m ? m[1].toUpperCase() : (/png/i.test(String(d.type || "")) ? "PNG" : "JPG");
+    return e === "JPEG" ? "JPG" : e;
+  }
+  function telechargerPdf(id) {
+    if (!window.PiecesPdf) return;
+    window.Documents.lire(id).then(function (d) {
+      if (!d) return;
+      var blob = (d.contenu && typeof d.contenu.size === "number") ? d.contenu : new Blob([d.contenu], { type: d.type || "" });
+      return window.PiecesPdf.versPdf([blob]).then(function (pdf) {
+        if (!pdf) return;
+        /* Le nom sans accent ni signe interdit : certains navigateurs refusent
+           sinon le nom, et le fichier part sous le nom « download ». */
+        var nom = String(d.nom || "document").replace(/\.[a-z0-9]{2,5}$/i, "");
+        try { nom = nom.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
+        nom = nom.replace(/[\\\/:*?"<>|,]+/g, " ").replace(/\s+/g, " ").trim() || "document";
+        window.PiecesPdf.donner(pdf, nom + ".pdf");
+      });
+    });
+  }
   function telecharger(id) {
     window.Documents.lire(id).then(function (d) {
       if (!d) return;
@@ -651,6 +677,9 @@
       });
       Array.prototype.forEach.call(document.querySelectorAll("[data-voir]"), function (b) {
         b.addEventListener("click", function () { voir(b.getAttribute("data-voir")); });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-telpdf]"), function (b) {
+        b.addEventListener("click", function () { telechargerPdf(b.getAttribute("data-telpdf")); });
       });
       Array.prototype.forEach.call(document.querySelectorAll("[data-tel]"), function (b) {
         b.addEventListener("click", function () { telecharger(b.getAttribute("data-tel")); });

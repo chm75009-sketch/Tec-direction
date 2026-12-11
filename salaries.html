@@ -47,7 +47,7 @@
 <script src="conformite-transport.js?v=7acbf716"></script>
 <script src="echeances-salaries.js?v=42070dc9"></script>
 <script src="courriers-echeances.js?v=ca618be1"></script>
-<script src="pieces-pdf.js?v=bbacab3b"></script>
+<script src="pieces-pdf.js?v=122bef16"></script>
 <script src="barre.js?v=7bc4ca62"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
@@ -178,6 +178,10 @@
   .pdf-pieces button{width:auto;min-height:44px;margin:0;padding:0 14px;border-radius:12px;border:1.5px solid #1f3864;
     background:#fff;color:#1f3864;font:600 14.5px/1.2 system-ui;cursor:pointer}
   .pdf-pieces button[aria-busy="true"]{opacity:.6}
+  .pdf-pieces{flex-direction:column;align-items:stretch;width:100%}
+  .pp-l{display:flex;align-items:center;gap:8px}
+  .pp-l .pp-n{flex:1;text-align:left;font-weight:600;font-size:15px}
+  .pp-l button{min-width:64px}
   .pdf-dit{flex:1 1 100%;margin:2px 0 0;text-align:center;font:400 13.5px/1.4 system-ui;color:var(--texte-2)}
   .org-nom{display:flex;align-items:center;gap:12px;background:#1f3864;color:#fff;border-radius:16px;padding:12px 20px}
   .org-nom .rond{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;color:#1f3864;display:flex;
@@ -855,9 +859,13 @@
       ech([p.poste, p.ent ? "entré le " + (jj(p.ent) || p.ent) : ""].filter(Boolean).join(" · ")) + '</span></span></div>' +
       /* Ses pièces en PDF, sans ouvrir le coffre fort : demande du gérant,
          10 décembre 2026. */
-      '<div class="pdf-pieces"><button type="button" data-pdf="identite">Pièce d\'identité en PDF</button>' +
-      '<button type="button" data-pdf="vitale">Carte Vitale en PDF</button>' +
-      (roulant(p) ? '<button type="button" data-pdf="permis">Permis en PDF</button>' : "") +
+      /* En PDF ou en JPG, au choix (11 décembre 2026). */
+      '<div class="pdf-pieces">' + [["identite", "Pièce d'identité", true], ["vitale", "Carte Vitale", true],
+        ["permis", "Permis", roulant(p)], ["titre", "Titre de séjour", ficheDe(p.id).ue === "non"]].filter(function (x) { return x[2]; })
+        .map(function (x) {
+          return '<div class="pp-l"><span class="pp-n">' + ech(x[1]) + '</span><button type="button" data-pdf="' + x[0] + '" data-format="pdf">PDF</button>' +
+            '<button type="button" data-pdf="' + x[0] + '" data-format="jpg">JPG</button></div>';
+        }).join("") +
       '<p class="pdf-dit" id="pdf-dit" aria-live="polite"></p></div></div>' + alerteForte(p);
     var ef = "rouge";
     try { ef = window.Flotte.etatFiche(p.id); } catch (e) {}
@@ -929,8 +937,9 @@
     Array.prototype.forEach.call($("fiche").querySelectorAll("[data-pdf]"), function (b) {
       b.addEventListener("click", function () {
         if (!window.PiecesPdf || b.getAttribute("aria-busy") === "true") return;
-        b.setAttribute("aria-busy", "true"); $("pdf-dit").textContent = "Préparation du PDF...";
-        window.PiecesPdf.telecharger(p.id, b.getAttribute("data-pdf"), p.nom).then(function (r) {
+        var fmt = b.getAttribute("data-format") || "pdf";
+        b.setAttribute("aria-busy", "true"); $("pdf-dit").textContent = fmt === "jpg" ? "Préparation des photos..." : "Préparation du PDF...";
+        window.PiecesPdf.telecharger(p.id, b.getAttribute("data-pdf"), p.nom, fmt).then(function (r) {
           b.removeAttribute("aria-busy"); $("pdf-dit").textContent = r.dit;
         });
       });
