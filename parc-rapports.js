@@ -12,7 +12,7 @@
   var P = window.ParcCommun; if (!P) return;
   var $ = function (id) { return document.getElementById(id); };
   var ech = P.ech, net = P.net;
-  var fJVeh = "", nJ = 60;
+  var fJVeh = "", nJ = 60, fEVeh = "", nE = 60;
 
   function echeances() {
     var E = (window.Flotte && window.Flotte.echeances) ? window.Flotte.echeances() : [];
@@ -98,14 +98,36 @@
         '</span><span class="r">' + ech(a.le ? P.enFrancais(a.le) : "") + "</span></a>";
     }).join("") + "</div>" : '<p class="rien">Aucune anomalie relevée.</p>';
 
+    /* L'HISTORIQUE DES ENTRETIENS, À PART DU JOURNAL (11 décembre 2026,
+       demande du chef de parc) : les entretiens et interventions de tout le
+       parc, ou d'un camion, du plus ancien au plus récent. Les plus récents
+       se voient d'abord en bas ; les plus anciens s'ouvrent au-dessus. */
+    var se = $("r-e-veh"), gardeE = se.value;
+    se.innerHTML = '<option value="">Tout le parc</option>' + P.vehicules().map(function (v) { return '<option value="' + ech(v.id) + '">' + ech(P.immat(v)) + "</option>"; }).join("");
+    se.value = gardeE || fEVeh;
+    var HE = P.historiqueEntretiens ? P.historiqueEntretiens(fEVeh) : [];
+    var debE = Math.max(0, HE.length - nE);
+    var recent = P.ordreRecent && P.ordreRecent();
+    var plusE = debE ? '<div class="barre-a no-print"><button type="button" class="sec" id="r-e-plus">Voir les ' + Math.min(60, debE) + " plus anciens (" + debE + " avant)</button></div>" : "";
+    var VE = HE.slice(debE); if (recent) VE.reverse();
+    $("r-entretiens").innerHTML = HE.length ? (HE.length > 1 && P.boutonOrdre ? '<div class="pc-ordre-l no-print">' + P.boutonOrdre() + "</div>" : "") +
+      (recent ? "" : plusE) + '<div class="pc-hist">' + VE.map(function (h) { return P.ligneHist(h, !fEVeh); }).join("") + "</div>" + (recent ? plusE : "")
+      : '<p class="rien">Aucun entretien ni aucune intervention enregistrés.</p>';
+    if ($("r-e-plus")) $("r-e-plus").addEventListener("click", function () { nE += 60; rendre(); });
+
     var sv = $("r-j-veh"), garde = sv.value;
     sv.innerHTML = '<option value="">Tout le parc</option>' + P.vehicules().map(function (v) { return '<option value="' + ech(v.id) + '">' + ech(P.immat(v)) + "</option>"; }).join("");
     sv.value = garde || fJVeh;
-    var J = P.journal(fJVeh);
-    $("r-journal").innerHTML = J.length ? '<div class="lignes">' + J.slice(0, nJ).map(function (e) {
+    /* Du plus ancien au plus récent (11 décembre 2026) : les plus récentes
+       en bas, les plus anciennes s'ouvrent au-dessus. */
+    var J = P.journal(fJVeh), resteJ = Math.max(0, J.length - nJ);
+    var plusJ = resteJ ? '<div class="barre-a no-print"><button type="button" class="sec" id="r-plus">Voir les ' + Math.min(60, resteJ) + " plus anciennes (" + resteJ + " avant)</button></div>" : "";
+    var VJ = J.slice(0, nJ); if (!recent) VJ.reverse();
+    $("r-journal").innerHTML = J.length ? (J.length > 1 && P.boutonOrdre ? '<div class="pc-ordre-l no-print">' + P.boutonOrdre() + "</div>" : "") +
+      (recent ? "" : plusJ) + '<div class="lignes">' + VJ.map(function (e) {
       return '<div class="l"><span class="q"><b>' + ech(e.quoi) + "</b>" + ech(e.detail || "") + '</span><span class="r" style="font-weight:400">' +
         ech(P.heureFr(e.le)) + "<br>" + ech(e.qui) + "</span>" + (P.boutonRetirer ? P.boutonRetirer(e.id) : "") + "</div>";
-    }).join("") + "</div>" + (J.length > nJ ? '<div class="barre-a no-print"><button type="button" class="sec" id="r-plus">Voir ' + Math.min(60, J.length - nJ) + " de plus (" + (J.length - nJ) + " restantes)</button></div>" : "")
+    }).join("") + "</div>" + (recent ? plusJ : "")
       : '<p class="rien">Aucune modification inscrite pour l\'instant. Le journal commence avec cette version de l\'application.</p>';
     if ($("r-plus")) $("r-plus").addEventListener("click", function () { nJ += 60; rendre(); });
 
@@ -145,6 +167,8 @@
     try { p = (window.Profil && window.Profil.lire) ? window.Profil.lire() : P.lire("profil-entreprise", {}); } catch (e) { p = {}; }
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";
     $("r-j-veh").addEventListener("change", function () { fJVeh = this.value; nJ = 60; rendre(); });
+    $("r-e-veh").addEventListener("change", function () { fEVeh = this.value; nE = 60; rendre(); });
+    document.addEventListener("parc-ordre", function () { rendre(); });
     $("r-excel").addEventListener("click", excel);
     /* L'état du parc, véhicule par véhicule (10 décembre 2026). */
     if ($("r-etat")) $("r-etat").addEventListener("click", function () {

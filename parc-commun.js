@@ -277,21 +277,68 @@
     entreesJournal(vid).forEach(function (e) {
       H.push({ le: net(e.le).slice(0, 10), heure: e.le, genre: "Modification", jid: e.id, texte: e.quoi + (e.detail ? " : " + e.detail : "") + " (" + e.qui + ")" });
     });
+    /* DU PLUS ANCIEN AU PLUS RÉCENT (11 décembre 2026, demande du chef de
+       parc) ; ce qui n'a pas de date va à la fin. */
+    H.forEach(function (h) { h.entretien = h.genre !== "Modification"; });
     H.sort(function (a, b) {
+      if (!a.le !== !b.le) return a.le ? -1 : 1;
       var x = (a.le || "") + (a.heure || ""), y = (b.le || "") + (b.heure || "");
-      return x < y ? 1 : (x > y ? -1 : 0);
+      return x < y ? -1 : (x > y ? 1 : 0);
     });
     return H;
   }
+  /* Tous les entretiens et interventions, d'un camion ou de tout le parc,
+     du plus ancien au plus récent, avec l'immatriculation. */
+  function historiqueEntretiens(vid) {
+    var L = [];
+    vehicules().forEach(function (v) {
+      if (vid && v.id !== vid) return;
+      historique(v.id).forEach(function (h) { if (h.entretien) { h.immat = net(v.immat); h.vid = v.id; L.push(h); } });
+    });
+    L.sort(function (a, b) {
+      if (!a.le !== !b.le) return a.le ? -1 : 1;
+      var x = (a.le || "") + (a.heure || ""), y = (b.le || "") + (b.heure || "");
+      return x < y ? -1 : (x > y ? 1 : 0);
+    });
+    return L;
+  }
+  /* L'ORDRE DE L'HISTORIQUE (11 décembre 2026) : du plus ancien au plus
+     récent par défaut, et un bouton pour l'inverser. Le choix vaut pour la
+     séance, sur cet appareil seulement : il ne voyage pas avec le partage. */
+  function ordreRecent() { try { return window.sessionStorage.getItem("parc-hist-ordre") === "recent"; } catch (e) { return false; } }
+  function ordonner(L) { return ordreRecent() ? L.slice().reverse() : L; }
+  function boutonOrdre() {
+    return '<button type="button" class="pc-ordre" data-hist-ordre="1">' +
+      (ordreRecent() ? "Du plus récent au plus ancien ⇅" : "Du plus ancien au plus récent ⇅") + "</button>";
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest("[data-hist-ordre]") : null; if (!b) return;
+    ev.preventDefault();
+    try { window.sessionStorage.setItem("parc-hist-ordre", ordreRecent() ? "ancien" : "recent"); } catch (e) {}
+    try { document.dispatchEvent(new CustomEvent("parc-ordre")); } catch (e) {}
+  });
+  function ligneHist(h, avecImmat) {
+    return '<div class="pc-h"><span class="pc-hd">' + ech(h.le ? enFrancais(h.le) : "sans date") + "</span>" +
+      '<span class="pc-hg">' + ech((avecImmat && h.immat ? h.immat + " · " : "") + h.genre) + "</span>" +
+      '<span class="pc-ht">' + ech(h.texte) + (h.km ? " · " + ech(entier(fnum(h.km))) + " km" : "") +
+      (h.cout ? " · " + ech(euros(h.cout)) : "") + "</span>" + boutonRetirer(h.jid) + "</div>";
+  }
+  /* L'HISTORIQUE EN DEUX PARTIES (11 décembre 2026). Demande du chef de parc :
+     voir sur un camion tous ses entretiens et interventions, sans les
+     modifications de la fiche mêlées dedans. Les entretiens d'abord ; les
+     modifications ensuite, repliées. */
   function historiqueHtml(vid) {
-    var H = historique(vid);
-    if (!H.length) return '<p class="pc-rien">Rien encore dans l\'historique de ce véhicule.</p>';
-    return '<div class="pc-hist">' + H.map(function (h) {
-      return '<div class="pc-h"><span class="pc-hd">' + ech(h.le ? enFrancais(h.le) : "sans date") + "</span>" +
-        '<span class="pc-hg">' + ech(h.genre) + "</span>" +
-        '<span class="pc-ht">' + ech(h.texte) + (h.km ? " · " + ech(entier(fnum(h.km))) + " km" : "") +
-        (h.cout ? " · " + ech(euros(h.cout)) : "") + "</span>" + boutonRetirer(h.jid) + "</div>";
-    }).join("") + "</div>";
+    var H = ordonner(historique(vid));
+    var E = H.filter(function (h) { return h.entretien; }), M = H.filter(function (h) { return !h.entretien; });
+    var total = E.reduce(function (t, h) { return t + (h.genre === "Entretien" && h.cout ? h.cout : 0); }, 0);
+    return (H.length > 1 ? '<div class="pc-ordre-l">' + boutonOrdre() + "</div>" : "") +
+      '<h3 class="pc-hs">Entretiens et interventions <span>(' + E.length + ")</span></h3>" +
+      (E.length ? '<div class="pc-hist">' + E.map(function (h) { return ligneHist(h, false); }).join("") + "</div>" +
+        (total ? '<p class="pc-htot">Total des entretiens : <b>' + ech(euros(total)) + "</b></p>" : "")
+        : '<p class="pc-rien">Aucun entretien ni aucune intervention pour ce véhicule.</p>') +
+      '<details class="pc-mods"><summary>Modifications de la fiche (' + M.length + ")</summary>" +
+      (M.length ? '<div class="pc-hist">' + M.map(function (h) { return ligneHist(h, false); }).join("") + "</div>"
+        : '<p class="pc-rien">Aucune modification inscrite.</p>') + "</details>";
   }
 
   /* RETIRER UNE LIGNE DU JOURNAL (10 décembre 2026). Demande de ce jour : des
@@ -382,6 +429,11 @@
       "border:1px solid #d6dce5;background:#fff;color:#16233a;text-decoration:none;font:600 14px/1 system-ui;white-space:nowrap}" +
       ".pc-nav a.ici{background:#16233a;border-color:#16233a;color:#fff}" +
       ".pc-hist{display:flex;flex-direction:column;border:1px solid #e6eaf0;border-radius:12px;overflow:hidden;background:#fff}" +
+      ".pc-hs{font:700 16px/1.3 system-ui;margin:14px 2px 8px;color:#1f2a44}.pc-hs span{font-weight:400;color:#666}" +
+      ".pc-htot{margin:8px 2px 0;font:400 14.5px/1.4 system-ui}" +
+      ".pc-ordre-l{display:flex;justify-content:flex-end;margin:6px 0 0}" +
+      "button.pc-ordre{padding:8px 12px;font:600 14px/1.2 system-ui;border:1px solid #c9ccd3;border-radius:18px;background:#fff;color:#1f2a44}" +
+      ".pc-mods{margin-top:16px}.pc-mods>summary{cursor:pointer;font:700 15px/1.3 system-ui;color:#1f2a44;padding:10px 2px}" +
       ".pc-h{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px 12px;border-top:1px solid #e6eaf0;font:400 14px/1.4 system-ui}" +
       ".pc-h:first-child{border-top:0}" +
       ".pc-jx{grid-column:1/-1;justify-self:end;width:auto;min-height:30px;margin:4px 0 0;padding:0 10px;border-radius:8px;border:1px solid #d5dbe3;background:#fff;color:#8a1c16;font:600 13px system-ui;cursor:pointer}" +
@@ -507,6 +559,7 @@
     inspections: listeInspections, inspection: function (id) { return inspections()[id] || null; },
     garderInspection: garderInspection, defautsOuverts: defautsOuverts,
     coutIntervention: coutIntervention, coutParKm: coutParKm,
-    historique: historique, historiqueHtml: historiqueHtml, nav: nav, style: style,
+    historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
+    ordreRecent: ordreRecent, boutonOrdre: boutonOrdre, nav: nav, style: style,
   };
 })(window, document);

@@ -1837,7 +1837,18 @@
 
   function interventionsHtml(v) {
     var L = v.interventions || [];
-    var rows = L.map(function (it, idx) {
+    /* Du plus ancien au plus récent (11 décembre 2026) ; une intervention
+       sans date, celle qu'on vient d'ajouter, reste en bas. */
+    var ordre = L.map(function (it, idx) { return { it: it, idx: idx }; }).sort(function (a, b) {
+      var x = net(a.it && a.it.date), y = net(b.it && b.it.date);
+      if (!x !== !y) return x ? -1 : 1;
+      return x < y ? -1 : (x > y ? 1 : a.idx - b.idx);
+    });
+    if (window.ParcCommun && window.ParcCommun.ordreRecent && window.ParcCommun.ordreRecent()) {
+      var datees = ordre.filter(function (o) { return net(o.it && o.it.date); }).reverse();
+      ordre = datees.concat(ordre.filter(function (o) { return !net(o.it && o.it.date); }));
+    }
+    var rows = ordre.map(function (o) { var it = o.it, idx = o.idx;
       var c = coutInter(it);
       var pref = "i-" + v.id + "-" + idx;
       return '<div class="it-carte" data-itc="' + ech(v.id) + "|" + idx + '">' +
@@ -1848,6 +1859,7 @@
     }).join("");
     var cum = cumulVehicule(v);
     return '<div class="inter"><p class="pt">Entretien et interventions</p>' +
+      (L.length > 1 && window.ParcCommun && window.ParcCommun.boutonOrdre ? '<div class="pc-ordre-l">' + window.ParcCommun.boutonOrdre() + "</div>" : "") +
       (L.length ? rows : '<p class="pnon2">Aucune intervention enregistrée pour ce véhicule.</p>') +
       '<div class="barre2"><button type="button" class="second" data-it-add="' + ech(v.id) + '">+ Ajouter une intervention</button></div>' +
       (L.length ? '<div class="it-cumul">Total dépensé sur ce véhicule : <b>' + euros(cum) + "</b>, sur " +
@@ -3541,6 +3553,8 @@
       }
     } catch (e) {}
     var brech = $("f-rech"); if (brech) brech.addEventListener("input", function () { fRecherche = this.value; rendreVehicules(); });
+    /* L'ordre de l'historique a changé (parc-commun.js) : on redessine. */
+    document.addEventListener("parc-ordre", function () { try { rendre(); } catch (e) {} });
     var bg = $("f-genre"); if (bg) bg.addEventListener("change", function () { fGenre = this.value; rendreVehicules(); });
     var be = $("f-etat"); if (be) be.addEventListener("change", function () { fEtat = this.value; rendreVehicules(); });
     var bt = $("f-tri"); if (bt) bt.addEventListener("change", function () { fTri = this.value; rendreVehicules(); });
