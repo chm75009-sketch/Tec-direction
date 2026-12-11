@@ -30,7 +30,7 @@
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(net(iso)); if (!m) return "";
     var j = parseInt(m[3], 10); return (j === 1 ? "1er" : j) + " " + MOIS[parseInt(m[2], 10) - 1] + " " + m[1];
   }
-  function coutInter(it) { return fnum(it.heures) * fnum(it.taux) + fnum(it.pieces) + fnum(it.sous); }
+  function coutInter(it) { return fnum(it.heures) * (net(it.taux) === "" ? 90 : fnum(it.taux)) + fnum(it.pieces) + fnum(it.sous); }
 
   var filtre = "";   /* immatriculation choisie, ou "" pour tout le parc */
 
@@ -39,6 +39,7 @@
     lire("flotte-vehicules", []).forEach(function (v) {
       (v.interventions || []).forEach(function (it) {
         out.push({ immat: v.immat || "sans immatriculation", date: it.date, objet: it.objet,
+          nature: [net(it.objet)].concat((it.objetsSuite || []).map(net)).filter(Boolean).join(", "),
           par: it.par, cout: coutInter(it), vid: v.id });
       });
     });
@@ -131,7 +132,7 @@
       return;
     }
     $("liste").innerHTML = '<div class="dl">' + vis.map(function (x) {
-      var bas = [x.objet || "Intervention", x.par].filter(Boolean).join(" · ");
+      var bas = [x.nature || x.objet || "Intervention", x.par].filter(Boolean).join(" · ");
       /* UN CLIC OUVRE LA FICHE DU VÉHICULE, SUR SON ENTRETIEN. La ligne mène à
          la liste des véhicules, filtrée sur l'immatriculation, fiche dépliée sur
          l'onglet Entretien. Un véhicule sans immatriculation n'a pas de fiche à

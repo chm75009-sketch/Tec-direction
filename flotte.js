@@ -412,13 +412,41 @@
     { c: "par", lib: "Fait par (atelier interne ou prestataire)", t: "liste", parc: "entreprises", avant: ["Atelier interne"], large: true },
     { c: "piece", lib: "Pièce posée", t: "liste", parc: "typePiece", large: true },
     { c: "heures", lib: "Main d'oeuvre interne, nombre d'heures", t: "heures" },
-    { c: "taux", lib: "Taux horaire, en euros", t: "dec" },
+    { c: "taux", lib: "Taux horaire HT, en euros", t: "dec" },
     { c: "pieces", lib: "Coût des pièces, en euros", t: "dec" },
     { c: "sous", lib: "Sous-traitance, en euros", t: "dec" },
     /* Les litres d'un plein (11 décembre 2026), montrés pour le carburant. */
     { c: "litres", lib: "Carburant, en litres", t: "dec" },
   ];
   var CLE_TAUX = "flotte-taux-defaut";
+  /* UN TAUX HORAIRE UNIQUE (11 décembre 2026) : 90 euros hors taxe pour
+     toute la main d'oeuvre interne, demande de ce jour. Une intervention dont
+     le taux n'a pas été saisi est comptée à 90. */
+  var TAUX_UNIQUE = "90";
+  function tauxDe(it) { return net(it && it.taux) === "" ? fnum(TAUX_UNIQUE) : fnum(it.taux); }
+
+  /* LES TRAVAUX D'UNE INTERVENTION (11 décembre 2026). Demande de ce jour :
+     « Révision générale » dans la liste, avec les travaux courants d'un
+     atelier de poids lourds ; et plusieurs travaux dans une même
+     intervention, autant qu'il en faut, chacun choisi dans la liste ou écrit.
+     Le premier reste dans « objet », les suivants dans « objetsSuite ». */
+  var NATURES_TRAVAUX = ["Révision générale", "Vidange", "Graissage", "Filtres", "Freins",
+    "Pneumatiques", "Géométrie, parallélisme", "Embrayage", "Boîte de vitesses", "Distribution, courroie",
+    "Batterie", "Démarreur, alternateur", "Électricité, éclairage", "Diagnostic électronique",
+    "Climatisation", "Refroidissement", "Suspension, amortisseurs", "Direction",
+    "Échappement", "FAP", "EGR", "AdBlue", "Injection", "Turbo", "Hayon élévateur",
+    "Groupe frigorifique", "Carrosserie", "Pare-brise, vitrage", "Dépannage, remorquage",
+    "Contrôle technique", "Chronotachygraphe", "Limiteur de vitesse", "Lavage", "Carburant"];
+  function naturesListe() {
+    var vu = {}, out = [];
+    NATURES_TRAVAUX.concat(parcListe("typeDepense") || []).forEach(function (n) {
+      var k = net(n).toLowerCase(); if (!k || vu[k]) return; vu[k] = 1; out.push(net(n));
+    });
+    return out;
+  }
+  function natureDe(it) {
+    return [net(it && it.objet)].concat(((it && it.objetsSuite) || []).map(net)).filter(Boolean).join(", ");
+  }
 
   /* Un nombre saisi à la française (virgule, espaces) devient un nombre. */
   function fnum(x) {
@@ -433,7 +461,7 @@
     return p.join(",") + " €";
   }
   function coutInter(it) {
-    var mo = fnum(it.heures) * fnum(it.taux);
+    var mo = fnum(it.heures) * tauxDe(it);
     return { h: fnum(it.heures), mo: mo, pieces: fnum(it.pieces), sous: fnum(it.sous),
       total: mo + fnum(it.pieces) + fnum(it.sous) };
   }
@@ -1852,7 +1880,7 @@
     } else if (ch.t === "liste") {
       /* Une liste déroulante tirée des paramètres du parc, plus « Autres » qui
          ouvre un champ libre. Demande du 10 novembre 2026. */
-      var opts = (ch.avant || []).concat(parcListe(ch.parc) || []);
+      var opts = (ch.avant || []).concat(ch.parc === "typeDepense" ? naturesListe() : (parcListe(ch.parc) || []));
       var dans = v && opts.indexOf(v) >= 0, autre = v && !dans;
       h += '<select data-chi-sel="' + ch.c + '" id="' + id + '-sel">' +
         '<option value="">- à préciser -</option>' +
@@ -1864,6 +1892,7 @@
       h += '<textarea id="' + id + '" data-chi="' + ch.c + '">' + ech(valeur) + "</textarea>";
     } else {
       var type = ch.t === "date" ? "date" : "text";
+      if (ch.c === "taux" && v === "") valeur = TAUX_UNIQUE;
       h += '<input type="' + type + '" id="' + id + '" data-chi="' + ch.c + '" value="' + ech(valeur) + '"' +
         (ch.t === "num" ? ' inputmode="numeric"' : "") +
         (ch.t === "dec" ? ' inputmode="decimal"' : "") + ">";
@@ -1898,7 +1927,15 @@
       return '<div class="it-carte" data-itc="' + ech(v.id) + "|" + idx + '">' +
         '<div class="gr">' + CHAMPS_I.filter(function (ch) {
           return ch.c !== "litres" || net(it.litres) || /carbur|gasoil|gazole|essence|plein/i.test(String(it.objet || ""));
-        }).map(function (ch) { return champIHtml(ch, it[ch.c], pref); }).join("") + "</div>" +
+        }).map(function (ch) {
+          var hh = champIHtml(ch, it[ch.c], pref);
+          if (ch.c !== "objet") return hh;
+          (it.objetsSuite || []).forEach(function (o, j) {
+            hh += '<div class="it-tr">' + champIHtml({ c: "objet~" + j, lib: "Travail n° " + (j + 2), t: "liste", parc: "typeDepense", large: true }, o, pref) +
+              '<button type="button" class="it-tr-x" data-it-tr-sup="' + ech(v.id) + "|" + idx + "|" + j + '" aria-label="Retirer ce travail">×</button></div>';
+          });
+          return hh + '<div class="it-tr-l"><button type="button" class="second it-tr-add" data-it-tr-add="' + ech(v.id) + "|" + idx + '">+ Ajouter un travail</button></div>';
+        }).join("") + "</div>" +
         '<div class="it-total">Coût de l\'intervention : <b>' + euros(c.total) + "</b>" + ech(detailCout(c)) + "</div>" +
         (peutSupprimer() ? '<div class="actions"><button type="button" class="lien" data-it-sup="' + ech(v.id) + "|" + idx + '">Retirer cette intervention</button></div>' : "") +
         "</div>";
@@ -1911,7 +1948,7 @@
       (L.length ? '<div class="it-cumul">Total dépensé sur ce véhicule : <b>' + euros(cum) + "</b>, sur " +
         L.length + " intervention" + (L.length > 1 ? "s" : "") + "</div>" : "") +
       '<p class="doux">La main d\'oeuvre interne est comptée en heures passées par vos équipes, ' +
-      "multipliées par le taux horaire que vous indiquez. Le taux de la dernière intervention est repris par défaut.</p></div>";
+      "multipliées par le taux horaire unique de " + TAUX_UNIQUE + " € HT.</p></div>";
   }
 
   function majCout(cadre, idV) {
@@ -1949,6 +1986,12 @@
         if (x.id !== idV) return;
         x.interventions = x.interventions || [];
         if (!x.interventions[idx]) return;
+        var mt = /^objet~(\d+)$/.exec(key);
+        if (mt) {
+          var suite = Array.isArray(x.interventions[idx].objetsSuite) ? x.interventions[idx].objetsSuite : [];
+          suite[parseInt(mt[1], 10)] = value; x.interventions[idx].objetsSuite = suite;
+          return;
+        }
         x.interventions[idx][key] = value;
         if (key === "taux" && net(value)) garder(CLE_TAUX, value);
       });
@@ -3253,7 +3296,7 @@
       L.forEach(function (it) {
         var c = coutInter(it);
         cumV += c.total; totalParc += c.total;
-        INT.push([v.immat || "", dateExcel(it.date), it.km ? fnum(it.km) : "", it.objet || "", it.par || "",
+        INT.push([v.immat || "", dateExcel(it.date), it.km ? fnum(it.km) : "", natureDe(it), it.par || "",
           c.h || "", fnum(it.taux) || "", c.mo, c.pieces, c.sous, c.total]);
       });
       INT.push(["", "", "", "Total " + (v.immat || "véhicule"), "", "", "", "", "", "", cumV]);
@@ -3562,6 +3605,22 @@
         rendre();
         return;
       }
+      var tadd = ev.target.closest ? ev.target.closest("[data-it-tr-add]") : null;
+      var tsup = ev.target.closest ? ev.target.closest("[data-it-tr-sup]") : null;
+      if (tadd || tsup) {
+        var dt = (tadd || tsup).getAttribute(tadd ? "data-it-tr-add" : "data-it-tr-sup").split("|");
+        var Tt = vehicules();
+        Tt.forEach(function (x) {
+          if (x.id !== dt[0] || !x.interventions || !x.interventions[+dt[1]]) return;
+          var it = x.interventions[+dt[1]];
+          it.objetsSuite = Array.isArray(it.objetsSuite) ? it.objetsSuite : [];
+          if (tadd) it.objetsSuite.push("");
+          else { it.objetsSuite.splice(+dt[2], 1); if (!it.objetsSuite.length) delete it.objetsSuite; }
+        });
+        garderVehicules(Tt);
+        rendre();
+        return;
+      }
       var iadd = ev.target.closest ? ev.target.closest("[data-it-add]") : null;
       if (iadd) {
         var vida = iadd.getAttribute("data-it-add");
@@ -3569,7 +3628,7 @@
         Ta.forEach(function (x) {
           if (x.id !== vida) return;
           x.interventions = x.interventions || [];
-          x.interventions.push({ date: iso(new Date()), taux: lire(CLE_TAUX, "") });
+          x.interventions.push({ date: iso(new Date()), taux: TAUX_UNIQUE });
         });
         garderVehicules(Ta);
         rendre();

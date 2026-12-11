@@ -65,7 +65,7 @@
     return ((r && r.salaries) || []).filter(function (s) { return !net(s.sor) && (net(s.nom) || net(s.pre)); });
   }
   function coutInter(it) {
-    return fnum(it.heures) * fnum(it.taux) + fnum(it.pieces) + fnum(it.sous);
+    return fnum(it.heures) * (net(it.taux) === "" ? 90 : fnum(it.taux)) + fnum(it.pieces) + fnum(it.sous);
   }
 
   var MOIS_AB = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -305,7 +305,7 @@
     V.forEach(function (v) {
       (v.interventions || []).forEach(function (it) {
         total += coutInter(it); nbInt++;
-        recentes.push({ immat: v.immat, date: it.date, objet: it.objet, cout: coutInter(it) });
+        recentes.push({ immat: v.immat, date: it.date, objet: [net(it.objet)].concat((it.objetsSuite || []).map(net)).filter(Boolean).join(", "), cout: coutInter(it) });
       });
     });
     recentes.sort(function (a, b) { return net(b.date).localeCompare(net(a.date)); });

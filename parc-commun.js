@@ -231,7 +231,11 @@
   }
 
   /* ─── les coûts ─── */
-  function coutIntervention(it) { return fnum(it.heures) * fnum(it.taux) + fnum(it.pieces) + fnum(it.sous); }
+  /* Le taux horaire unique, 90 euros HT (11 décembre 2026), quand il n'est pas saisi. */
+  function coutIntervention(it) { return fnum(it.heures) * (net(it.taux) === "" ? 90 : fnum(it.taux)) + fnum(it.pieces) + fnum(it.sous); }
+  function natureDe(it) {
+    return [net(it && it.objet)].concat(((it && it.objetsSuite) || []).map(net)).filter(Boolean).join(", ");
+  }
   /* Le coût au kilomètre : ce qui a été dépensé, divisé par les kilomètres
      parcourus entre le plus ancien et le plus récent relevé connu (fiche,
      interventions, inspections, ordres de travail). Sans deux relevés, il ne
@@ -261,7 +265,7 @@
     var H = [];
     (v.interventions || []).forEach(function (it) {
       if (estPlein(it)) return;
-      H.push({ le: net(it.date), genre: "Entretien", texte: (it.objet || "Intervention") + (it.par ? ", par " + it.par : ""),
+      H.push({ le: net(it.date), genre: "Entretien", texte: (natureDe(it) || "Intervention") + (it.par ? ", par " + it.par : ""),
         km: it.km, cout: coutIntervention(it) });
     });
     listeOrdres().forEach(function (o) {
@@ -566,7 +570,7 @@
     inspections: listeInspections, inspection: function (id) { return inspections()[id] || null; },
     garderInspection: garderInspection, defautsOuverts: defautsOuverts,
     coutIntervention: coutIntervention, coutParKm: coutParKm,
-    estPlein: estPlein, historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
+    estPlein: estPlein, natureDe: natureDe, historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
     ordreRecent: ordreRecent, boutonOrdre: boutonOrdre, nav: nav, style: style,
   };
 })(window, document);

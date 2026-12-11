@@ -169,6 +169,11 @@
   .pl-k{color:#4b5563;white-space:nowrap;text-align:right}
   .pl-v{font-weight:600;text-align:right;white-space:nowrap}
   .pl-tot{margin:10px 0 0;font-size:15px}
+  .gr .it-tr,.gr .it-tr-l{grid-column:1/-1}
+  .it-tr{display:flex;gap:8px;align-items:flex-start}
+  .it-tr label{flex:1;min-width:0}
+  .it-tr-x{flex:none;width:44px;height:44px;margin-top:17px;border-radius:10px;border:1px solid var(--filet);background:var(--surface);font-size:22px;line-height:1;color:#6b7280;cursor:pointer}
+  .it-tr-add{width:100%}
   .sec-act{margin:12px 0 0}
   .sec-act button{min-height:44px;border-radius:var(--r1);font:600 var(--t2) system-ui;width:auto;padding:0 16px}
   /* La date sur iPhone garde la largeur de son champ : sans cela, elle
@@ -331,7 +336,7 @@
   .edit-barre .eb-t{flex:1 1 100%;margin:0;font:600 var(--t1)/1.35 system-ui;color:var(--texte)}
   .corps.lecture .champ-fichier,.corps.lecture [data-auj],.corps.lecture [data-it-add],.corps.lecture [data-it-sup],
   .corps.lecture [data-photo-sup],.corps.lecture [data-piece-sup],.corps.lecture [data-bord-ok],
-  .corps.lecture [data-bord-raz]{display:none !important}
+  .corps.lecture [data-bord-raz],.corps.lecture [data-it-tr-add],.corps.lecture [data-it-tr-sup]{display:none !important}
 </style>
 <script>
   try {
@@ -524,10 +529,10 @@
 <script src="tableur-export.js?v=c41750d9"></script>
 <script src="lire-classeur.js?v=8eed8dc2"></script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=4ca9a77d"></script>
+<script src="version.js?v=4851d2f5"></script>
 <script src="parc-parametres.js?v=93938e83"></script>
-<script src="parc-commun.js?v=efae7679"></script>
-<script src="flotte.js?v=8ecf2ea5"></script>
+<script src="parc-commun.js?v=8f0e839d"></script>
+<script src="flotte.js?v=44e0e03e"></script>
 <script src="fiches-recues.js?v=9f75c498"></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
 <script>
