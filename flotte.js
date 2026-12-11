@@ -1145,6 +1145,9 @@
       { k: "km", titre: "Kilométrage et mise en circulation", champs: ["km", "kmLe", "mec"] },
       { k: "energie", titre: "Carburant et places", champs: ["carburant", "places"],
         si: function (v) { return !estRemorque(v); } },
+      /* Les pleins (11 décembre 2026) : ils quittent l'historique pour ici. */
+      { k: "pleins", titre: "Carburant", champs: [],
+        si: function (v) { return pleinsDe(v).length > 0; } },
       { k: "achat", titre: "Achat et financement", champs: ["dateAchat", "financementType", "financement"] },
       { k: "travaux", titre: "Travaux antipollution", champs: ["travaux"] },
       { k: "note", titre: "Observations", champs: ["note"] },
@@ -1179,6 +1182,30 @@
   var CHAMP_DE = {};
   CHAMPS_V.forEach(function (ch) { CHAMP_DE[ch.c] = ch; });
 
+  /* LES PLEINS D'UN VÉHICULE, du plus ancien au plus récent. */
+  function estPlein(it) {
+    return !!net(it && it.litres) || /carbur|gasoil|gazole|essence|plein/i.test(String((it && it.objet) || ""));
+  }
+  function pleinsDe(v) {
+    return (v.interventions || []).filter(estPlein).slice().sort(function (a, b) {
+      var x = net(a.date), y = net(b.date);
+      if (!x !== !y) return x ? -1 : 1;
+      return x < y ? -1 : (x > y ? 1 : 0);
+    });
+  }
+  function litresNb(it) { var n = parseFloat(String(net(it.litres)).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; }
+  function milliers(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " "); }
+  function pleinsHtml(v) {
+    var P = pleinsDe(v);
+    var total = P.reduce(function (s, it) { return s + litresNb(it); }, 0);
+    return '<div class="pleins">' + P.map(function (it) {
+      return '<div class="pl-l"><span class="pl-d">' + ech(net(it.date) ? enFrancais(it.date) : "sans date") + "</span>" +
+        '<span class="pl-k">' + (net(it.km) ? ech(milliers(net(it.km))) + " km" : "") + "</span>" +
+        '<span class="pl-v">' + (litresNb(it) ? ech(String(it.litres).replace(".", ",")) + " L" : "") + "</span></div>";
+    }).join("") + "</div>" +
+      (total ? '<p class="pl-tot">Total : <b>' + ech(milliers(Math.round(total))) + " L</b> en " + P.length + " plein" + (P.length > 1 ? "s" : "") + "</p>" : "");
+  }
+
   /* Ce qu'indique la ligne d'une rubrique fermée. */
   function resumeSection(v, sec, E, manques) {
     var morceaux = [], etatSec = "";
@@ -1201,6 +1228,11 @@
     if (sec.k === "energie") {
       if (net(v.carburant)) morceaux.push(v.carburant);
       if (net(v.places)) morceaux.push(v.places + " place" + (parseInt(v.places, 10) > 1 ? "s" : ""));
+    }
+    if (sec.k === "pleins") {
+      var Pl = pleinsDe(v), der = Pl.length ? Pl[Pl.length - 1] : null;
+      morceaux.push(Pl.length + " plein" + (Pl.length > 1 ? "s" : ""));
+      if (der && net(der.date)) morceaux.push("dernier le " + enFrancais(der.date));
     }
     if (sec.k === "achat") {
       if (net(v.dateAchat)) morceaux.push("acheté le " + enFrancais(v.dateAchat));
@@ -1268,6 +1300,7 @@
         champs += '<div class="sec-act"><button type="button" class="second" data-auj="' + ech(v.id) +
           '|telecUnite">Relevé aujourd\'hui</button></div>';
       }
+      if (sec.k === "pleins") champs = pleinsHtml(v);
       if (sec.k === "ident") {
         var cn = chronoNote(v);
         if (cn) champs += '<p class="chrono-note' + (cn.q ? " q" : "") + '">' + ech(cn.t) + "</p>";
@@ -2770,7 +2803,7 @@
       var resteF = der && der.faits ? der.faits.length : 0;
       a.hidden = !reste && !resteI && !resteF;
       if (reste || resteI || resteF) a.textContent = "Annuler la dernière importation (" +
-        [reste ? reste + " véhicule" + (reste > 1 ? "s" : "") : "", resteI ? resteI + " intervention" + (resteI > 1 ? "s" : "") : "",
+        [reste ? reste + " véhicule" + (reste > 1 ? "s" : "") : "", resteI ? resteI + (pleinsImportes(der.marque) === resteI ? " plein" : " intervention") + (resteI > 1 ? "s" : "") : "",
           resteF ? resteF + " case" + (resteF > 1 ? "s" : "") + " complétée" + (resteF > 1 ? "s" : "") : ""].filter(Boolean).join(", ") + ")";
     }
   }
@@ -2961,6 +2994,11 @@
     $("i-ajouter").addEventListener("click", importer);
   }
 
+  function pleinsImportes(m) {
+    var n = 0;
+    vehiculesBruts().forEach(function (v) { (v.interventions || []).forEach(function (it) { if (it && it.imp === m && estPlein(it)) n++; }); });
+    return n;
+  }
   function interventionsImportees(m) {
     var n = 0;
     vehiculesBruts().forEach(function (v) { (v.interventions || []).forEach(function (it) { if (it && it.imp === m) n++; }); });
@@ -2979,7 +3017,7 @@
     }
     var L = vehiculesBruts(), connus = {};
     L.forEach(function (v) { connus[net(v.immat).toUpperCase()] = true; });
-    var ajoutes = 0, doublons = 0, sans = 0, nes = [], inters = 0, interSansDate = 0;
+    var ajoutes = 0, doublons = 0, sans = 0, nes = [], inters = 0, pleinsAj = 0, interSansDate = 0;
     var remplies = 0, gardees = 0, completes = {}, faits = [], retiresSautes = 0;
     var dejaRetires = {}; retires().forEach(function (x) { if (x && x.v) dejaRetires[net(x.v.immat).toUpperCase()] = 1; });
     var marque = "imp" + Date.now().toString(36);
@@ -2992,7 +3030,7 @@
       if (deja) return;
       v.interventions.push(it);
       v.interventions.sort(function (x, y) { return String((x && x.date) || "") < String((y && y.date) || "") ? -1 : 1; });
-      inters++;
+      if (estPlein(it)) pleinsAj++; else inters++;
     };
     LU.forEach(function (ligne) {
       var o = {};
@@ -3064,7 +3102,7 @@
     ecrireVehicules(L);
     /* Une importation se défait : on retient ce qu'elle a ajouté, elle seule,
        véhicules et interventions. */
-    if (nes.length || inters || faits.length) garder(CLE_IMP, { le: iso(new Date()), ids: nes, marque: inters ? marque : "", faits: faits });
+    if (nes.length || inters || pleinsAj || faits.length) garder(CLE_IMP, { le: iso(new Date()), ids: nes, marque: (inters || pleinsAj) ? marque : "", faits: faits });
     LU = [];
     $("i-texte").value = "";
     $("i-fichier").value = "";
@@ -3077,6 +3115,7 @@
     $("i-apercu").innerHTML = '<p class="dit">' + ajoutes + " véhicule" + (ajoutes > 1 ? "s" : "") +
       " ajouté" + (ajoutes > 1 ? "s" : "") +
       (inters ? ", " + inters + " intervention" + (inters > 1 ? "s" : "") + " ajoutée" + (inters > 1 ? "s" : "") + " à l'historique" : "") +
+      (pleinsAj ? ", " + pleinsAj + " plein" + (pleinsAj > 1 ? "s" : "") + " ajouté" + (pleinsAj > 1 ? "s" : "") + " dans Infos, rubrique « Carburant »" : "") +
       (interSansDate ? ", " + interSansDate + " intervention" + (interSansDate > 1 ? "s" : "") + " sans date lisible, non reprise" + (interSansDate > 1 ? "s" : "") : "") +
       (remplies ? ", " + remplies + " case" + (remplies > 1 ? "s" : "") + " vide" + (remplies > 1 ? "s" : "") + " complétée" + (remplies > 1 ? "s" : "") + " sur " + Object.keys(completes).length + " véhicule" + (Object.keys(completes).length > 1 ? "s" : "") + " déjà présent" + (Object.keys(completes).length > 1 ? "s" : "") : "") +
       (gardees ? ", " + gardees + " case" + (gardees > 1 ? "s" : "") + " déjà remplie" + (gardees > 1 ? "s" : "") + " ou modifiée" + (gardees > 1 ? "s" : "") + " depuis le 10 décembre, laissée" + (gardees > 1 ? "s" : "") + " telle" + (gardees > 1 ? "s" : "") + " quelle" + (gardees > 1 ? "s" : "") : "") +
@@ -3432,7 +3471,7 @@
       if (!n && !nI && !nF) return;
       if (!confirmerDur("Annuler l'importation du " + enFrancais(der.le) + " : " +
         [n ? "retirer les " + n + " véhicule" + (n > 1 ? "s" : "") + " ajouté" + (n > 1 ? "s" : "") + " (rangés dans « Véhicules retirés », d'où chacun peut être remis)" : "",
-          nI ? "retirer les " + nI + " intervention" + (nI > 1 ? "s" : "") + " ajoutée" + (nI > 1 ? "s" : "") + " à l'historique" : "",
+          nI ? "retirer les " + nI + " intervention" + (nI > 1 ? "s" : "") + " et plein" + (nI > 1 ? "s" : "") + " ajouté" + (nI > 1 ? "s" : "") : "",
           nF ? "vider les " + nF + " case" + (nF > 1 ? "s" : "") + " qu'elle a complétée" + (nF > 1 ? "s" : "") : ""].filter(Boolean).join(", et ") + " ?", "ANNULER")) return;
       (der.faits || []).forEach(function (f) {
         reste.forEach(function (v) { if (v.id === f.id) { if (f.avant !== undefined) v[f.c] = f.avant; else delete v[f.c]; } });

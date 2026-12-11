@@ -250,10 +250,17 @@
   }
 
   /* ─── l'historique d'un véhicule ─── */
+  /* LES PLEINS NE SONT PAS DES ENTRETIENS (11 décembre 2026). Demande de ce
+     jour : le carburant ne va pas dans l'historique, il va dans l'onglet
+     Infos, rubrique « Carburant ». */
+  function estPlein(it) {
+    return !!net(it && it.litres) || /carbur|gasoil|gazole|essence|plein/i.test(String((it && it.objet) || ""));
+  }
   function historique(vid) {
     var v = vehicule(vid); if (!v) return [];
     var H = [];
     (v.interventions || []).forEach(function (it) {
+      if (estPlein(it)) return;
       H.push({ le: net(it.date), genre: "Entretien", texte: (it.objet || "Intervention") + (it.par ? ", par " + it.par : ""),
         km: it.km, cout: coutIntervention(it) });
     });
@@ -559,7 +566,7 @@
     inspections: listeInspections, inspection: function (id) { return inspections()[id] || null; },
     garderInspection: garderInspection, defautsOuverts: defautsOuverts,
     coutIntervention: coutIntervention, coutParKm: coutParKm,
-    historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
+    estPlein: estPlein, historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
     ordreRecent: ordreRecent, boutonOrdre: boutonOrdre, nav: nav, style: style,
   };
 })(window, document);
