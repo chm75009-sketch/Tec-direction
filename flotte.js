@@ -1934,7 +1934,7 @@
             hh += '<div class="it-tr">' + champIHtml({ c: "objet~" + j, lib: "Travail n° " + (j + 2), t: "liste", parc: "typeDepense", large: true }, o, pref) +
               '<button type="button" class="it-tr-x" data-it-tr-sup="' + ech(v.id) + "|" + idx + "|" + j + '" aria-label="Retirer ce travail">×</button></div>';
           });
-          return hh + '<div class="it-tr-l"><button type="button" class="second it-tr-add" data-it-tr-add="' + ech(v.id) + "|" + idx + '">+ Ajouter un travail</button></div>';
+          return hh + '<div class="it-tr-l"><button type="button" class="second it-tr-add" data-it-tr-add="' + ech(v.id) + "|" + idx + '">+ Ajouter une intervention</button></div>';
         }).join("") + "</div>" +
         '<div class="it-total">Coût de l\'intervention : <b>' + euros(c.total) + "</b>" + ech(detailCout(c)) + "</div>" +
         (peutSupprimer() ? '<div class="actions"><button type="button" class="lien" data-it-sup="' + ech(v.id) + "|" + idx + '">Retirer cette intervention</button></div>' : "") +
