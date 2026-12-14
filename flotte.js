@@ -209,8 +209,38 @@
      moins de dix places, R. 323-24 (LEGIARTI000006841864) ; six mois pour le
      transport en commun, R. 323-23 (LEGIARTI000037676165). Le champ reste
      modifiable : c'est la date obtenue qui commande l'alerte. */
-  var CT_DEFAUT = { vl: 24, vul: 24, pl: 12, n2: 12, n3: 12, tracteur: 12, remorque: 12,
+  /* DOUZE MOIS POUR TOUS LES CAMIONS (14 décembre 2026, consigne de T.E.C :
+     « la périodicité, c'est 12 mois sur tous les camions »). Une périodicité
+     tapée à la main sur une fiche reste celle de la fiche ; celle que
+     l'application avait posée d'office suit cette règle. */
+  var CT_DEFAUT = { vl: 12, vul: 12, pl: 12, n2: 12, n3: 12, tracteur: 12, remorque: 12,
     semi: 12, rem: 12, public10: 12, commun: 6, autre: 12 };
+  function periodeCT(v) {
+    var n = parseInt(v && v.ctMois, 10);
+    return (v && v.ctMoisSaisi && n > 0) ? n : (CT_DEFAUT[v && v.genre] || 12);
+  }
+  /* LE PROCHAIN CONTRÔLE, « AVANT LE » (14 décembre 2026). La fiche demande
+     maintenant la date du prochain contrôle, celle qui est écrite sur le
+     procès-verbal : « avant le 09/11/2027 ». La date gardée reste celle du
+     dernier contrôle, déduite de la prochaine. Une date déjà saisie dans le
+     futur dans l'ancienne case « dernier contrôle » ne peut être qu'une date
+     « avant le » : elle est lue comme telle. */
+  function ctFutur(v) { var j = joursAvant(v && v.ct); return j !== null && j > 0; }
+  function ctEcheance(v) {
+    if (net(v && v.ctProchain)) return net(v.ctProchain);
+    if (!net(v && v.ct)) return "";
+    return ctFutur(v) ? net(v.ct) : plusMois(v.ct, periodeCT(v));
+  }
+  function ctDernier(v) {
+    if (!net(v && v.ct)) return "";
+    if (net(v.ctProchain)) return net(v.ct);
+    return ctFutur(v) ? moinsMoisCT(v.ct, periodeCT(v)) : net(v.ct);
+  }
+  function moinsMoisCT(d, n) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(net(d)); if (!m) return "";
+    var x = new Date(Date.UTC(+m[1], +m[2] - 1 - (n || 12), +m[3]));
+    return x.toISOString().slice(0, 10);
+  }
 
   var CHAMPS_V = [
     { c: "immat", lib: "Immatriculation", t: "text", maj: true, large: false },
@@ -238,6 +268,7 @@
     { c: "km", lib: "Kilométrage", t: "num" },
     { c: "kmLe", lib: "Relevé le", t: "date" },
     { c: "ct", lib: "Dernier contrôle technique", t: "date" },
+    { c: "ctAvant", lib: "Prochain contrôle technique, avant le", t: "date" },
     { c: "ctMois", lib: "Périodicité du contrôle, en mois", t: "num" },
     { c: "lim", lib: "Dernier contrôle du limiteur", t: "date" },
     { c: "limMois", lib: "Périodicité du limiteur, en mois", t: "num" },
@@ -808,7 +839,7 @@
       if (!net(date)) return;
       L.push({ quoi: quoi, date: date, etat: etat(date, delaiAlerte(quoi)), jours: joursAvant(date), fond: fond || DU_FICHIER });
     }
-    pose("Contrôle technique", v.ct ? plusMois(v.ct, v.ctMois || CT_DEFAUT[v.genre] || 12) : "",
+    pose("Contrôle technique", ctEcheance(v),
       "R. 323-22 à R. 323-25 du code de la route, selon le genre du véhicule, à compter du dernier contrôle");
     pose("Limiteur", v.lim ? plusMois(v.lim, v.limMois || 24) : "");
     pose("Chronotachygraphe", v.chrono ? plusMois(v.chrono, v.chronoMois || 24) : "");
@@ -1269,7 +1300,7 @@
       { k: "note", titre: "Observations", champs: ["note"] },
     ],
     ech: [
-      { k: "ct", titre: "Contrôle technique", ech: ["Contrôle technique"], champs: ["ct", "ctMois"] },
+      { k: "ct", titre: "Contrôle technique", ech: ["Contrôle technique"], champs: ["ctAvant"] },
       { k: "chrono", titre: "Chronotachygraphe", ech: ["Chronotachygraphe", "Téléchargement de l'unité embarquée"],
         champs: ["chronoType", "chronoRef", "telecUnite", "telecUniteJours", "chrono", "chronoMois"],
         si: function (v) { return chronoExige(v) || genreIncertain(v); } },
@@ -1408,7 +1439,8 @@
         if (c === "genre") ch = { c: ch.c, lib: ch.lib, t: "select", opts: optsGenre(v) };
         if (c === "carrosserie") ch = { c: ch.c, lib: ch.lib, t: "select", opts: optsCarrosserie(v) };
         if (val == null || val === "") {
-          if (c === "ctMois") val = CT_DEFAUT[v.genre] || 12;
+          if (c === "ctMois") val = periodeCT(v);
+          if (c === "ctAvant") val = ctEcheance(v);
           if (c === "limMois") val = 24;
           if (c === "chronoMois") val = 24;
         }
@@ -1791,6 +1823,15 @@
              sauf si l'utilisateur l'a saisie lui-même. Une valeur égale au
              défaut de l'ancien genre est celle que l'application avait posée. */
           if (c === "ctMois") { o.ctMoisSaisi = !!net(val); garderO(); }
+          /* « Avant le » se range en date du dernier contrôle. */
+          if (c === "ctAvant") {
+            o.ct = net(val) ? moinsMoisCT(val, periodeCT(o)) : "";
+            if (net(val)) o.ctProchain = net(val); else delete o.ctProchain;
+            delete o.ctAvant;
+            garderO();
+          }
+          /* Le dernier contrôle tapé lui-même : la date « avant le » se recalcule. */
+          if (c === "ct" && o.ctProchain) { delete o.ctProchain; garderO(); }
           if (c === "genre") {
             var defAvant = CT_DEFAUT[avant] || 12;
             if (!o.ctMoisSaisi && (!net(o.ctMois) || parseInt(o.ctMois, 10) === defAvant)) {
@@ -3390,7 +3431,7 @@
       V.push([
         v.immat || "", genre, v.marque || "", nomDe[v.conducteur] || "",
         dateExcel(v.mec), v.km || "", dateExcel(v.kmLe),
-        dateExcel(v.ct), dateExcel(v.ct ? plusMois(v.ct, v.ctMois || CT_DEFAUT[v.genre] || 12) : ""),
+        dateExcel(ctDernier(v)), dateExcel(ctEcheance(v)),
         dateExcel(v.lim ? plusMois(v.lim, v.limMois || 24) : ""),
         dateExcel(v.chrono ? plusMois(v.chrono, v.chronoMois || 24) : ""),
         dateExcel(v.assur), dateExcel(v.licenceFin),
@@ -3598,7 +3639,7 @@
     return true;
   }
 
-  window.Flotte = { echeances: toutesEcheances, echeancesVehicule: echeancesVehicule, etatParc: etatParc, exporterEtatParc: exporterEtatParc, rendre: function () { try { rendre(); } catch (e) {} },
+  window.Flotte = { echeances: toutesEcheances, echeancesVehicule: echeancesVehicule, ctDernier: ctDernier, ctEcheance: ctEcheance, etatParc: etatParc, exporterEtatParc: exporterEtatParc, rendre: function () { try { rendre(); } catch (e) {} },
     /* La liste des salariés avec la réponse « roulant » de leur fiche
        (7 décembre 2026). conformite-transport.js la demandait déjà ici, mais
        elle n'était pas donnée : la page des salariés rangeait alors un

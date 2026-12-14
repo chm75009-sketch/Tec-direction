@@ -41,12 +41,15 @@
     var E = (window.Flotte && window.Flotte.echeancesVehicule) ? window.Flotte.echeancesVehicule(v) : [];
     var e = E.filter(function (x) { return x.quoi === "Contrôle technique"; })[0] || null;
     var vus = {}, passes = [];
-    (v.interventions || []).filter(estCT).concat(net(v.ct) ? [{ date: v.ct }] : []).forEach(function (it) {
-      var d = net(it.date); if (!d || vus[d]) return;
+    var dern = window.Flotte && window.Flotte.ctDernier ? window.Flotte.ctDernier(v) : net(v.ct);
+    var auj = P.iso();
+    (v.interventions || []).filter(estCT).concat(dern ? [{ date: dern }] : []).forEach(function (it) {
+      /* Une date à venir est un « avant le », pas un contrôle passé. */
+      var d = net(it.date); if (!d || vus[d] || d > auj) return;
       vus[d] = 1; passes.push({ date: d, km: net(it.km) });
     });
     passes.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
-    return { v: v, dernier: net(v.ct), prochain: e, passes: passes };
+    return { v: v, dernier: dern, prochain: e, passes: passes };
   }
 
   function ligne(A, deplie) {
