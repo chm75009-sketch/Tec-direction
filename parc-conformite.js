@@ -52,7 +52,7 @@
             if (c[0] === "Agrément ADR" && v.adr === "non") return '<td class="vide">sans objet</td>';
             if (!e) return '<td class="vide">-</td>';
             var j = e.jours;
-            return '<td class="' + ech(e.etat) + '">' + ech(P.enFrancais(e.date)) + "<br>" +
+            return '<td class="' + ech(e.etat) + (j !== null && j <= 3 ? " clig" : "") + '">' + ech(P.enFrancais(e.date)) + "<br>" +
               ech(j < 0 ? "dépassée de " + (-j) + " j" : (j === 0 ? "aujourd'hui" : "dans " + j + " j")) + "</td>";
           }).join("") + "</tr>";
       }).join("") + "</tbody>";

@@ -63,7 +63,8 @@
     var droite = e ? '<span class="ct-v ' + ech(e.etat) + '">' + ech(P.enFrancais(e.date)) + "</span>" +
         '<span class="ct-d">' + ech(delai(e.jours)) + "</span>"
       : '<span class="ct-d">à renseigner</span>';
-    return '<button type="button" class="ct-l" data-ct="' + ech(v.id) + '" aria-expanded="' + (ouvert ? "true" : "false") + '">' +
+    var cl = e && e.jours !== null && e.jours <= 3 ? " clig" : "";
+    return '<button type="button" class="ct-l' + cl + '" data-ct="' + ech(v.id) + '" aria-expanded="' + (ouvert ? "true" : "false") + '">' +
       '<span class="ct-pt ' + ech(e ? e.etat : "") + '" aria-hidden="true"></span>' +
       '<span class="ct-q"><b>' + ech(P.immat(v)) + "</b><span>" + ech(sous) + "</span></span>" +
       '<span class="ct-r">' + droite + "</span></button>" + (ouvert ? detail(A) : "");
@@ -123,7 +124,7 @@
       (vis.length ? '<div class="ct-liste">' + vis.map(function (A) { return ligne(A, q && vis.length <= 3); }).join("") + "</div>"
         : '<p class="ct-rien">' + (T.length ? "Aucun camion ne correspond à la recherche." : "Aucun véhicule dans le parc.") + "</p>") +
       '<p class="ct-aide">L\'échéance se calcule à partir de la date du dernier contrôle, selon le genre du véhicule. ' +
-      "Rouge : dépassé, ou dans le délai d'alerte réglé dans les paramètres du parc (30 jours sans réglage). Orange : dans les 30 jours qui suivent ce délai.</p>";
+      "Orange : dans 15 jours ou moins. Rouge : dans 7 jours ou moins. Clignotant : dans 3 jours ou moins, ou dépassé.</p>";
   }
 
   document.addEventListener("click", function (ev) {

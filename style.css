@@ -452,6 +452,12 @@ section.fiche label{display:flex;flex-direction:column;gap:6px;position:relative
   color:var(--encre);white-space:nowrap;cursor:pointer}
 #barre-bouton-menu:hover{background:var(--creux);border-color:var(--filet-2)}
 
+/* UNE ÉCHÉANCE À 3 JOURS OU MOINS, OU DÉPASSÉE, CLIGNOTE (14 décembre 2026,
+   demande du chef de parc) : elle seule, là où elle s'affiche. */
+@keyframes clig{0%,100%{opacity:1;box-shadow:0 0 0 3px rgba(198,40,40,.9)}50%{opacity:.4;box-shadow:0 0 0 3px rgba(198,40,40,0)}}
+.clig{animation:clig 1.1s steps(2,jump-none) infinite;border-radius:inherit}
+@media (prefers-reduced-motion:reduce){.clig{animation:none;box-shadow:0 0 0 3px rgba(198,40,40,.9)}}
+
 /* La touche « Rafraîchir », juste avant le menu (14 décembre 2026). */
 .rafraichir{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;
   margin:0 0 0 auto;font:600 15px/1 system-ui;padding:10px 12px;min-height:var(--h-touche);

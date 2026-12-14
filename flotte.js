@@ -102,15 +102,20 @@
      paramètres du parc quand il y est réglé (assurance, contrôle technique,
      etc.) ; sinon trente jours par défaut, comme avant. Rouge dès qu'on entre
      dans ce délai, ambre dans les trente jours qui le précèdent. */
-  function etat(isoDate, delai) {
+  /* LES COULEURS DU CHEF DE PARC (14 décembre 2026), pour toute échéance :
+     orange à 15 jours ou moins, rouge à 7 jours ou moins, et à 3 jours ou
+     moins comme une fois dépassée, l'échéance clignote (clig), elle seule,
+     sur la ligne de son camion. Ces paliers remplacent les délais d'alerte
+     des paramètres du parc. */
+  function etat(isoDate) {
     var j = joursAvant(isoDate);
     if (j === null) return "";
     if (j < 0) return "passe";
-    var d = delai || 30;
-    if (j <= d) return "rouge";
-    if (j <= d + 30) return "ambre";
+    if (j <= 7) return "rouge";
+    if (j <= 15) return "ambre";
     return "vert";
   }
+  function clig(e) { return !!e && !e.km && e.jours !== null && e.jours !== undefined && e.jours <= 3; }
   /* LE DÉLAI D'ALERTE PAR TYPE D'ÉCHÉANCE. Demande du 10 novembre 2026 :
      « n'oublie surtout pas les alertes ». Les délais réglés dans les
      paramètres du parc commandent enfin les couleurs. Le rapprochement se fait
@@ -950,7 +955,7 @@
       } else {
         texte = "<b>" + ech(e.quoi) + "</b> " + ech(enFrancais(e.date)) + ", " + ech(dit(e.jours));
       }
-      return '<span class="p ' + e.etat + '">' + texte + "</span>";
+      return '<span class="p ' + e.etat + (clig(e) ? " clig" : "") + '">' + texte + "</span>";
     }).join("");
   }
 
@@ -3646,7 +3651,7 @@
     return true;
   }
 
-  window.Flotte = { echeances: toutesEcheances, echeancesVehicule: echeancesVehicule, ctDernier: ctDernier, ctEcheance: ctEcheance, etatParc: etatParc, exporterEtatParc: exporterEtatParc, rendre: function () { try { rendre(); } catch (e) {} },
+  window.Flotte = { clig: clig, echeances: toutesEcheances, echeancesVehicule: echeancesVehicule, ctDernier: ctDernier, ctEcheance: ctEcheance, etatParc: etatParc, exporterEtatParc: exporterEtatParc, rendre: function () { try { rendre(); } catch (e) {} },
     /* La liste des salariés avec la réponse « roulant » de leur fiche
        (7 décembre 2026). conformite-transport.js la demandait déjà ici, mais
        elle n'était pas donnée : la page des salariés rangeait alors un
