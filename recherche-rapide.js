@@ -117,6 +117,8 @@
       mots: "panne pannes depanner depannage depanneuse remorquer reparation reparations reparer repare entretien entretenir vidange revision maintenance garage garagiste mecanique mecanicien atelier pneu pneus crevaison creve frein freins plaquettes embrayage batterie demarre demarrage moteur fuite huile voyant ampoule phare clim climatisation hayon groupe froid adblue courroie" },
     { nom: "Sinistres du parc", ou: "Accident, bris de glace, vol", page: "parc-sinistres.html",
       mots: "sinistre sinistres declarer declaration accident camion vehicule bris glace vol vole incendie vandalisme choc degats dommage collision accrochage constat assurance" },
+    { nom: "Contrôle technique du parc", ou: "Le dernier et le prochain, par camion", page: "parc-controle.html",
+      mots: "controle technique ct mines visite proces verbal contre visite echeance" },
     { nom: "Carburant du parc", ou: "Pleins et surconsommation", page: "parc-carburant.html",
       mots: "carburant gasoil gazole plein pleins litres consommation surconsommation abus chauffeur station" },
     { nom: "Dépenses du parc", ou: "Coûts par véhicule", page: "parc-depenses.html",

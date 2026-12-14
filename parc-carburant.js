@@ -101,8 +101,11 @@
 
   function pastille(etat) { return '<span class="cb-pt ' + (etat || "gris") + '" aria-hidden="true"></span>'; }
 
-  function ligneVehicule(A, C) {
+  /* En tapant la plaque, les pleins du camion s'ouvrent d'eux-mêmes : date,
+     kilométrage, litres (14 décembre 2026, demande du chef de parc). */
+  function ligneVehicule(A, C, deplie) {
     var v = A.v, d = A.dernier, attitre = nomDe(net(v.conducteur), C);
+    var ouvert = deplie ? ouverts[v.id] !== false : !!ouverts[v.id];
     var sous = [];
     if (A.ref) sous.push("habituellement " + deci(A.ref) + " L/100 km");
     else sous.push(A.pleins.length < 2 ? "un seul plein" : "référence après " + MIN_REF + " consommations");
@@ -111,11 +114,11 @@
       ? '<span class="cb-v ' + (d.etat || "") + '">' + deci(d.conso) + " L/100</span>" +
         '<span class="cb-d">' + (d.ecart != null ? (d.ecart >= 0 ? "+" : "") + Math.round(d.ecart * 100) + " %" : "") + "</span>"
       : '<span class="cb-d">pas encore de calcul</span>';
-    return '<button type="button" class="cb-l' + (A.etat === "tres" ? " clignote" : "") + '" data-cb="' + ech(v.id) + '" aria-expanded="' + (ouverts[v.id] ? "true" : "false") + '">' +
+    return '<button type="button" class="cb-l' + (A.etat === "tres" ? " clignote" : "") + '" data-cb="' + ech(v.id) + '"' + (deplie ? ' data-cb-auto="1"' : "") + ' aria-expanded="' + (ouvert ? "true" : "false") + '">' +
       pastille(A.etat) + '<span class="cb-q"><b>' + ech(P.immat(v)) + "</b><span>" + ech(sous.join(" · ")) +
       (A.anomalies ? ' · <em class="cb-an">' + A.anomalies + " kilométrage" + (A.anomalies > 1 ? "s" : "") + " à vérifier</em>" : "") +
       '</span></span><span class="cb-r">' + droite + "</span></button>" +
-      (ouverts[v.id] ? detail(A, C) : "");
+      (ouvert ? detail(A, C) : "");
   }
 
   function detail(A, C) {
@@ -176,6 +179,7 @@
       '<label><span>Date</span><input id="p-date" type="date" value="' + P.iso() + '"></label>' +
       '<label><span>Kilométrage au compteur</span><input id="p-km" type="text" inputmode="numeric"></label>' +
       '<label><span>Litres</span><input id="p-l" type="text" inputmode="decimal"></label></div>' +
+      '<p class="cb-der" id="p-der" hidden></p>' +
       '<button type="button" id="p-ok" class="cb-ok">Enregistrer le plein</button><p class="cb-dit" id="p-dit"></p></details>';
   }
 
@@ -183,6 +187,12 @@
     if (!$("p-ok")) return;
     $("p-veh").addEventListener("change", function () {
       var v = P.vehicule(this.value); if (v && net(v.conducteur)) $("p-ch").value = net(v.conducteur);
+      /* Le camion choisi montre son dernier plein : date, kilométrage, litres. */
+      var der = $("p-der"), A = v ? analyse(v) : null, r = A && A.pleins.length ? A.pleins[A.pleins.length - 1] : null;
+      if (!der) return;
+      der.hidden = !r;
+      der.textContent = r ? "Dernier plein : " + (r.date ? P.enFrancais(r.date) : "sans date") + ", " + km(r.km) + ", " +
+        deci(r.litres, r.litres % 1 ? 1 : 0) + " L." : "";
     });
     $("p-ok").addEventListener("click", function () {
       var vid = $("p-veh").value, k = net($("p-km").value).replace(/\s/g, ""), l = net($("p-l").value).replace(".", ","), dit = $("p-dit");
@@ -210,9 +220,14 @@
     var aj = $("cb-aj"), ajOuvert = aj ? aj.open : false;
     var T = P.vehicules().map(analyse).filter(function (A) { return A.pleins.length; });
     var q = net(recherche).toLowerCase();
+    /* La plaque se tape avec ou sans tirets ni espaces : « aa581 » trouve
+       AA-581-PR. */
+    var serre = function (t) { return String(t).toLowerCase().replace(/[^a-z0-9]/g, ""); };
     var vis = T.filter(function (A) {
       if (!q) return true;
-      return (P.immat(A.v) + " " + nomDe(net(A.v.conducteur), C)).toLowerCase().indexOf(q) >= 0;
+      var nom = nomDe(net(A.v.conducteur), C);
+      return (P.immat(A.v) + " " + nom).toLowerCase().indexOf(q) >= 0 ||
+        (serre(q) && serre(P.immat(A.v)).indexOf(serre(q)) >= 0);
     }).sort(function (a, b) {
       var d = (RANG[b.etat] || 0) - (RANG[a.etat] || 0);
       if (d) return d;
@@ -230,25 +245,35 @@
     else if (T.length) alerte = '<div class="cb-alerte vert"><b>Aucune surconsommation</b><span>au dernier plein de chaque camion.</span></div>';
     if (nAn) alerte += '<div class="cb-alerte orange"><b>' + nAn + " camion" + (nAn > 1 ? "s" : "") + '</b><span>avec un kilométrage de plein à vérifier.</span></div>';
 
-    $("cb").innerHTML = alerte + (aj ? "" : formulaire(C)) +
-      '<input class="cb-cherche" id="cb-q" type="search" placeholder="Plaque ou chauffeur" value="' + ech(recherche) + '">' +
-      '<h2 class="cb-h">Par camion</h2>' +
-      (vis.length ? '<div class="cb-liste">' + vis.map(function (A) { return ligneVehicule(A, C); }).join("") + "</div>"
+    /* LE CHAMP DE RECHERCHE N'EST JAMAIS REDESSINÉ (14 décembre 2026). Il
+       l'était à chaque lettre : sur un téléphone, le clavier se refermait et
+       le curseur disparaissait. Il est posé une fois ; seuls l'en-tête et la
+       liste se redessinent autour de lui. */
+    if (!$("cb-q")) {
+      $("cb").innerHTML = '<div id="cb-haut"></div>' +
+        '<input class="cb-cherche" id="cb-q" type="search" autocomplete="off" placeholder="Plaque ou chauffeur" value="' + ech(recherche) + '">' +
+        '<div id="cb-res"></div>';
+      $("cb-q").addEventListener("input", function () {
+        recherche = this.value;
+        Object.keys(ouverts).forEach(function (k) { if (ouverts[k] === false) delete ouverts[k]; });
+        rendre();
+      });
+    }
+    if (aj && aj.parentNode) aj.parentNode.removeChild(aj);
+    $("cb-haut").innerHTML = alerte + (aj ? "" : formulaire(C));
+    if (aj) { $("cb-haut").appendChild(aj); aj.open = ajOuvert; } else brancherFormulaire();
+    $("cb-res").innerHTML = '<h2 class="cb-h">Par camion</h2>' +
+      (vis.length ? '<div class="cb-liste">' + vis.map(function (A) { return ligneVehicule(A, C, q && vis.length <= 3); }).join("") + "</div>"
         : '<p class="cb-rien">' + (T.length ? "Aucun camion ne correspond à la recherche." : "Aucun plein enregistré pour l'instant.") + "</p>") +
       parChauffeur(T, C) +
       '<p class="cb-aide">Orange : plus de 10 % au-dessus de la consommation habituelle du camion. Rouge : plus de 15 %. Rouge clignotant : plus de 20 %. La consommation habituelle est la médiane des consommations du camion, à partir de ' + MIN_REF + " pleins calculés.</p>";
-    if (aj) $("cb").insertBefore(aj, $("cb-q")); else brancherFormulaire();
-    if (aj) aj.open = ajOuvert;
-    var champ = $("cb-q");
-    champ.addEventListener("input", function () {
-      recherche = champ.value; var pos = champ.selectionStart; rendre();
-      var c2 = $("cb-q"); if (c2) { c2.focus(); try { c2.setSelectionRange(pos, pos); } catch (e) {} }
-    });
   }
 
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest ? ev.target.closest("[data-cb]") : null; if (!b) return;
-    var id = b.getAttribute("data-cb"); ouverts[id] = !ouverts[id]; rendre();
+    var id = b.getAttribute("data-cb");
+    var etait = b.getAttribute("aria-expanded") === "true";
+    ouverts[id] = !etait; rendre();
   });
   document.addEventListener("parc-ordre", rendre);
   /* Un partage reçu d'un autre appareil redessine la page. */

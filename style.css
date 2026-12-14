@@ -452,6 +452,24 @@ section.fiche label{display:flex;flex-direction:column;gap:6px;position:relative
   color:var(--encre);white-space:nowrap;cursor:pointer}
 #barre-bouton-menu:hover{background:var(--creux);border-color:var(--filet-2)}
 
+/* La touche « Rafraîchir », juste avant le menu (14 décembre 2026). */
+.rafraichir{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;
+  margin:0 0 0 auto;font:600 15px/1 system-ui;padding:10px 12px;min-height:var(--h-touche);
+  border:1px solid var(--filet);border-radius:var(--r1);background:var(--surface);
+  color:var(--encre);white-space:nowrap;cursor:pointer}
+.rafraichir:hover{background:var(--creux);border-color:var(--filet-2)}
+.rafraichir svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rafraichir.tourne svg{animation:rf-tourne .8s linear infinite}
+.rafraichir:disabled{opacity:.7;cursor:default}
+@keyframes rf-tourne{to{transform:rotate(360deg)}}
+.rafraichir + #barre-bouton-menu,.rafraichir + .menu{margin-left:8px}
+.db-tete .rafraichir{margin:0;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:11px}
+.db-tete .rafraichir:hover{background:rgba(255,255,255,.24)}
+@media (max-width:460px){
+  .rafraichir{padding:10px 12px}
+  .rafraichir .rf-mot{display:none}
+}
+
 /* Le bandeau doit faire de la place au bouton : le titre se tronque au lieu
    de pousser la page hors de l'écran, et le rappel de l'entreprise s'efface
    sur un téléphone. Débordement mesuré à 390 pixels le 24 septembre 2026 sur

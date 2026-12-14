@@ -66,9 +66,9 @@
   nom déjà écrit. Tout reste sur le poste.
 -->
 
-<link rel="stylesheet" href="style.css?v=f53b7146">
+<link rel="stylesheet" href="style.css?v=ddce65d0">
 <link rel="stylesheet" href="fiche-salarie.css?v=ace0b0e0">
-<script src="barre.js?v=1a479210"></script>
+<script src="barre.js?v=385442f8"></script>
 <script src="champ-fichier.js?v=1190b9c8"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
@@ -283,6 +283,40 @@
   .it-cumul{margin:12px 0 0;padding:12px 14px;border-radius:var(--r1);background:var(--accent-clair);
     color:var(--accent);font:700 var(--t2)/1.4 system-ui}
   .it-cumul b{font-weight:800}
+  /* Le tableau replié (14 décembre 2026) : une ligne par intervention, date,
+     kilomètres, nature des travaux ; la ligne touchée s'ouvre sur sa fiche. */
+  .it-tab{border:1px solid var(--filet);border-radius:var(--r1);background:var(--surface);overflow:hidden;margin:10px 0 0}
+  .it-tete,.it-ligne{display:grid;grid-template-columns:96px 112px 1fr 14px;gap:14px;align-items:start}
+  .it-tete{padding:8px 12px;background:var(--creux);font:700 11px/1.2 system-ui;letter-spacing:.04em;
+    text-transform:uppercase;color:var(--texte-3);border-bottom:1px solid var(--filet)}
+  .it-tete span:nth-child(2),.it-l-k{text-align:right}
+  .it-pli{border:0;border-bottom:1px solid var(--filet);border-radius:0;padding:0;margin:0;background:none}
+  .it-pli:last-child{border-bottom:0}
+  .it-ligne{list-style:none;cursor:pointer;padding:11px 12px;font:400 15px/1.35 system-ui;color:var(--texte);
+    min-height:44px;box-sizing:border-box;text-align:left;justify-content:stretch}
+  .it-ligne::-webkit-details-marker{display:none}
+  .it-ligne::marker{content:""}
+  .it-ligne::before{content:none;display:none}
+  .it-ligne::after{content:"";width:8px;height:8px;margin-top:4px;border-right:2px solid var(--texte-3);
+    border-bottom:2px solid var(--texte-3);transform:rotate(45deg);transition:transform .15s}
+  .it-pli[open] > .it-ligne::after{transform:rotate(-135deg);margin-top:8px}
+  .it-pli[open] > .it-ligne{background:var(--accent-clair)}
+  .it-l-d,.it-l-k{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .it-l-d{font-weight:600}
+  .it-l-k{color:var(--texte-2)}
+  .it-l-n{min-width:0;overflow-wrap:anywhere}
+  .it-ligne i{color:var(--texte-3)}
+  /* Sur un téléphone, la nature des travaux prend toute la largeur, sous la
+     date et les kilomètres : à trois colonnes, elle tenait sur douze lettres. */
+  @media (max-width:560px){
+    .it-tete{display:none}
+    .it-tete,.it-ligne{grid-template-columns:auto 1fr 14px;row-gap:4px}
+    .it-l-d{grid-column:1;grid-row:1}
+    .it-l-k{grid-column:2;grid-row:1}
+    .it-ligne::after{grid-column:3;grid-row:1}
+    .it-l-n{grid-column:1 / 3;grid-row:2}
+  }
+  .it-pli > .it-carte{border:0;border-top:1px solid var(--filet);border-radius:0;margin:0}
   .inter .pnon2{color:var(--texte-3);font:400 var(--t2)/1.4 system-ui;margin:8px 0 0}
   .inter .doux{margin:10px 0 0;font:400 var(--t1)/1.45 system-ui;color:var(--texte-3)}
   /* RECHERCHE, FILTRES, TRI. */
@@ -539,10 +573,10 @@
 <script src="tableur-export.js?v=c41750d9"></script>
 <script src="lire-classeur.js?v=8eed8dc2"></script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=7fee091d"></script>
+<script src="version.js?v=070e6848"></script>
 <script src="parc-parametres.js?v=93938e83"></script>
-<script src="parc-commun.js?v=21a55b56"></script>
-<script src="flotte.js?v=29fb3ba7"></script>
+<script src="parc-commun.js?v=b43afdd0"></script>
+<script src="flotte.js?v=1edb7724"></script>
 <script src="fiches-recues.js?v=9f75c498"></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
 <script>

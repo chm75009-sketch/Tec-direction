@@ -168,6 +168,7 @@
       { page: "parc-tableau.html", nom: "Tableau de bord du parc" },
       { page: "flotte.html", nom: "Parc : les véhicules" },
       { page: "parc-carburant.html", nom: "Carburant" },
+      { page: "parc-controle.html", nom: "Contrôle technique" },
       { page: "parc-conformite.html", nom: "Conformité" },
       { page: "parc-maintenance.html", nom: "Maintenance" },
       { page: "parc-inspection.html", nom: "Faire une inspection" },
@@ -289,6 +290,52 @@
     });
   }
 
+  /* ─────────────────────────── rafraîchir ─────────────────────────────
+
+     Demande du 14 décembre 2026, pour le chef de parc : « une touche en haut
+     partout, rafraîchir », pour ne plus fermer l'application et la rouvrir à
+     chaque mise à jour. La touche partage d'abord ce qui attend de l'être et
+     reçoit ce que les autres appareils ont noté, cherche la dernière version
+     de l'application, puis recharge l'écran. Huit secondes au plus : un réseau
+     lent ne la laisse pas tourner sans fin.
+
+     Une page qui garde un travail non validé le dit par Barre.garde() : la
+     touche demande alors avant de recharger, pour ne rien perdre. */
+  var GARDES = [];
+  function rafraichir(ev) {
+    var b = ev && ev.currentTarget;
+    for (var i = 0; i < GARDES.length; i++) {
+      var msg = "";
+      try { msg = GARDES[i]() || ""; } catch (e) { msg = ""; }
+      if (msg && !window.confirm(msg)) return;
+    }
+    if (b) { b.disabled = true; b.classList.add("tourne"); }
+    var fini = false;
+    function recharger() { if (fini) return; fini = true; location.reload(); }
+    var attente = [];
+    try {
+      if (window.Synchro && window.Synchro.maintenant)
+        attente.push(Promise.resolve(window.Synchro.maintenant()).catch(function () {}));
+    } catch (e) {}
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration)
+        attente.push(navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}));
+    } catch (e) {}
+    Promise.all(attente).then(recharger, recharger);
+    window.setTimeout(recharger, 8000);
+  }
+  function boutonRafraichir() {
+    var r = document.createElement("button");
+    r.type = "button";
+    r.className = "rafraichir";
+    r.setAttribute("aria-label", "Rafraîchir");
+    r.title = "Rafraîchir : recevoir les dernières modifications et la dernière version";
+    r.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>' +
+      '<span class="rf-mot">Rafraîchir</span>';
+    r.addEventListener("click", rafraichir);
+    return r;
+  }
+
   /* ─────────────────────── la pose dans la page ─────────────────────── */
   function poser() {
     /* Les deux charpentes du dépôt : le bandeau des pages d'audit, la rangée
@@ -345,6 +392,7 @@
        le sien. */
     function poserMenu(ou2, premier) {
       if (!ou2 || ou2.querySelector(".menu")) return;
+      ou2.appendChild(boutonRafraichir());
       var b = document.createElement("button");
       b.type = "button";
       if (premier && !document.getElementById("barre-bouton-menu"))
@@ -415,7 +463,13 @@
     document.body.classList.add("avec-bas");
   }
 
-  function poserTout() { poser(); poserBas(); }
+  /* Le tableau de bord du parc n'a pas de rangée « .haut » : sa touche se
+     pose dans son bandeau, avant « Quitter ». */
+  function poserDb() {
+    var dbt = $(".db-tete");
+    if (dbt && !$(".rafraichir")) dbt.insertBefore(boutonRafraichir(), dbt.querySelector(".db-quitter"));
+  }
+  function poserTout() { poser(); poserDb(); poserBas(); }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", poserTout);
   else poserTout();
@@ -602,6 +656,8 @@
 
   window.Barre = {
     avant: function (fn) { AVANT = typeof fn === "function" ? fn : null; },
+    garde: function (fn) { if (typeof fn === "function") GARDES.push(fn); },
+    rafraichir: rafraichir,
     ecrans: ecrans,
     retour: retourner,
     ouvrirMenu: ouvrir,
