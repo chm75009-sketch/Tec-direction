@@ -173,7 +173,12 @@
   }
 
   function formulaire(C) {
-    if (P.peutDepenses && !P.peutDepenses()) return "";
+    /* UN PLEIN N'EST PAS UNE DÉPENSE (14 décembre 2026). La fiche était
+       réservée au droit « ajouter une dépense », décoché pour le chef de
+       parc : il ne voyait que l'historique. Il suffit maintenant de pouvoir
+       modifier les véhicules, ou d'ajouter une dépense. */
+    var peut = (P.peutModifier ? P.peutModifier() : true) || (P.peutDepenses ? P.peutDepenses() : true);
+    if (!peut) return "";
     var V = P.vehicules().filter(function (v) { return !P.estRemorque(v); })
       .sort(function (a, b) { return P.immat(a).localeCompare(P.immat(b), "fr"); });
     return '<div class="cb-aj" id="cb-aj"><div class="cb-gr">' +
