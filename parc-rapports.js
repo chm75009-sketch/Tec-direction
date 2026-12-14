@@ -12,7 +12,7 @@
   var P = window.ParcCommun; if (!P) return;
   var $ = function (id) { return document.getElementById(id); };
   var ech = P.ech, net = P.net;
-  var fJVeh = "", nJ = 60, fEVeh = "", nE = 60;
+  var fJVeh = "", nJ = 60, fEVeh = "", nE = 60, qE = "";
 
   function echeances() {
     var E = (window.Flotte && window.Flotte.echeances) ? window.Flotte.echeances() : [];
@@ -106,13 +106,16 @@
     se.innerHTML = '<option value="">Tout le parc</option>' + P.vehicules().map(function (v) { return '<option value="' + ech(v.id) + '">' + ech(P.immat(v)) + "</option>"; }).join("");
     se.value = gardeE || fEVeh;
     var HE = P.historiqueEntretiens ? P.historiqueEntretiens(fEVeh) : [];
+    /* Le mot cherché (14 décembre 2026) porte sur tout l'historique, pas
+       seulement sur les lignes affichées. */
+    if (net(qE) && P.correspond) HE = HE.filter(function (h) { return P.correspond([h.immat, h.genre, h.texte, h.le ? P.enFrancais(h.le) : ""].join(" "), qE); });
     var debE = Math.max(0, HE.length - nE);
     var recent = P.ordreRecent && P.ordreRecent();
     var plusE = debE ? '<div class="barre-a no-print"><button type="button" class="sec" id="r-e-plus">Voir les ' + Math.min(60, debE) + " plus anciens (" + debE + " avant)</button></div>" : "";
     var VE = HE.slice(debE); if (recent) VE.reverse();
     $("r-entretiens").innerHTML = HE.length ? (HE.length > 1 && P.boutonOrdre ? '<div class="pc-ordre-l no-print">' + P.boutonOrdre() + "</div>" : "") +
       (recent ? "" : plusE) + '<div class="pc-hist">' + VE.map(function (h) { return P.ligneHist(h, !fEVeh); }).join("") + "</div>" + (recent ? plusE : "")
-      : '<p class="rien">Aucun entretien ni aucune intervention enregistrés.</p>';
+      : '<p class="rien">' + (net(qE) ? "Aucun entretien ne contient ce que vous cherchez." : "Aucun entretien ni aucune intervention enregistrés.") + "</p>";
     if ($("r-e-plus")) $("r-e-plus").addEventListener("click", function () { nE += 60; rendre(); });
 
     var sv = $("r-j-veh"), garde = sv.value;
@@ -168,6 +171,7 @@
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";
     $("r-j-veh").addEventListener("change", function () { fJVeh = this.value; nJ = 60; rendre(); });
     $("r-e-veh").addEventListener("change", function () { fEVeh = this.value; nE = 60; rendre(); });
+    if ($("r-e-q")) $("r-e-q").addEventListener("input", function () { qE = this.value; nE = 60; rendre(); });
     document.addEventListener("parc-ordre", function () { rendre(); });
     $("r-excel").addEventListener("click", excel);
     /* L'état du parc, véhicule par véhicule (10 décembre 2026). */

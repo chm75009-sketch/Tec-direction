@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=4e512e78"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=a5285aff"></script>
+<script src="verrou.js?v=7432a11c"></script>
+<title>Carburant</title>
+<meta name="description" content="Les pleins de chaque camion, la consommation et les alertes de surconsommation.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16233a">
+<link rel="stylesheet" href="style.css?v=f53b7146">
+<script src="barre.js?v=1a479210"></script>
+<script src="installer.js?v=9fa48eb1"></script>
+<style>
+  :root{--cb-fond:#eef1f5;--cb-carte:#fff;--cb-encre:#16233a;--cb-encre-2:#5b6676;--cb-encre-3:#8893a3;--cb-filet:#e6eaf0;
+    --cb-vert:#1f8a4c;--cb-orange:#d97706;--cb-rouge:#c62828;}
+  body{background:var(--cb-fond);color:var(--cb-encre)}
+  main.wrap{max-width:760px;padding:0 16px 48px}
+  .haut{padding:18px 0 4px}
+  .haut .retour{color:var(--cb-encre-2);text-decoration:none;font:600 var(--t2) system-ui}
+  .haut b{display:block;font:700 20px/1.2 Georgia,'Times New Roman',serif;margin:8px 0 2px}
+  .haut .ent{font:500 13px system-ui;color:var(--cb-encre-3)}
+
+  .cb-alerte{display:flex;flex-direction:column;gap:3px;margin:14px 0 0;padding:13px 16px;border-radius:14px;font:400 15px/1.4 system-ui;border:1px solid transparent}
+  .cb-alerte b{font-weight:700;font-size:16px}
+  .cb-alerte.vert{background:#e7f5ec;color:#14572f;border-color:#bfe3cc}
+  .cb-alerte.orange{background:#fff4e0;color:#7a4300;border-color:#f5d39b}
+  .cb-alerte.rouge,.cb-alerte.tres{background:#fdeaea;color:#8a1c16;border-color:#f3b4b0}
+  .cb-alerte.tres{background:var(--cb-rouge);color:#fff;border-color:var(--cb-rouge)}
+
+  .cb-aj{margin:14px 0 0;background:var(--cb-carte);border:1px solid var(--cb-filet);border-radius:14px;padding:0 14px}
+  .cb-aj summary{min-height:50px;display:flex;align-items:center;font:700 16px system-ui;cursor:pointer;color:var(--cb-encre)}
+  .cb-gr{display:grid;grid-template-columns:1fr;gap:10px}
+  @media (min-width:560px){.cb-gr{grid-template-columns:1fr 1fr}}
+  .cb-gr label{display:flex;flex-direction:column;gap:5px}
+  .cb-gr label>span{font:600 12px/1.2 system-ui;color:var(--cb-encre-2)}
+  .cb-gr input,.cb-gr select{font-size:16px;min-height:46px;padding:9px 12px;border:1px solid #d6dce5;border-radius:10px;background:#fff;color:var(--cb-encre)}
+  .cb-ok{margin:12px 0 0;min-height:48px;padding:8px 18px;border-radius:10px;border:0;background:var(--cb-encre);color:#fff;font:600 16px system-ui;cursor:pointer}
+  .cb-dit{margin:8px 0 14px;font:400 14px system-ui;color:var(--cb-encre-2)}
+
+  .cb-cherche{display:block;width:100%;margin:14px 0 0;font-size:16px;min-height:48px;padding:9px 14px;border:1px solid var(--cb-filet);border-radius:12px;background:var(--cb-carte);color:var(--cb-encre)}
+  .cb-h{margin:20px 2px 8px;font:700 16px/1.3 system-ui}
+  .cb-liste{background:var(--cb-carte);border:1px solid var(--cb-filet);border-radius:16px;overflow:hidden}
+  .cb-l,.cb-p{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;width:100%;padding:13px 14px;border:0;border-top:1px solid var(--cb-filet);background:none;text-align:left;font:inherit;color:inherit}
+  .cb-liste > .cb-l:first-child{border-top:0}
+  button.cb-l{cursor:pointer}
+  button.cb-l:hover{background:#f6f8fc}
+  .cb-q{min-width:0;display:flex;flex-direction:column;gap:2px;font:400 14px/1.35 system-ui;color:var(--cb-encre-2)}
+  .cb-q b{font:700 16px/1.3 system-ui;color:var(--cb-encre)}
+  .cb-r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap}
+  .cb-v{font:700 16px system-ui}
+  .cb-v.orange{color:var(--cb-orange)} .cb-v.rouge,.cb-v.tres{color:var(--cb-rouge)} .cb-v.vert{color:var(--cb-vert)}
+  .cb-d{font:500 13px system-ui;color:var(--cb-encre-3)}
+  .cb-an{color:var(--cb-orange);font-style:normal;font-weight:600}
+  .cb-pt{width:13px;height:13px;border-radius:50%;background:#c9cfd8}
+  .cb-pt.vert{background:var(--cb-vert)} .cb-pt.orange{background:var(--cb-orange)} .cb-pt.rouge,.cb-pt.tres{background:var(--cb-rouge)}
+  .cb-det{background:#f7f9fc;border-top:1px solid var(--cb-filet);padding:4px 10px 12px}
+  .cb-det .cb-p{padding:11px 6px;border-top:1px solid var(--cb-filet)}
+  .cb-tot{margin:10px 6px 4px;font:400 14px/1.4 system-ui;color:var(--cb-encre-2)}
+  .cb-fiche{display:inline-block;margin:4px 6px 0;font:600 14px system-ui;color:#2f6df0}
+  .cb-aide{margin:12px 2px 0;font:400 13.5px/1.5 system-ui;color:var(--cb-encre-3)}
+  .cb-rien{margin:12px 2px 0;font:400 15px/1.5 system-ui;color:var(--cb-encre-3)}
+
+  /* Le rouge qui clignote, à plus de 20 % (demande du 14 décembre 2026). */
+  @keyframes cb-clig{0%,100%{background-color:#fdeaea}50%{background-color:#f6b3ae}}
+  @keyframes cb-clig2{0%,100%{opacity:1}50%{opacity:.55}}
+  .cb-l.clignote,.cb-p.clignote{animation:cb-clig 1.1s ease-in-out infinite}
+  .cb-alerte.tres.clignote{animation:cb-clig2 1.1s ease-in-out infinite}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <div class="haut">
+    <a class="retour" href="parc-tableau.html">&larr; Retour</a>
+    <b>Carburant</b>
+    <span class="ent" id="ent"></span>
+  </div>
+
+  <div id="cb"></div>
+
+</main>
+
+<script>window.RUBRIQUE_DOCS = "flotte";</script>
+<script src="profil.js?v=4c39503f"></script>
+<script src="version.js?v=7fee091d"></script>
+<script src="parc-parametres.js?v=93938e83"></script>
+<script src="parc-commun.js?v=21a55b56"></script>
+<script src="flotte.js?v=29fb3ba7"></script>
+<script src="parc-carburant.js?v=ea0a89f2"></script>
+<script>try { window.ParcCommun && window.ParcCommun.nav("carburant"); } catch (e) {}</script>
+</body>
+</html>

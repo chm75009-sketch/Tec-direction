@@ -258,14 +258,14 @@
      jour : le carburant ne va pas dans l'historique, il va dans l'onglet
      Infos, rubrique « Carburant ». */
   function estPlein(it) {
-    return !!net(it && it.litres) || /carbur|gasoil|gazole|essence|plein/i.test(String((it && it.objet) || ""));
+    return !!net(it && it.litres) || /^\s*(carburant|gasoil|gazole|essence|plein( de (carburant|gasoil|gazole|essence))?)\s*$/i.test(String((it && it.objet) || ""));
   }
   function historique(vid) {
     var v = vehicule(vid); if (!v) return [];
     var H = [];
     (v.interventions || []).forEach(function (it) {
       if (estPlein(it)) return;
-      H.push({ le: net(it.date), genre: "Entretien", texte: (natureDe(it) || "Intervention") + (it.par ? ", par " + it.par : ""),
+      H.push({ le: net(it.date), genre: "Entretien", texte: (natureDe(it) || "Intervention") + (net(it.piece) ? ", pièce posée : " + net(it.piece) : "") + (it.par ? ", par " + it.par : ""),
         km: it.km, cout: coutIntervention(it) });
     });
     listeOrdres().forEach(function (o) {
@@ -342,15 +342,40 @@
     var H = ordonner(historique(vid));
     var E = H.filter(function (h) { return h.entretien; }), M = H.filter(function (h) { return !h.entretien; });
     var total = E.reduce(function (t, h) { return t + (h.genre === "Entretien" && h.cout ? h.cout : 0); }, 0);
-    return (H.length > 1 ? '<div class="pc-ordre-l">' + boutonOrdre() + "</div>" : "") +
+    return '<div class="pc-hz">' + (H.length ? champRecherche() : "") + (H.length > 1 ? '<div class="pc-ordre-l">' + boutonOrdre() + "</div>" : "") +
       '<h3 class="pc-hs">Entretiens et interventions <span>(' + E.length + ")</span></h3>" +
       (E.length ? '<div class="pc-hist">' + E.map(function (h) { return ligneHist(h, false); }).join("") + "</div>" +
         (total ? '<p class="pc-htot">Total des entretiens : <b>' + ech(euros(total)) + "</b></p>" : "")
         : '<p class="pc-rien">Aucun entretien ni aucune intervention pour ce véhicule.</p>') +
       '<details class="pc-mods"><summary>Modifications de la fiche (' + M.length + ")</summary>" +
       (M.length ? '<div class="pc-hist">' + M.map(function (h) { return ligneHist(h, false); }).join("") + "</div>"
-        : '<p class="pc-rien">Aucune modification inscrite.</p>') + "</details>";
+        : '<p class="pc-rien">Aucune modification inscrite.</p>') + "</details>" +
+      '<p class="pc-rien pc-hq-rien" hidden>Aucune ligne ne contient ce que vous cherchez.</p></div>';
   }
+
+  /* CHERCHER DANS L'HISTORIQUE (14 décembre 2026). Demande du chef de parc :
+     « quand je cherche une intervention particulière je tape le mot et je
+     retrouve l'intervention directement ». Chaque mot tapé doit se trouver
+     dans la ligne, sans tenir compte des accents ni des majuscules. */
+  function sansAccents(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  function correspond(texte, q) {
+    var t = sansAccents(texte);
+    return sansAccents(q).split(/\s+/).filter(Boolean).every(function (m) { return t.indexOf(m) >= 0; });
+  }
+  function champRecherche() {
+    return '<input type="search" class="pc-hq" placeholder="Chercher un mot : embrayage, pneus, garage..." aria-label="Chercher dans l\'historique">';
+  }
+  document.addEventListener("input", function (ev) {
+    var q = ev.target; if (!q || !q.classList || !q.classList.contains("pc-hq")) return;
+    var zone = q.closest(".pc-hz"); if (!zone) return;
+    var mots = net(q.value), vus = 0;
+    Array.prototype.forEach.call(zone.querySelectorAll(".pc-h"), function (l) {
+      var ok = !mots || correspond(l.textContent, mots);
+      l.hidden = !ok; if (ok) vus++;
+      if (ok && mots) { var d = l.closest("details"); if (d) d.open = true; }
+    });
+    var rien = zone.querySelector(".pc-hq-rien"); if (rien) rien.hidden = !mots || vus > 0;
+  });
 
   /* RETIRER UNE LIGNE DU JOURNAL (10 décembre 2026). Demande de ce jour : des
      lignes inscrites par erreur (une intervention ajoutée puis retirée, un
@@ -421,6 +446,9 @@
     var R = [
       { id: "accueil", nom: "Tableau de bord", href: "parc-tableau.html" },
       { id: "parc", nom: "Parc", href: "flotte.html" },
+      /* Le carburant à part (14 décembre 2026) : le chef de parc le
+         consulte souvent, il ne doit pas être au fond de chaque fiche. */
+      { id: "carburant", nom: "Carburant", href: "parc-carburant.html" },
       { id: "conducteurs", nom: "Conducteurs", href: role() === "parc" ? "flotte.html?vue=conducteurs" : "salaries.html?g=roulant" },
       { id: "conformite", nom: "Conformité", href: "parc-conformite.html" },
       { id: "maintenance", nom: "Maintenance", href: "parc-maintenance.html" },
@@ -452,6 +480,7 @@
       ".pc-hd{font-weight:600;color:#16233a;white-space:nowrap}.pc-hg{color:#5b6676;font-size:12.5px;text-align:right}" +
       ".pc-ht{grid-column:1/-1;color:#16233a}" +
       ".pc-rien{color:#8893a3;font:400 14px/1.5 system-ui}" +
+      ".pc-hq{display:block;width:100%;margin:8px 0 6px;font-size:16px;min-height:46px;padding:9px 12px;border:1px solid #d6dce5;border-radius:12px;background:#fff;color:#16233a}" +
       ":root[data-parc-lecture] #v-ajouter,:root[data-parc-lecture] #v-annuler,:root[data-parc-lecture] #import," +
       ":root[data-parc-lecture] #repli-vider,:root[data-parc-lecture] .parc-ecrit{display:none!important}" +
       ":root[data-parc-sans-inspection] a[href^=\"parc-inspection.html\"]{display:none!important}" +
@@ -570,7 +599,7 @@
     inspections: listeInspections, inspection: function (id) { return inspections()[id] || null; },
     garderInspection: garderInspection, defautsOuverts: defautsOuverts,
     coutIntervention: coutIntervention, coutParKm: coutParKm,
-    estPlein: estPlein, natureDe: natureDe, historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
+    estPlein: estPlein, natureDe: natureDe, correspond: correspond, historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
     ordreRecent: ordreRecent, boutonOrdre: boutonOrdre, nav: nav, style: style,
   };
 })(window, document);

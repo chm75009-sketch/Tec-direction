@@ -408,7 +408,11 @@
   var CHAMPS_I = [
     { c: "date", lib: "Date de l'intervention", t: "date" },
     { c: "km", lib: "Kilométrage", t: "num" },
-    { c: "objet", lib: "Nature des travaux", t: "liste", parc: "typeDepense", large: true },
+    /* TEXTE LIBRE (14 décembre 2026). Demande du chef de parc : « supprimer
+       les mots et laisser la possibilité d'un texte libre... on change
+       rarement qu'une seule chose ». La liste des natures n'est plus proposée ;
+       ce qui a déjà été choisi reste, tel quel, dans le texte. */
+    { c: "objet", lib: "Nature des travaux", t: "textarea", large: true },
     { c: "par", lib: "Fait par (atelier interne ou prestataire)", t: "liste", parc: "entreprises", avant: ["Atelier interne"], large: true },
     { c: "piece", lib: "Pièce posée", t: "liste", parc: "typePiece", large: true },
     { c: "heures", lib: "Main d'oeuvre interne, nombre d'heures", t: "heures" },
@@ -423,6 +427,25 @@
      toute la main d'oeuvre interne, demande de ce jour. Une intervention dont
      le taux n'a pas été saisi est comptée à 90. */
   var TAUX_UNIQUE = "90";
+
+  /* LES MOTS DU CHEF DE PARC (14 décembre 2026), recopiés tels qu'il les a
+     donnés. Ils s'offrent en suggestions sous « Nature des travaux » : on en
+     touche un, il s'ajoute au texte, et l'on écrit le reste librement. */
+  var MOTS_TRAVAUX = ["Disque", "Plaquette", "Pneu", "Essuie glace", "Roulement", "Embrayage", "Flexible",
+    "Adblue", "Fap", "Échappement", "Préfiltre", "Bouchon", "Pompe", "Electrovanne", "Pivot", "Capteur",
+    "Palier", "Amortisseur", "Barre", "Moyeu", "Phare", "Feux", "Clignotant", "Porte", "Demarreur",
+    "Alternateur", "Joint", "Culasse", "Injecteur", "cable", "Poumon", "Air", "Radiateur", "Rétroviseur",
+    "Eau", "Tuyau", "Turbo", "Collecteur", "Soupapes", "Huile", "Cabine", "Silentblock", "Lève vitre",
+    "Moteur", "Calculateur", "Robot", "Boite", "Support", "Aile", "Marche pied", "Vase expansion",
+    "Inférieur", "Supérieur", "EGR", "Viscocoupleur", "Cabochon", "Abs"];
+  function sansAcc(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  function motsHtml(idChamp) {
+    return '<div class="mots" data-mots-pour="' + ech(idChamp) + '"><div class="mots-sugg"></div>' +
+      '<details class="mots-tous"><summary>Mots courants</summary><div class="mots-liste">' +
+      MOTS_TRAVAUX.slice().sort(function (a, b) { return sansAcc(a).localeCompare(sansAcc(b)); }).map(function (m) {
+        return '<button type="button" class="mot" data-mot="' + ech(m) + '">' + ech(m) + "</button>"; }).join("") +
+      "</div></details></div>";
+  }
   function tauxDe(it) { return net(it && it.taux) === "" ? fnum(TAUX_UNIQUE) : fnum(it.taux); }
 
   /* LES TRAVAUX D'UNE INTERVENTION (11 décembre 2026). Demande de ce jour :
@@ -1212,7 +1235,7 @@
 
   /* LES PLEINS D'UN VÉHICULE, du plus ancien au plus récent. */
   function estPlein(it) {
-    return !!net(it && it.litres) || /carbur|gasoil|gazole|essence|plein/i.test(String((it && it.objet) || ""));
+    return !!net(it && it.litres) || /^\s*(carburant|gasoil|gazole|essence|plein( de (carburant|gasoil|gazole|essence))?)\s*$/i.test(String((it && it.objet) || ""));
   }
   function pleinsDe(v) {
     return (v.interventions || []).filter(estPlein).slice().sort(function (a, b) {
@@ -1726,7 +1749,7 @@
       brancherBord(cadre, v.id);
       /* En lecture, aucun champ ne se touche : il faut « Modifier ». */
       if (!enEdition(v.id)) Array.prototype.forEach.call(cadre.querySelectorAll(".corps input, .corps select, .corps textarea"),
-        function (el) { el.disabled = true; });
+        function (el) { if (!el.classList.contains("pc-hq")) el.disabled = true; });
     });
   }
 
@@ -1889,7 +1912,9 @@
         '<input type="text" data-chi-txt="' + ch.c + '" id="' + id + '" placeholder="Préciser" value="' +
         ech(autre ? v : "") + '"' + (autre ? "" : " hidden") + ' style="margin-top:8px">';
     } else if (ch.t === "textarea") {
-      h += '<textarea id="' + id + '" data-chi="' + ch.c + '">' + ech(valeur) + "</textarea>";
+      h += '<textarea id="' + id + '" data-chi="' + ch.c + '" rows="3"' +
+        (/^objet/.test(ch.c) ? ' placeholder="Les travaux faits, en toutes lettres"' : "") + ">" + ech(valeur) + "</textarea>" +
+        (/^objet/.test(ch.c) ? motsHtml(id) : "");
     } else {
       var type = ch.t === "date" ? "date" : "text";
       if (ch.c === "taux" && v === "") valeur = TAUX_UNIQUE;
@@ -1926,12 +1951,15 @@
       var pref = "i-" + v.id + "-" + idx;
       return '<div class="it-carte" data-itc="' + ech(v.id) + "|" + idx + '">' +
         '<div class="gr">' + CHAMPS_I.filter(function (ch) {
-          return ch.c !== "litres" || net(it.litres) || /carbur|gasoil|gazole|essence|plein/i.test(String(it.objet || ""));
+          /* « Pièce posée » n'est plus proposée (14 décembre 2026, demande du
+             chef de parc) ; une pièce déjà saisie reste montrée. */
+          if (ch.c === "piece") return !!net(it.piece);
+          return ch.c !== "litres" || net(it.litres) || /^\s*(carburant|gasoil|gazole|essence|plein( de (carburant|gasoil|gazole|essence))?)\s*$/i.test(String(it.objet || ""));
         }).map(function (ch) {
           var hh = champIHtml(ch, it[ch.c], pref);
           if (ch.c !== "objet") return hh;
           (it.objetsSuite || []).forEach(function (o, j) {
-            hh += '<div class="it-tr">' + champIHtml({ c: "objet~" + j, lib: "Intervention n° " + (j + 2), t: "liste", parc: "typeDepense", large: true }, o, pref) +
+            hh += '<div class="it-tr">' + champIHtml({ c: "objet~" + j, lib: "Intervention n° " + (j + 2), t: "textarea", large: true }, o, pref) +
               '<button type="button" class="it-tr-x" data-it-tr-sup="' + ech(v.id) + "|" + idx + "|" + j + '" aria-label="Retirer cette intervention">×</button></div>';
           });
           return hh + '<div class="it-tr-l"><button type="button" class="second it-tr-add" data-it-tr-add="' + ech(v.id) + "|" + idx + '">+ Ajouter une intervention</button></div>';
@@ -1979,6 +2007,35 @@
   /* Les champs d'intervention ne redessinent pas toute la liste à chaque
      frappe : on garde le curseur, et seuls le total et le cumul se recalculent
      en direct. */
+  /* Le dernier mot en cours de frappe, et les mots qui commencent pareil. */
+  function enCours(t) { var m = /([^\s,;+.\/-]*)$/.exec(t || ""); return m ? m[1] : ""; }
+  function majSuggestions(zone, champ) {
+    var debut = sansAcc(enCours(champ.value)), boite = zone.querySelector(".mots-sugg");
+    if (!boite) return;
+    var L = debut.length >= 2 ? MOTS_TRAVAUX.filter(function (m) { return sansAcc(m).indexOf(debut) === 0 && sansAcc(m) !== debut; }).slice(0, 6) : [];
+    boite.innerHTML = L.map(function (m) { return '<button type="button" class="mot sugg" data-mot="' + ech(m) + '">' + ech(m) + "</button>"; }).join("");
+  }
+  function ajouterMot(champ, mot) {
+    var t = champ.value || "", deb = enCours(t);
+    if (deb && sansAcc(mot).indexOf(sansAcc(deb)) === 0) t = t.slice(0, t.length - deb.length) + mot;
+    else t = t.replace(/\s+$/, "") + (t.trim() ? (/[,;+]$/.test(t.trim()) ? " " : ", ") : "") + mot;
+    champ.value = t + " ";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    champ.focus();
+  }
+  document.addEventListener("input", function (ev) {
+    var c = ev.target; if (!c || !c.matches || !c.matches('textarea[data-chi^="objet"]')) return;
+    var z = document.querySelector('[data-mots-pour="' + c.id + '"]'); if (z) majSuggestions(z, c);
+  });
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest("[data-mot]") : null; if (!b) return;
+    var z = b.closest("[data-mots-pour]"); if (!z) return;
+    var c = document.getElementById(z.getAttribute("data-mots-pour")); if (!c) return;
+    ev.preventDefault();
+    ajouterMot(c, b.getAttribute("data-mot"));
+    var d = z.querySelector("details.mots-tous"); if (d && !b.classList.contains("sugg")) d.open = false;
+  });
+
   function brancherInterventions(cadre, idV) {
     function setVal(idx, key, value) {
       var T = vehicules();
