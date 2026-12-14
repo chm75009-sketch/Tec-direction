@@ -46,7 +46,7 @@
     var L = P.inspections().filter(function (x) { return !vid || x.vehicule === vid; }).slice(0, 8);
     $("i-dernieres").innerHTML = L.length ? L.map(function (x) {
       var v = P.vehicule(x.vehicule), d = (x.points || []).filter(function (p) { return p.etat === "defaut"; });
-      return '<div class="l ' + (d.length ? "rouge" : "") + '"><span class="q"><b>' + ech(v ? P.immat(v) : (x.immat || "")) + "</b>" +
+      return '<div class="l ' + (d.length ? "rouge" : "") + '"' + (v && P.lienFiche ? ' data-lien="' + ech(P.lienFiche(v.immat, "hist")) + '"' : "") + '><span class="q"><b>' + ech(v ? P.immat(v) : (x.immat || "")) + "</b>" +
         ech(P.heureFr(x.le) + (x.par ? ", par " + x.par : "") + (x.km ? ", " + P.entier(P.fnum(x.km)) + " km" : "")) +
         (d.length ? "<br>" + ech(d.map(function (p) { return p.lib + (p.note ? " : " + p.note : ""); }).join(" ; ")) : "") +
         '</span><span class="r">' + (d.length ? d.length + " défaut" + (d.length > 1 ? "s" : "") : "Tout est bon") + "</span></div>";

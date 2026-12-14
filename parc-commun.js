@@ -328,8 +328,24 @@
     try { window.sessionStorage.setItem("parc-hist-ordre", ordreRecent() ? "ancien" : "recent"); } catch (e) {}
     try { document.dispatchEvent(new CustomEvent("parc-ordre")); } catch (e) {}
   });
+  /* L'ADRESSE DE LA FICHE D'UN CAMION, SUR LE BON ONGLET (14 décembre 2026).
+     « Si on voit quelque chose qui ne va pas, il faut sortir, quitter, aller
+     sur la fiche : soyons efficaces et rapides. » Toute ligne qui porte
+     data-lien s'ouvre d'un toucher sur la fiche ; le retour ramène ici. */
+  function lienFiche(immat, onglet) {
+    return immat ? "flotte.html?immat=" + encodeURIComponent(net(immat)) + "&tab=" + encodeURIComponent(onglet || "infos") : "";
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (!t || !t.closest || t.closest("button, a, input, select, textarea, label")) return;
+    var l = t.closest("[data-lien]"); if (!l) return;
+    var u = l.getAttribute("data-lien"); if (!u) return;
+    try { if (window.Ouverture && window.Ouverture.montrer) window.Ouverture.montrer(); } catch (e) {}
+    location.href = u;
+  });
   function ligneHist(h, avecImmat) {
-    return '<div class="pc-h"><span class="pc-hd">' + ech(h.le ? enFrancais(h.le) : "sans date") + "</span>" +
+    var lien = avecImmat && h.immat ? lienFiche(h.immat, "entretien") : "";
+    return '<div class="pc-h' + (lien ? " pc-lien" : "") + '"' + (lien ? ' data-lien="' + ech(lien) + '" role="link" tabindex="0"' : "") + '><span class="pc-hd">' + ech(h.le ? enFrancais(h.le) : "sans date") + "</span>" +
       '<span class="pc-hg">' + ech((avecImmat && h.immat ? h.immat + " · " : "") + h.genre) + "</span>" +
       '<span class="pc-ht">' + ech(h.texte) + (h.km ? " · " + ech(entier(fnum(h.km))) + " km" : "") +
       (h.cout ? " · " + ech(euros(h.cout)) : "") + "</span>" + boutonRetirer(h.jid) + "</div>";
@@ -477,6 +493,8 @@
       ".pc-mods{margin-top:16px}.pc-mods>summary{cursor:pointer;font:700 15px/1.3 system-ui;color:#1f2a44;padding:10px 2px}" +
       ".pc-h{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px 12px;border-top:1px solid #e6eaf0;font:400 14px/1.4 system-ui}" +
       ".pc-h:first-child{border-top:0}" +
+      "[data-lien]{cursor:pointer}[data-lien]:hover{background:#f2f6fd}" +
+      ".pc-lien .pc-hg::after,.lien-fiche::after{content:' \\203A';font-weight:700;color:#2f6df0}" +
       ".pc-jx{grid-column:1/-1;justify-self:end;width:auto;min-height:30px;margin:4px 0 0;padding:0 10px;border-radius:8px;border:1px solid #d5dbe3;background:#fff;color:#8a1c16;font:600 13px system-ui;cursor:pointer}" +
       ".l .pc-jx{flex:none;align-self:center;margin:0 0 0 8px}" +
       ".pc-hd{font-weight:600;color:#16233a;white-space:nowrap}.pc-hg{color:#5b6676;font-size:12.5px;text-align:right}" +
@@ -604,7 +622,7 @@
     inspections: listeInspections, inspection: function (id) { return inspections()[id] || null; },
     garderInspection: garderInspection, defautsOuverts: defautsOuverts,
     coutIntervention: coutIntervention, coutParKm: coutParKm,
-    estPlein: estPlein, natureDe: natureDe, correspond: correspond, historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
+    lienFiche: lienFiche, estPlein: estPlein, natureDe: natureDe, correspond: correspond, historique: historique, historiqueHtml: historiqueHtml, historiqueEntretiens: historiqueEntretiens, ligneHist: ligneHist,
     ordreRecent: ordreRecent, boutonOrdre: boutonOrdre, nav: nav, style: style,
   };
 })(window, document);

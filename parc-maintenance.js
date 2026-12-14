@@ -148,7 +148,7 @@
     $("m-defauts-t").hidden = $("m-defauts").hidden = !D.length;
     $("m-defauts").innerHTML = D.map(function (d, i) {
       var v = P.vehicule(d.inspection.vehicule);
-      return '<div class="l rouge"><span class="q"><b>' + ech(d.point.lib) + "</b>" + ech((v ? P.immat(v) : "") + ", inspection du " + P.enFrancais(d.inspection.le) +
+      return '<div class="l rouge"' + (v && P.lienFiche ? ' data-lien="' + ech(P.lienFiche(v.immat, "hist")) + '"' : "") + '><span class="q"><b>' + ech(d.point.lib) + "</b>" + ech((v ? P.immat(v) : "") + ", inspection du " + P.enFrancais(d.inspection.le) +
         (d.point.note ? " : " + d.point.note : "")) + '</span><button type="button" class="r" style="border:1px solid #16233a;border-radius:10px;background:#fff;min-height:40px;padding:6px 10px" data-ot-defaut="' +
         ech(d.inspection.id) + "|" + ech(d.point.k) + '">Ouvrir un ordre</button></div>';
     }).join("");

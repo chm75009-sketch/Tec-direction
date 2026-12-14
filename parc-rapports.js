@@ -19,7 +19,7 @@
     return E.filter(function (e) { return e.date && e.jours != null && e.jours <= 60; })
       .sort(function (a, b) { return a.jours - b.jours; });
   }
-  function tranche(j) { return j < 0 ? "Dépassée" : (j <= 7 ? "Sous 7 jours" : (j <= 30 ? "Sous 30 jours" : "Sous 60 jours")); }
+  function tranche(j) { return j < 0 ? "Dépassée" : (j <= 3 ? "Sous 3 jours" : (j <= 10 ? "Sous 10 jours" : (j <= 15 ? "Sous 15 jours" : (j <= 30 ? "Sous 30 jours" : "Sous 60 jours")))); }
   function dite(j) { return j < 0 ? "dépassée de " + (-j) + " j" : (j === 0 ? "aujourd'hui" : "dans " + j + " j"); }
   function indispo() {
     var I = P.indisponibles();
@@ -74,8 +74,12 @@
   function rendre() {
     var E = echeances();
     $("r-ech").innerHTML = E.length ? '<div class="lignes">' + E.map(function (e) {
-      return '<div class="l ' + (e.jours <= 7 ? "rouge" : "ambre") + '"><span class="q"><b>' + ech(e.qui) + "</b>" + ech(e.quoi + " · " + tranche(e.jours)) +
-        '</span><span class="r">' + ech(P.enFrancais(e.date)) + "<br>" + ech(dite(e.jours)) + "</span></div>";
+      /* Un camion s'ouvre sur ses échéances ; un conducteur reste une ligne. */
+      var v = P.vehicules().filter(function (x) { return P.immat(x) === e.qui; })[0];
+      var cl = "l " + (e.jours <= 10 ? "rouge" : "ambre") + (e.jours !== null && e.jours <= 3 ? " clig" : "");
+      var dedans = '<span class="q"><b>' + ech(e.qui) + "</b>" + ech(e.quoi + " · " + tranche(e.jours)) +
+        '</span><span class="r">' + ech(P.enFrancais(e.date)) + "<br>" + ech(dite(e.jours)) + "</span>";
+      return v ? '<a class="' + cl + '" href="' + ech(P.lienFiche(v.immat, "ech")) + '">' + dedans + "</a>" : '<div class="' + cl + '">' + dedans + "</div>";
     }).join("") + "</div>" : '<p class="rien">Aucune échéance dépassée ni dans les soixante jours.</p>';
 
     var I = indispo();
@@ -88,7 +92,7 @@
     var C = couts(), tot = C.reduce(function (s, r) { return s + r.c.total; }, 0);
     $("r-couts").innerHTML = C.length ? '<div class="tiles"><div class="tile"><div class="v">' + ech(P.euros(tot)) + '</div><div class="l">Total enregistré</div></div></div>' +
       '<div class="defile"><table class="tab"><thead><tr><th>Véhicule</th><th>Total</th><th>Km relevés</th><th>Par km</th></tr></thead><tbody>' +
-      C.map(function (r) { return "<tr><td>" + ech(P.immat(r.v)) + '</td><td class="n">' + ech(P.euros(r.c.total)) + '</td><td class="n">' +
+      C.map(function (r) { return '<tr data-lien="' + ech(P.lienFiche(r.v.immat, "entretien")) + '"><td class="lien-fiche">' + ech(P.immat(r.v)) + '</td><td class="n">' + ech(P.euros(r.c.total)) + '</td><td class="n">' +
         ech(r.c.km ? P.entier(r.c.km) : "-") + '</td><td class="n">' + ech(r.c.parKm != null ? P.euros(r.c.parKm) : "-") + "</td></tr>"; }).join("") +
       "</tbody></table></div>" : '<p class="rien">Aucune dépense enregistrée.</p>';
 
@@ -128,7 +132,8 @@
     var VJ = J.slice(0, nJ); if (!recent) VJ.reverse();
     $("r-journal").innerHTML = J.length ? (J.length > 1 && P.boutonOrdre ? '<div class="pc-ordre-l no-print">' + P.boutonOrdre() + "</div>" : "") +
       (recent ? "" : plusJ) + '<div class="lignes">' + VJ.map(function (e) {
-      return '<div class="l"><span class="q"><b>' + ech(e.quoi) + "</b>" + ech(e.detail || "") + '</span><span class="r" style="font-weight:400">' +
+      var vj = e.veh ? P.vehicule(e.veh) : null;
+      return '<div class="l"' + (vj && net(vj.immat) ? ' data-lien="' + ech(P.lienFiche(vj.immat, "hist")) + '"' : "") + '><span class="q"><b>' + ech(e.quoi) + "</b>" + ech(e.detail || "") + '</span><span class="r" style="font-weight:400">' +
         ech(P.heureFr(e.le)) + "<br>" + ech(e.qui) + "</span>" + (P.boutonRetirer ? P.boutonRetirer(e.id) : "") + "</div>";
     }).join("") + "</div>" + (recent ? plusJ : "")
       : '<p class="rien">Aucune modification inscrite pour l\'instant. Le journal commence avec cette version de l\'application.</p>';

@@ -103,7 +103,7 @@
      etc.) ; sinon trente jours par défaut, comme avant. Rouge dès qu'on entre
      dans ce délai, ambre dans les trente jours qui le précèdent. */
   /* LES COULEURS DU CHEF DE PARC (14 décembre 2026), pour toute échéance :
-     orange à 15 jours ou moins, rouge à 7 jours ou moins, et à 3 jours ou
+     orange à 15 jours ou moins, rouge à 10 jours ou moins, et à 3 jours ou
      moins comme une fois dépassée, l'échéance clignote (clig), elle seule,
      sur la ligne de son camion. Ces paliers remplacent les délais d'alerte
      des paramètres du parc. */
@@ -111,7 +111,7 @@
     var j = joursAvant(isoDate);
     if (j === null) return "";
     if (j < 0) return "passe";
-    if (j <= 7) return "rouge";
+    if (j <= 10) return "rouge";
     if (j <= 15) return "ambre";
     return "vert";
   }

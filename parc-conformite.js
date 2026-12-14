@@ -46,7 +46,7 @@
     $("c-mx").innerHTML = "<thead><tr><th>Véhicule</th>" + COLS.map(function (c) { return "<th>" + ech(c[1]) + "</th>"; }).join("") + "</tr></thead><tbody>" +
       lignes.map(function (v) {
         var im = P.immat(v);
-        return '<tr><td class="c"><a href="flotte.html?immat=' + encodeURIComponent(v.immat || "") + '&tab=ech">' + ech(im) + "</a></td>" +
+        return '<tr data-lien="flotte.html?immat=' + encodeURIComponent(v.immat || "") + '&amp;tab=ech"><td class="c"><a href="flotte.html?immat=' + encodeURIComponent(v.immat || "") + '&tab=ech">' + ech(im) + "</a></td>" +
           COLS.map(function (c) {
             var e = M[im + "|" + c[0]];
             if (c[0] === "Agrément ADR" && v.adr === "non") return '<td class="vide">sans objet</td>';

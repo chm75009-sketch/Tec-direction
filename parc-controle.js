@@ -124,7 +124,7 @@
       (vis.length ? '<div class="ct-liste">' + vis.map(function (A) { return ligne(A, q && vis.length <= 3); }).join("") + "</div>"
         : '<p class="ct-rien">' + (T.length ? "Aucun camion ne correspond à la recherche." : "Aucun véhicule dans le parc.") + "</p>") +
       '<p class="ct-aide">L\'échéance se calcule à partir de la date du dernier contrôle, selon le genre du véhicule. ' +
-      "Orange : dans 15 jours ou moins. Rouge : dans 7 jours ou moins. Clignotant : dans 3 jours ou moins, ou dépassé.</p>";
+      "Orange : dans 15 jours ou moins. Rouge : dans 10 jours ou moins. Clignotant : dans 3 jours ou moins, ou dépassé.</p>";
   }
 
   document.addEventListener("click", function (ev) {

@@ -67,7 +67,7 @@
       .filter(function (r) { return r.c.total > 0; }).sort(function (a, b) { return b.c.total - a.c.total; });
     if (!R.length) return "";
     return '<div class="sst">Par véhicule, et au kilomètre</div><div class="dl">' + R.map(function (r) {
-      return '<div class="dl-l"><span class="q"><b>' + ech(P.immat(r.v)) + '</b><span class="sb">' +
+      return '<div class="dl-l"' + (P.lienFiche ? ' data-lien="' + ech(P.lienFiche(r.v.immat, "entretien")) + '"' : "") + '><span class="q"><b>' + ech(P.immat(r.v)) + '</b><span class="sb">' +
         ech(r.c.parKm != null ? P.euros(r.c.parKm) + " par km, sur " + P.entier(r.c.km) + " km relevés" : "coût au km : il faut deux relevés de kilométrage") +
         '</span></span><span class="rt"><span class="m">' + ech(euros(r.c.total)) + "</span></span></div>";
     }).join("") + "</div>";
