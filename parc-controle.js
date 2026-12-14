@@ -43,7 +43,11 @@
     var vus = {}, passes = [];
     var dern = window.Flotte && window.Flotte.ctDernier ? window.Flotte.ctDernier(v) : net(v.ct);
     var auj = P.iso();
-    (v.interventions || []).filter(estCT).concat(dern ? [{ date: dern }] : []).forEach(function (it) {
+    /* La date rangée à l'import, comptée sur deux ans pour un utilitaire, n'est
+       pas un contrôle passé : elle s'écarte du dernier contrôle recalculé. */
+    var range = net(v.ct), fausse = range && dern && range !== dern ? range : "";
+    (v.interventions || []).filter(estCT).filter(function (it) { return !(fausse && it.auto === "ct" && net(it.date) === fausse); })
+      .concat(dern ? [{ date: dern }] : []).forEach(function (it) {
       /* Une date à venir est un « avant le », pas un contrôle passé. */
       var d = net(it.date); if (!d || vus[d] || d > auj) return;
       vus[d] = 1; passes.push({ date: d, km: net(it.km) });

@@ -230,7 +230,18 @@
     if (!net(v && v.ct)) return "";
     return plusMois(v.ct, periodeCT(v));
   }
-  function ctDernier(v) { return net(v && v.ct); }
+  /* LE DERNIER CONTRÔLE, DOUZE MOIS AVANT LE PROCHAIN (14 décembre 2026).
+     Relevé par le chef de parc sur FS-750-LJ : « avant le 18/11/2027 », donc
+     dernier contrôle le 18/11/2026, et non le 18/11/2025 que donnait le calcul
+     sur deux ans des utilitaires. Le prochain contrôle reste la date du
+     fichier ; le dernier s'en déduit à 12 mois, sauf périodicité tapée à la
+     main sur la fiche. */
+  function ctDernier(v) {
+    var e = ctEcheance(v);
+    if (!e) return net(v && v.ct);
+    var n = parseInt(v.ctMois, 10);
+    return moinsMoisCT(e, (v.ctMoisSaisi && n > 0) ? n : 12);
+  }
   function moinsMoisCT(d, n) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(net(d)); if (!m) return "";
     var x = new Date(Date.UTC(+m[1], +m[2] - 1 - (n || 12), +m[3]));
@@ -1820,6 +1831,7 @@
           if (c === "ctMois") { o.ctMoisSaisi = !!net(val); garderO(); }
           /* « Avant le » se range en date du dernier contrôle. */
           if (c === "ctAvant") {
+            if (!o.ctMoisSaisi) o.ctMois = 12;
             o.ct = net(val) ? moinsMoisCT(val, periodeCT(o)) : "";
             if (net(val)) o.ctProchain = net(val); else delete o.ctProchain;
             delete o.ctAvant;
