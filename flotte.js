@@ -210,32 +210,27 @@
      transport en commun, R. 323-23 (LEGIARTI000037676165). Le champ reste
      modifiable : c'est la date obtenue qui commande l'alerte. */
   /* DOUZE MOIS POUR TOUS LES CAMIONS (14 décembre 2026, consigne de T.E.C :
-     « la périodicité, c'est 12 mois sur tous les camions »). Une périodicité
-     tapée à la main sur une fiche reste celle de la fiche ; celle que
-     l'application avait posée d'office suit cette règle. */
+     « la périodicité, c'est 12 mois sur tous les camions »). C'est la règle
+     des nouvelles saisies. Les camions déjà au parc gardent la périodicité
+     avec laquelle leur date a été rangée : c'est elle qui redonne exactement
+     le « prochain contrôle » du fichier de T.E.C (73 dates sur 74 vérifiées
+     le 14 décembre 2026 ; passer d'office à 12 mois en avançait 24 d'un an). */
   var CT_DEFAUT = { vl: 12, vul: 12, pl: 12, n2: 12, n3: 12, tracteur: 12, remorque: 12,
     semi: 12, rem: 12, public10: 12, commun: 6, autre: 12 };
   function periodeCT(v) {
     var n = parseInt(v && v.ctMois, 10);
-    return (v && v.ctMoisSaisi && n > 0) ? n : (CT_DEFAUT[v && v.genre] || 12);
+    return n > 0 ? n : (CT_DEFAUT[v && v.genre] || 12);
   }
   /* LE PROCHAIN CONTRÔLE, « AVANT LE » (14 décembre 2026). La fiche demande
      maintenant la date du prochain contrôle, celle qui est écrite sur le
-     procès-verbal : « avant le 09/11/2027 ». La date gardée reste celle du
-     dernier contrôle, déduite de la prochaine. Une date déjà saisie dans le
-     futur dans l'ancienne case « dernier contrôle » ne peut être qu'une date
-     « avant le » : elle est lue comme telle. */
-  function ctFutur(v) { var j = joursAvant(v && v.ct); return j !== null && j > 0; }
+     procès-verbal : « avant le 09/11/2027 ». Elle est gardée telle quelle
+     (ctProchain) ; la date du dernier contrôle en est déduite. */
   function ctEcheance(v) {
     if (net(v && v.ctProchain)) return net(v.ctProchain);
     if (!net(v && v.ct)) return "";
-    return ctFutur(v) ? net(v.ct) : plusMois(v.ct, periodeCT(v));
+    return plusMois(v.ct, periodeCT(v));
   }
-  function ctDernier(v) {
-    if (!net(v && v.ct)) return "";
-    if (net(v.ctProchain)) return net(v.ct);
-    return ctFutur(v) ? moinsMoisCT(v.ct, periodeCT(v)) : net(v.ct);
-  }
+  function ctDernier(v) { return net(v && v.ct); }
   function moinsMoisCT(d, n) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(net(d)); if (!m) return "";
     var x = new Date(Date.UTC(+m[1], +m[2] - 1 - (n || 12), +m[3]));
