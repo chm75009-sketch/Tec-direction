@@ -544,6 +544,9 @@
         reco.onresult = function (e) {
           var t = ""; for (var k = 0; k < e.results.length; k++) t += e.results[k][0].transcript;
           t = t.replace(/\s+/g, " ").trim(); if (!t) return;
+          /* Les travaux d'une intervention : les mots de la liste sont
+             reconnus et écrits juste (flotte.js). */
+          if (window.FlotteMots && zone.matches && zone.matches('textarea[data-chi^="objet"]')) t = window.FlotteMots.corriger(t);
           if (!base || /[.!?]$/.test(base)) t = t.charAt(0).toUpperCase() + t.slice(1);
           zone.value = base + (base ? " " : "") + t;
           zone.dispatchEvent(new Event("input", { bubbles: true }));

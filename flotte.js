@@ -439,13 +439,71 @@
     "Moteur", "Calculateur", "Robot", "Boite", "Support", "Aile", "Marche pied", "Vase expansion",
     "Inférieur", "Supérieur", "EGR", "Viscocoupleur", "Cabochon", "Abs"];
   function sansAcc(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+  /* LA LISTE EN MENU DÉROULANT (14 décembre 2026, demande de T.E.C). Les
+     mots courants ne sont plus un bouton à déplier : un menu bien visible
+     sous la case les propose tous, de A à Z ; le mot choisi s'ajoute au
+     texte, qui reste libre. */
   function motsHtml(idChamp) {
     return '<div class="mots" data-mots-pour="' + ech(idChamp) + '"><div class="mots-sugg"></div>' +
-      '<details class="mots-tous"><summary>Mots courants</summary><div class="mots-liste">' +
+      '<select class="mots-choix" aria-label="Choisir un mot dans la liste"><option value="">Choisir dans la liste (' + MOTS_TRAVAUX.length + " mots)</option>" +
       MOTS_TRAVAUX.slice().sort(function (a, b) { return sansAcc(a).localeCompare(sansAcc(b)); }).map(function (m) {
-        return '<button type="button" class="mot" data-mot="' + ech(m) + '">' + ech(m) + "</button>"; }).join("") +
-      "</div></details></div>";
+        return '<option value="' + ech(m) + '">' + ech(m) + "</option>"; }).join("") +
+      "</select></div>";
   }
+
+  /* LA VOIX RECONNAÎT LES MOTS DE LA LISTE (14 décembre 2026). La dictée
+     écrit ce qu'elle croit entendre : « ad blue », « silent bloc »,
+     « e g r », ou un mot à une lettre près. Chaque mot dicté proche d'un mot
+     de la liste est remplacé par le mot de la liste ; un mot déjà juste, au
+     pluriel ou sans accent près, n'est pas touché. Le reste du texte est
+     laissé tel qu'il a été dit. */
+  function cleMot(t) { return sansAcc(t).replace(/[^a-z0-9]/g, "").replace(/(s|x)$/, ""); }
+  var CLES_MOTS = MOTS_TRAVAUX.map(function (m) { return { m: m, k: cleMot(m) }; });
+  function ecart(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) d[i] = [i];
+    for (j = 1; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  function motDeListe(k) {
+    if (!k) return null;
+    var exact = null, proche = null;
+    CLES_MOTS.forEach(function (x) {
+      if (x.k === k) exact = x.m;
+      else if (!proche && k.length >= 5 && ecart(k, x.k) <= (k.length >= 8 ? 2 : 1)) proche = x.m;
+    });
+    return exact ? { m: exact, exact: true } : (proche ? { m: proche, exact: false } : null);
+  }
+  function corrigerDictee(t) {
+    var T = String(t || "").split(/(\s+)/), out = [], i = 0;
+    while (i < T.length) {
+      if (/^\s+$/.test(T[i]) || !T[i]) { out.push(T[i]); i++; continue; }
+      /* Deux, puis trois morceaux dits séparément qui forment un mot de la
+         liste : « ad blue », « e g r ». */
+      var fait = false;
+      for (var n = 3; n >= 2 && !fait; n--) {
+        if (i + 2 * (n - 1) >= T.length) continue;
+        var morceaux = []; for (var j = 0; j < n; j++) morceaux.push(T[i + 2 * j]);
+        /* Le mot entier, ou à une lettre près pour deux morceaux longs
+           (« silent bloc ») ; jamais un mot ordinaire avalé au passage. */
+        var kj = cleMot(morceaux.join("")), r = null;
+        CLES_MOTS.forEach(function (x) { if (!r && (x.k === kj || (n === 2 && kj.length >= 8 && ecart(kj, x.k) <= 1))) r = x.m; });
+        if (r) { out.push(r); i += 2 * (n - 1) + 1; fait = true; }
+      }
+      if (fait) continue;
+      /* « l'alternateur », « d'huile » : l'article élidé reste devant. */
+      var tok = T[i], pre = (/^(?:[^\wÀ-ÿ]*(?:[ldjnmstc]|qu)['’])?[^\wÀ-ÿ]*/i.exec(tok) || [""])[0], post = (/[^\wÀ-ÿ]*$/.exec(tok) || [""])[0];
+      var nu = tok.slice(pre.length, tok.length - post.length);
+      var r1 = motDeListe(cleMot(nu));
+      out.push(r1 && !r1.exact ? pre + r1.m + post : tok);
+      i++;
+    }
+    return out.join("");
+  }
+  window.FlotteMots = { corriger: corrigerDictee };
   function tauxDe(it) { return net(it && it.taux) === "" ? fnum(TAUX_UNIQUE) : fnum(it.taux); }
 
   /* LES TRAVAUX D'UNE INTERVENTION (11 décembre 2026). Demande de ce jour :
@@ -1262,7 +1320,8 @@
         '<span class="pl-k">' + (net(it.km) ? ech(milliers(net(it.km))) + " km" : "") + "</span>" +
         '<span class="pl-v">' + (litresNb(it) ? ech(String(it.litres).replace(".", ",")) + " L" : "") + "</span></div>";
     }).join("") + "</div>" +
-      (total ? '<p class="pl-tot">Total : <b>' + ech(milliers(Math.round(total))) + " L</b> en " + P.length + " plein" + (P.length > 1 ? "s" : "") + "</p>" : "");
+      (total ? '<p class="pl-tot">Total : <b>' + ech(milliers(Math.round(total))) + " L</b> en " + P.length + " plein" + (P.length > 1 ? "s" : "") + "</p>" : "") +
+      '<div class="gestes-parc"><a class="btn-gp" href="parc-carburant.html?camion=' + encodeURIComponent(v.id) + '">+ Noter un plein pour ce camion</a></div>';
   }
 
   /* Ce qu'indique la ligne d'une rubrique fermée. */
@@ -1573,7 +1632,8 @@
      depuis la fiche du véhicule. */
   function gestesParc(v) {
     return '<div class="gestes-parc"><a class="btn-gp" href="parc-maintenance.html?nouveau=' + encodeURIComponent(v.id) + '">Signaler un problème</a>' +
-      '<a class="btn-gp" href="parc-inspection.html?v=' + encodeURIComponent(v.id) + '">Faire une inspection</a></div>';
+      '<a class="btn-gp" href="parc-inspection.html?v=' + encodeURIComponent(v.id) + '">Faire une inspection</a>' +
+      '<a class="btn-gp" href="parc-carburant.html?camion=' + encodeURIComponent(v.id) + '">Noter un plein</a></div>';
   }
   function indispoHtml(v) {
     var o = window.ParcCommun ? window.ParcCommun.indisponibles()[v.id] : null;
@@ -2064,6 +2124,12 @@
     champ.dispatchEvent(new Event("input", { bubbles: true }));
     champ.focus();
   }
+  document.addEventListener("change", function (ev) {
+    var sel = ev.target; if (!sel || !sel.matches || !sel.matches("select.mots-choix") || !sel.value) return;
+    var z = sel.closest("[data-mots-pour]"), c = z && document.getElementById(z.getAttribute("data-mots-pour"));
+    if (c) ajouterMot(c, sel.value);
+    sel.value = "";
+  });
   document.addEventListener("input", function (ev) {
     var c = ev.target; if (!c || !c.matches || !c.matches('textarea[data-chi^="objet"]')) return;
     var z = document.querySelector('[data-mots-pour="' + c.id + '"]'); if (z) majSuggestions(z, c);
@@ -2074,7 +2140,7 @@
     var c = document.getElementById(z.getAttribute("data-mots-pour")); if (!c) return;
     ev.preventDefault();
     ajouterMot(c, b.getAttribute("data-mot"));
-    var d = z.querySelector("details.mots-tous"); if (d && !b.classList.contains("sugg")) d.open = false;
+
   });
 
   /* Une ligne ouverte ou refermée à la main le reste au prochain dessin. */

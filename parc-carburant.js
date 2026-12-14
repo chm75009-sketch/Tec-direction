@@ -29,6 +29,11 @@
   var MIN_REF = 3;         /* consommations nécessaires pour fixer la référence  */
   var ouverts = {};        /* les camions dépliés, par identifiant                */
   var recherche = "";
+  /* L'onglet ouvert : la fiche à remplir d'abord ; l'historique si on y était
+     (le retour depuis la fiche d'un camion ramène au même onglet). */
+  var vue = "noter";
+  try { if (window.sessionStorage.getItem("cb-vue") === "histo") vue = "histo"; } catch (e) {}
+  try { if (new URLSearchParams(location.search).get("camion")) vue = "noter"; } catch (e) {}
 
   function deci(n, k) { return n.toFixed(k == null ? 1 : k).replace(".", ","); }
   function km(n) { return P.entier(n) + " km"; }
@@ -171,34 +176,62 @@
     if (P.peutDepenses && !P.peutDepenses()) return "";
     var V = P.vehicules().filter(function (v) { return !P.estRemorque(v); })
       .sort(function (a, b) { return P.immat(a).localeCompare(P.immat(b), "fr"); });
-    return '<details class="cb-aj" id="cb-aj"><summary>+ Noter un plein</summary><div class="cb-gr">' +
+    return '<div class="cb-aj" id="cb-aj"><div class="cb-gr">' +
       '<label><span>Camion</span><select id="p-veh"><option value="">- choisir -</option>' +
-      V.map(function (v) { return '<option value="' + ech(v.id) + '">' + ech(P.immat(v)) + "</option>"; }).join("") + "</select></label>" +
+      V.map(function (v) { return '<option value="' + ech(v.id) + '">' + ech(P.immat(v)) + "</option>"; }).join("") +
+      '<option value="__neuf">+ Nouveau camion, pas dans la liste</option></select></label>' +
+      /* Un camion qui n'est pas encore dans le parc s'ajoute ici, par sa
+         plaque (14 décembre 2026) ; il se complète ensuite dans « Parc ». */
+      '<label id="p-neuf-l" hidden><span>Plaque du nouveau camion</span><input id="p-neuf" type="text" autocomplete="off" placeholder="ex. AB-123-CD" style="text-transform:uppercase"></label>' +
       '<label><span>Chauffeur</span><select id="p-ch"><option value="">- à préciser -</option>' +
       C.map(function (s) { return '<option value="' + ech(s.id) + '">' + ech(s.nom) + "</option>"; }).join("") + "</select></label>" +
       '<label><span>Date</span><input id="p-date" type="date" value="' + P.iso() + '"></label>' +
       '<label><span>Kilométrage au compteur</span><input id="p-km" type="text" inputmode="numeric"></label>' +
       '<label><span>Litres</span><input id="p-l" type="text" inputmode="decimal"></label></div>' +
       '<p class="cb-der" id="p-der" hidden></p>' +
-      '<button type="button" id="p-ok" class="cb-ok">Enregistrer le plein</button><p class="cb-dit" id="p-dit"></p></details>';
+      '<button type="button" id="p-ok" class="cb-ok">Enregistrer le plein</button><p class="cb-dit" id="p-dit"></p></div>';
   }
 
   function brancherFormulaire() {
     if (!$("p-ok")) return;
-    $("p-veh").addEventListener("change", function () {
-      var v = P.vehicule(this.value); if (v && net(v.conducteur)) $("p-ch").value = net(v.conducteur);
-      /* Le camion choisi montre son dernier plein : date, kilométrage, litres. */
-      var der = $("p-der"), A = v ? analyse(v) : null, r = A && A.pleins.length ? A.pleins[A.pleins.length - 1] : null;
+    /* Le camion choisi montre son dernier plein : date, kilométrage, litres. */
+    function dernierPlein() {
+      var v = P.vehicule($("p-veh").value), der = $("p-der"), A = v ? analyse(v) : null, r = A && A.pleins.length ? A.pleins[A.pleins.length - 1] : null;
       if (!der) return;
       der.hidden = !r;
       der.textContent = r ? "Dernier plein : " + (r.date ? P.enFrancais(r.date) : "sans date") + ", " + km(r.km) + ", " +
         deci(r.litres, r.litres % 1 ? 1 : 0) + " L." : "";
+    }
+    $("p-veh").addEventListener("change", function () {
+      $("p-neuf-l").hidden = this.value !== "__neuf";
+      if (this.value === "__neuf") $("p-neuf").focus();
+      var v = P.vehicule(this.value); if (v && net(v.conducteur)) $("p-ch").value = net(v.conducteur);
+      dernierPlein();
     });
+    /* Venu de la fiche d'un camion : ce camion est déjà choisi. */
+    var vu = null; try { vu = new URLSearchParams(location.search).get("camion"); } catch (e) {}
+    if (vu && P.vehicule(vu)) { $("p-veh").value = vu; $("p-veh").dispatchEvent(new Event("change")); }
     $("p-ok").addEventListener("click", function () {
       var vid = $("p-veh").value, k = net($("p-km").value).replace(/\s/g, ""), l = net($("p-l").value).replace(".", ","), dit = $("p-dit");
-      if (!vid || !(fnum(k) > 0) || !(fnum(l) > 0)) { dit.textContent = "Choisissez le camion, et indiquez le kilométrage et les litres."; return; }
+      dit.className = "cb-dit";
+      var plaque = net($("p-neuf").value).toUpperCase().replace(/\s+/g, "-");
+      if (!vid || (vid === "__neuf" && !plaque) || !(fnum(k) > 0) || !(fnum(l) > 0)) {
+        dit.textContent = vid === "__neuf" && !plaque ? "Tapez la plaque du nouveau camion." : "Choisissez le camion, et indiquez le kilométrage et les litres."; return;
+      }
       var date = $("p-date").value || P.iso(), ch = $("p-ch").value;
       var L = P.vehicules();
+      if (vid === "__neuf") {
+        var deja = L.filter(function (v) { return net(v.immat).toUpperCase().replace(/[^A-Z0-9]/g, "") === plaque.replace(/[^A-Z0-9]/g, ""); })[0];
+        if (deja) vid = deja.id;
+        else {
+          vid = "v" + Date.now().toString(36);
+          L.push({ id: vid, immat: plaque, genre: "", interventions: [] });
+          P.noter("Véhicule ajouté", plaque + " (depuis le carburant)", vid);
+          var opt = document.createElement("option"); opt.value = vid; opt.textContent = plaque;
+          $("p-veh").insertBefore(opt, $("p-veh").querySelector('option[value="__neuf"]'));
+        }
+        $("p-veh").value = vid; $("p-neuf").value = ""; $("p-neuf-l").hidden = true;
+      }
       L.forEach(function (v) {
         if (String(v.id) !== String(vid)) return;
         v.interventions = (v.interventions || []).concat([{ date: date, km: k, objet: "Carburant", litres: l, chauffeur: ch }]);
@@ -208,16 +241,24 @@
       var v0 = P.vehicule(vid);
       P.noter("Plein ajouté", P.immat(v0) + " : " + l + " L à " + P.entier(fnum(k)) + " km" + (ch ? ", " + nomDe(ch) : ""), vid);
       ouverts[vid] = true;
+      /* La fiche reste à l'écran, vidée des kilomètres et des litres, prête
+         pour le plein suivant. */
+      $("p-km").value = ""; $("p-l").value = "";
+      dit.className = "cb-dit cb-bien";
+      /* Ce qu'il a consommé depuis le plein précédent, tout de suite. */
+      var A0 = analyse(v0), r0 = null;
+      A0.pleins.forEach(function (r) { if (r.date === date && r.km === fnum(k)) r0 = r; });
+      dit.textContent = "Plein enregistré : " + P.immat(v0) + ", " + l + " L à " + P.entier(fnum(k)) + " km, le " + P.enFrancais(date) + "." +
+        (r0 && r0.conso != null ? " Depuis le plein précédent : " + P.entier(r0.dist) + " km parcourus, " + deci(r0.conso) + " L aux 100 km." :
+          (r0 && r0.anomalie ? " Kilométrage à vérifier : " + r0.anomalie + "." : " Premier plein de ce camion : la consommation se calculera au suivant."));
+      dernierPlein();
       rendre();
-      if ($("p-dit")) $("p-dit").textContent = "Plein enregistré pour " + P.immat(v0) + ".";
-      if ($("cb-aj")) $("cb-aj").open = true;
     });
   }
 
   function rendre() {
     if (!$("cb")) return;
     var C = chauffeurs();
-    var aj = $("cb-aj"), ajOuvert = aj ? aj.open : false;
     var T = P.vehicules().map(analyse).filter(function (A) { return A.pleins.length; });
     var q = net(recherche).toLowerCase();
     /* La plaque se tape avec ou sans tirets ni espaces : « aa581 » trouve
@@ -245,23 +286,45 @@
     else if (T.length) alerte = '<div class="cb-alerte vert"><b>Aucune surconsommation</b><span>au dernier plein de chaque camion.</span></div>';
     if (nAn) alerte += '<div class="cb-alerte orange"><b>' + nAn + " camion" + (nAn > 1 ? "s" : "") + '</b><span>avec un kilométrage de plein à vérifier.</span></div>';
 
-    /* LE CHAMP DE RECHERCHE N'EST JAMAIS REDESSINÉ (14 décembre 2026). Il
-       l'était à chaque lettre : sur un téléphone, le clavier se refermait et
-       le curseur disparaissait. Il est posé une fois ; seuls l'en-tête et la
-       liste se redessinent autour de lui. */
+    /* DEUX ONGLETS : LA FICHE À REMPLIR, PUIS L'HISTORIQUE (14 décembre 2026).
+       Demande de T.E.C : « quand j'ouvre Carburant, j'ai tout l'historique ;
+       il faudrait que j'aie la fiche avec les cases à remplir, et un côté
+       historique ». La page s'ouvre sur la fiche ; l'historique (alertes,
+       recherche, pleins par camion et par chauffeur) a son onglet.
+
+       Le squelette est posé une fois : la fiche et le champ de recherche ne
+       sont jamais redessinés, pour que le curseur ne saute pas et que ce qui
+       est tapé reste. */
     if (!$("cb-q")) {
-      $("cb").innerHTML = '<div id="cb-haut"></div>' +
+      var form = formulaire(C);
+      if (!form) vue = "histo";
+      $("cb").innerHTML = (form ? '<div class="cb-ong" role="tablist">' +
+          '<button type="button" role="tab" data-vue="noter">Noter un plein</button>' +
+          '<button type="button" role="tab" data-vue="histo">Historique</button></div>' : "") +
+        '<div id="cb-noter">' + form + '</div>' +
+        '<div id="cb-histo"><div id="cb-haut"></div>' +
         '<input class="cb-cherche" id="cb-q" type="search" autocomplete="off" placeholder="Plaque ou chauffeur" value="' + ech(recherche) + '">' +
-        '<div id="cb-res"></div>';
+        '<div id="cb-res"></div></div>';
+      brancherFormulaire();
       $("cb-q").addEventListener("input", function () {
         recherche = this.value;
         Object.keys(ouverts).forEach(function (k) { if (ouverts[k] === false) delete ouverts[k]; });
         rendre();
       });
+      Array.prototype.forEach.call($("cb").querySelectorAll("[data-vue]"), function (b) {
+        b.addEventListener("click", function () {
+          vue = b.getAttribute("data-vue");
+          try { window.sessionStorage.setItem("cb-vue", vue); } catch (e) {}
+          rendre(); window.scrollTo(0, 0);
+        });
+      });
     }
-    if (aj && aj.parentNode) aj.parentNode.removeChild(aj);
-    $("cb-haut").innerHTML = alerte + (aj ? "" : formulaire(C));
-    if (aj) { $("cb-haut").appendChild(aj); aj.open = ajOuvert; } else brancherFormulaire();
+    Array.prototype.forEach.call($("cb").querySelectorAll("[data-vue]"), function (b) {
+      b.setAttribute("aria-selected", b.getAttribute("data-vue") === vue ? "true" : "false");
+    });
+    $("cb-noter").hidden = vue !== "noter";
+    $("cb-histo").hidden = vue !== "histo";
+    $("cb-haut").innerHTML = alerte;
     $("cb-res").innerHTML = '<h2 class="cb-h">Par camion</h2>' +
       (vis.length ? '<div class="cb-liste">' + vis.map(function (A) { return ligneVehicule(A, C, q && vis.length <= 3); }).join("") + "</div>"
         : '<p class="cb-rien">' + (T.length ? "Aucun camion ne correspond à la recherche." : "Aucun plein enregistré pour l'instant.") + "</p>") +
