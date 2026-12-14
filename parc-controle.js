@@ -15,6 +15,16 @@
   var $ = function (id) { return document.getElementById(id); };
   var ech = P.ech, net = P.net;
   var recherche = "", ouverts = {};
+  /* Le compteur touché filtre la liste (14 décembre 2026) : « passe »,
+     « bientot », « sans » ; toucher de nouveau remet toute la liste. */
+  var filtre = "";
+  function dansFiltre(A) {
+    if (!filtre) return true;
+    var e = A.prochain ? A.prochain.etat : "";
+    if (filtre === "passe") return e === "passe";
+    if (filtre === "bientot") return e === "rouge" || e === "ambre";
+    return !A.prochain;
+  }
   var RANG = { passe: 4, rouge: 3, ambre: 2, vert: 1 };
 
   function estCT(it) { return !!it && (it.auto === "ct" || /^\s*contr[oô]le technique\s*$/i.test(String(it.objet || ""))); }
@@ -70,7 +80,7 @@
     if (!$("ct")) return;
     var T = P.vehicules().map(analyse);
     var q = net(recherche).toLowerCase();
-    var vis = T.filter(function (A) {
+    var vis = T.filter(dansFiltre).filter(function (A) {
       if (!q) return true;
       return P.immat(A.v).toLowerCase().indexOf(q) >= 0 || (serre(q) && serre(P.immat(A.v)).indexOf(serre(q)) >= 0);
     }).sort(function (a, b) {
@@ -94,11 +104,15 @@
         rendre();
       });
     }
-    $("ct-haut").innerHTML = '<div class="ct-tuiles">' +
-      '<div class="ct-tuile ' + (nPasse ? "rouge" : "") + '"><div class="n">' + nPasse + '</div><div class="t">Dépassés</div></div>' +
-      '<div class="ct-tuile ' + (nBientot ? "orange" : "") + '"><div class="n">' + nBientot + '</div><div class="t">À faire bientôt</div></div>' +
-      '<div class="ct-tuile"><div class="n">' + nSans + '</div><div class="t">Date à renseigner</div></div></div>';
-    $("ct-res").innerHTML = '<h2 class="ct-h">Par camion</h2>' +
+    var tuile = function (k, n, t, c) {
+      return '<button type="button" class="ct-tuile ' + c + (filtre === k ? " choisie" : "") + '" data-ctf="' + k + '" aria-pressed="' + (filtre === k) + '">' +
+        '<div class="n">' + n + '</div><div class="t">' + t + "</div></button>";
+    };
+    $("ct-haut").innerHTML = '<div class="ct-tuiles">' + tuile("passe", nPasse, "Dépassés", nPasse ? "rouge" : "") +
+      tuile("bientot", nBientot, "À faire bientôt", nBientot ? "orange" : "") + tuile("sans", nSans, "Date à renseigner", "") + "</div>" +
+      (filtre ? '<p class="ct-filtre">' + vis.length + " camion" + (vis.length > 1 ? "s" : "") + " affiché" + (vis.length > 1 ? "s" : "") +
+        ' · <button type="button" class="ct-tout" data-ctf="">Voir tous les camions</button></p>' : "");
+    $("ct-res").innerHTML = '<h2 class="ct-h">' + (filtre === "passe" ? "Contrôles dépassés" : filtre === "bientot" ? "Contrôles à faire bientôt" : filtre === "sans" ? "Date du dernier contrôle à renseigner" : "Par camion") + "</h2>" +
       (vis.length ? '<div class="ct-liste">' + vis.map(function (A) { return ligne(A, q && vis.length <= 3); }).join("") + "</div>"
         : '<p class="ct-rien">' + (T.length ? "Aucun camion ne correspond à la recherche." : "Aucun véhicule dans le parc.") + "</p>") +
       '<p class="ct-aide">L\'échéance se calcule à partir de la date du dernier contrôle, selon le genre du véhicule. ' +
@@ -106,6 +120,8 @@
   }
 
   document.addEventListener("click", function (ev) {
+    var f = ev.target.closest ? ev.target.closest("[data-ctf]") : null;
+    if (f) { var k = f.getAttribute("data-ctf"); filtre = filtre === k ? "" : k; rendre(); return; }
     var b = ev.target.closest ? ev.target.closest("[data-ct]") : null; if (!b) return;
     ouverts[b.getAttribute("data-ct")] = b.getAttribute("aria-expanded") !== "true"; rendre();
   });

@@ -500,6 +500,13 @@ section.fiche label{display:flex;flex-direction:column;gap:6px;position:relative
   header.site .wrap:has(#barre-bouton-menu) button.retour::before{content:"←";font:600 19px/1 system-ui}
   #barre-bouton-menu{font-size:16px;padding:10px 12px}
   .haut:has(#barre-bouton-menu) b{font-size:16px}
+  /* Le titre ne fait plus descendre « Menu » seul sur une ligne (14 décembre
+     2026, « Contrôle technique » sur l'écran du chef de parc) : il reste sur
+     une ligne, un peu plus petit, et se raccourcit s'il le faut. */
+  .haut:has(#barre-bouton-menu) > b{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px!important;margin:0!important}
+  .haut:has(#barre-bouton-menu) .rafraichir,.haut:has(#barre-bouton-menu) #barre-bouton-menu{flex:none}
+  .haut:has(#barre-bouton-menu) .rafraichir{margin-left:6px}
+  .rafraichir + #barre-bouton-menu{margin-left:6px}
   header.site .wrap:has(#barre-bouton-menu) .marque,
   header.site .wrap:has(#barre-bouton-menu) h1{font-size:16px}
 }
