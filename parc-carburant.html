@@ -65,6 +65,12 @@
   .cb-pt.vert{background:var(--cb-vert)} .cb-pt.orange{background:var(--cb-orange)} .cb-pt.rouge,.cb-pt.tres{background:var(--cb-rouge)}
   .cb-det{background:#f7f9fc;border-top:1px solid var(--cb-filet);padding:4px 10px 12px}
   .cb-det .cb-p{padding:11px 6px;border-top:1px solid var(--cb-filet)}
+  button.cb-p{cursor:pointer}
+  button.cb-p:hover{background:#eef3fb}
+  .cb-pd{margin:0 6px 8px;padding:10px 12px;background:#fff;border:1px solid var(--cb-filet);border-radius:10px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font:400 14px/1.4 system-ui}
+  .cb-pd dt{color:var(--cb-encre-2);font-weight:600}
+  .cb-pd dd{margin:0;color:var(--cb-encre);font-weight:600}
+  @media (max-width:420px){.cb-pd{grid-template-columns:1fr;gap:2px}.cb-pd dd{margin:0 0 6px}}
   .cb-tot{margin:10px 6px 4px;font:400 14px/1.4 system-ui;color:var(--cb-encre-2)}
   .cb-fiche{display:inline-block;margin:4px 6px 0;font:600 14px system-ui;color:#2f6df0}
   .cb-aide{margin:12px 2px 0;font:400 13.5px/1.5 system-ui;color:var(--cb-encre-3)}
@@ -93,11 +99,11 @@
 
 <script>window.RUBRIQUE_DOCS = "flotte";</script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=597e0194"></script>
+<script src="version.js?v=5c1aa3b1"></script>
 <script src="parc-parametres.js?v=93938e83"></script>
 <script src="parc-commun.js?v=2bc9428d"></script>
 <script src="flotte.js?v=58e8b7a6"></script>
-<script src="parc-carburant.js?v=1832a691"></script>
+<script src="parc-carburant.js?v=f2170697"></script>
 <script>try { window.ParcCommun && window.ParcCommun.nav("carburant"); } catch (e) {}</script>
 </body>
 </html>

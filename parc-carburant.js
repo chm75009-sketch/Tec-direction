@@ -27,7 +27,8 @@
 
   var SAUT_MAX = 5000;     /* au-delà, un écart de compteur est une erreur de saisie */
   var MIN_REF = 3;         /* consommations nécessaires pour fixer la référence  */
-  var ouverts = {};        /* les camions dépliés, par identifiant                */
+  var ouverts = {};
+  var pleinsOuverts = {};  /* les pleins dont le détail est ouvert              */        /* les camions dépliés, par identifiant                */
   var recherche = "";
   /* L'onglet ouvert : la fiche à remplir d'abord ; l'historique si on y était
      (le retour depuis la fiche d'un camion ramène au même onglet). */
@@ -77,7 +78,7 @@
     var dernierBon = null, report = 0, L = [];
     pleins.forEach(function (o) {
       var it = o.it, k = fnum(it.km), l = fnum(it.litres);
-      var r = { idx: o.idx, date: net(it.date), km: k, litres: l, chauffeur: net(it.chauffeur), conso: null, anomalie: "" };
+      var r = { idx: o.idx, date: net(it.date), heure: net(it.heure), km: k, litres: l, chauffeur: net(it.chauffeur), conso: null, anomalie: "" };
       if (!k) r.anomalie = "kilométrage manquant";
       else if (dernierBon) {
         var d = k - dernierBon.km;
@@ -112,11 +113,11 @@
     var v = A.v, d = A.dernier, attitre = nomDe(net(v.conducteur), C);
     var ouvert = deplie ? ouverts[v.id] !== false : !!ouverts[v.id];
     var sous = [];
-    if (A.ref) sous.push("habituellement " + deci(A.ref) + " L/100 km");
+    if (A.ref) sous.push("habituellement " + deci(A.ref) + " L aux 100 km");
     else sous.push(A.pleins.length < 2 ? "un seul plein" : "référence après " + MIN_REF + " consommations");
     if (attitre) sous.push(attitre);
     var droite = d && d.conso != null
-      ? '<span class="cb-v ' + (d.etat || "") + '">' + deci(d.conso) + " L/100</span>" +
+      ? '<span class="cb-v ' + (d.etat || "") + '">' + deci(d.conso) + " L aux 100 km</span>" +
         '<span class="cb-d">' + (d.ecart != null ? (d.ecart >= 0 ? "+" : "") + Math.round(d.ecart * 100) + " %" : "") + "</span>"
       : '<span class="cb-d">pas encore de calcul</span>';
     return '<button type="button" class="cb-l' + (A.etat === "tres" ? " clignote" : "") + '" data-cb="' + ech(v.id) + '"' + (deplie ? ' data-cb-auto="1"' : "") + ' aria-expanded="' + (ouvert ? "true" : "false") + '">' +
@@ -129,19 +130,37 @@
   function detail(A, C) {
     var L = A.pleins.slice();
     if (P.ordreRecent && P.ordreRecent()) L.reverse();
+    /* CHAQUE PLEIN SE TOUCHE (14 décembre 2026). « Quand tu cliques, tu
+       n'as rien » : le plein touché s'ouvre sur son détail, en clair, la
+       date et l'heure, les kilomètres parcourus depuis le plein précédent,
+       la consommation aux 100 km et au kilomètre. */
     var corps = L.map(function (r) {
-      var ch = nomDe(r.chauffeur, C);
-      var bas = [km(r.km), deci(r.litres, r.litres % 1 ? 1 : 0) + " L"];
-      if (ch) bas.push(ch);
+      var ch = nomDe(r.chauffeur, C), cle = A.v.id + "|" + r.idx, ouvert = !!pleinsOuverts[cle];
+      /* Un nombre ne se coupe pas en fin de ligne (« 1 » puis « 507 km »). */
+      var insec = function (t) { return String(t).replace(/ /g, "\u00a0"); };
+      var bas = [insec(km(r.km)), insec(deci(r.litres, r.litres % 1 ? 1 : 0) + " L")];
+      if (r.dist) bas.push(insec(P.entier(r.dist) + " km") + " parcourus");
       var droite = r.anomalie ? '<span class="cb-an">à vérifier</span>'
-        : (r.conso != null ? '<span class="cb-v ' + (r.etat || "") + '">' + deci(r.conso) + " L/100</span>" +
-          (r.ecart != null ? '<span class="cb-d">' + (r.ecart >= 0 ? "+" : "") + Math.round(r.ecart * 100) + " %</span>" : "")
+        : (r.conso != null ? '<span class="cb-v ' + (r.etat || "") + '">' + deci(r.conso) + " L aux 100 km</span>" +
+          (r.ecart != null ? '<span class="cb-d">' + (r.ecart >= 0 ? "+" : "") + Math.round(r.ecart * 100) + " % de l'habitude</span>" : "")
           : '<span class="cb-d">premier plein</span>');
-      return '<div class="cb-p' + (r.etat === "tres" ? " clignote" : "") + '">' + pastille(r.anomalie ? "orange" : r.etat) +
-        '<span class="cb-q"><b>' + ech(r.date ? P.enFrancais(r.date) : "sans date") + "</b><span>" + ech(bas.join(" · ")) +
-        (r.anomalie ? "</span><span class=\"cb-an\">" + ech(r.anomalie) : "") +
-        (r.reporte ? "</span><span>" + ech("compte aussi " + deci(r.reporte, 0) + " L du plein au kilométrage à vérifier") : "") +
-        '</span></span><span class="cb-r">' + droite + "</span></div>";
+      var lignes = [
+        ["Date", (r.date ? P.enFrancais(r.date) : "sans date") + (r.heure ? ", à " + r.heure.replace(":", " h ") : "")],
+        ["Kilométrage au compteur", r.km ? km(r.km) : "non noté"],
+        ["Litres", deci(r.litres, r.litres % 1 ? 1 : 0) + " L"],
+        ["Chauffeur", ch || "non noté"]
+      ];
+      if (r.anomalie) lignes.push(["À vérifier", r.anomalie]);
+      else if (r.conso != null) {
+        lignes.push(["Depuis le plein précédent", P.entier(r.dist) + " km parcourus"]);
+        lignes.push(["Consommation", deci(r.conso) + " L aux 100 km, soit " + deci(r.conso / 100, 2) + " L par km" +
+          (r.reporte ? " (compte aussi " + deci(r.reporte, 0) + " L du plein à vérifier)" : "")]);
+        if (A.ref) lignes.push(["Habitude du camion", deci(A.ref) + " L aux 100 km" + (r.ecart != null ? ", ce plein : " + (r.ecart >= 0 ? "+" : "") + Math.round(r.ecart * 100) + " %" : "")]);
+      } else lignes.push(["Consommation", "premier plein : elle se calcule à partir du suivant"]);
+      return '<button type="button" class="cb-p' + (r.etat === "tres" ? " clignote" : "") + '" data-cbp="' + ech(cle) + '" aria-expanded="' + ouvert + '">' + pastille(r.anomalie ? "orange" : r.etat) +
+        '<span class="cb-q"><b>' + ech(r.date ? P.enFrancais(r.date) : "sans date") + (r.heure ? ", " + ech(r.heure.replace(":", " h ")) : "") + "</b><span>" + ech(bas.join(" · ")) +
+        '</span></span><span class="cb-r">' + droite + "</span></button>" +
+        (ouvert ? '<dl class="cb-pd">' + lignes.map(function (x) { return "<dt>" + ech(x[0]) + "</dt><dd>" + ech(x[1]) + "</dd>"; }).join("") + "</dl>" : "");
     }).join("");
     return '<div class="cb-det">' + (A.pleins.length > 1 && P.boutonOrdre ? '<div class="pc-ordre-l">' + P.boutonOrdre() + "</div>" : "") +
       corps + '<p class="cb-tot">' + A.pleins.length + " plein" + (A.pleins.length > 1 ? "s" : "") + ", " +
@@ -239,7 +258,8 @@
       }
       L.forEach(function (v) {
         if (String(v.id) !== String(vid)) return;
-        v.interventions = (v.interventions || []).concat([{ date: date, km: k, objet: "Carburant", litres: l, chauffeur: ch }]);
+        var mt = new Date(), heure = String(mt.getHours()).padStart(2, "0") + ":" + String(mt.getMinutes()).padStart(2, "0");
+        v.interventions = (v.interventions || []).concat([{ date: date, heure: heure, km: k, objet: "Carburant", litres: l, chauffeur: ch }]);
         if (fnum(k) > fnum(v.km)) { v.km = k; v.kmLe = date; }
       });
       P.garder("flotte-vehicules", L);
@@ -338,6 +358,8 @@
   }
 
   document.addEventListener("click", function (ev) {
+    var bp = ev.target.closest ? ev.target.closest("[data-cbp]") : null;
+    if (bp) { var kp = bp.getAttribute("data-cbp"); pleinsOuverts[kp] = !pleinsOuverts[kp]; rendre(); return; }
     var b = ev.target.closest ? ev.target.closest("[data-cb]") : null; if (!b) return;
     var id = b.getAttribute("data-cb");
     var etait = b.getAttribute("aria-expanded") === "true";
