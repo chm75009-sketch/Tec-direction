@@ -916,7 +916,9 @@
   function ranger(id, F) {
     if (F && F.champs && F.champs.type === "gerant") return rangerGerant(id, F);
     var c = F.champs || {}, sal = salarieDe(c, id);
-    if (!sal || !window.Documents) return Promise.resolve(false);
+    ETAT.etape = "recherche du salarié au registre";
+    if (!sal) { ETAT.raison = "salarié introuvable au registre"; return Promise.resolve(false); }
+    if (!window.Documents) { ETAT.raison = "les documents de l'application ne sont pas chargés"; return Promise.resolve(false); }
     var sid = sansAccent(((sal.nom || "") + " " + (sal.pre || "")).trim()) || "salarie";
     var rub = "salarie-" + sid, quand = enFrancais(F.fait);
     /* Le nom du salarié en tête de chaque pièce : « Mes documents » range
@@ -940,13 +942,14 @@
     var cles = Object.keys(F.photos || {});
     var P = cles.reduce(function (pr, k) {
       var p = F.photos[k];
-      return pr.then(function () { return blobDe(p.image); }).then(function (b) {
+      return pr.then(function () { ETAT.etape = "photo « " + p.titre + " »"; return blobDe(p.image); }).then(function (b) {
         return poser(qui + ", " + p.titre.charAt(0).toLowerCase() + p.titre.slice(1), ".jpg", "depose", "image/jpeg", b);
       });
-    }, Promise.resolve()).then(function () { return ficheImage(F); }).then(function (b) {
+    }, Promise.resolve()).then(function () { ETAT.etape = "fiche signée"; return ficheImage(F); }).then(function (b) {
       return poser(qui + ", fiche chauffeur signée", ".png", "produit", "image/png", b);
     });
     return P.then(function () {
+      ETAT.etape = "réponses de la fiche du salarié";
       var T = lire("flotte-conducteurs", {}), f = T[sid] || {};
       /* LA MISE À JOUR NE FAIT QUE COMPLÉTER OU CORRIGER. Case vide :
          complétée. Case identique : inchangée. Case différente : la nouvelle
@@ -968,8 +971,11 @@
       CHAMPS_FICHE.forEach(function (k) { if (c[k] != null && c[k] !== "") f[k] = c[k]; });
       f.recue = { le: F.fait, id: id };
       T[sid] = f; garder("flotte-conducteurs", T);
+      ETAT.etape = "registre du personnel";
       versRegistre(sid, c, F);
+      ETAT.etape = "relevé d'heures";
       versHeures(sid, c);
+      ETAT.etape = "fin du rangement";
       var faites = lire(CLE_FAITES, {}); faites[id] = (function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); })(new Date()); garder(CLE_FAITES, faites);
       var R = lire(CLE_RANGEES, []);
       R.unshift({ id: id, sid: sid, nom: ((c.nom || "") + " " + (c.prenom || "")).trim(), le: (function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); })(new Date()), fait: F.fait });
@@ -1835,12 +1841,25 @@
     }
     if (q === "reporter") {
       b.disabled = true; b.textContent = "Rangement...";
+      ETAT.etape = "lecture de la fiche reçue"; ETAT.raison = "";
+      /* LE RANGEMENT QUI ÉCHOUE DIT POURQUOI (15 décembre 2026). Le bouton
+         revenait sans un mot, le message restant en haut de la liste, hors de
+         l'écran. L'étape et la raison s'affichent maintenant à l'écran. */
+      var echec = function (e) {
+        var n = e && e.name, m = String((e && e.message) || e || "");
+        var raison = (n === "QuotaExceededError" || /quota|storage|space|plein/i.test(m))
+          ? "la mémoire de l'application sur cet appareil est pleine"
+          : (m || n || "inconnue");
+        ETAT.msg = "Le rangement n'a pas pu se faire. Étape : " + (ETAT.etape || "?") + ". Raison : " + raison + ".";
+        rendre();
+        try { window.alert(ETAT.msg); } catch (x) {}
+      };
       chargerFiche(id).then(function (F) { return ranger(id, F); }).then(function (ok) {
         var der = lire(CLE_RANGEES, [])[0] || {};
         if (ok && der.sid === "direction") location.href = "mes-documents.html?r=direction";
         else if (ok) location.href = "salaries.html?s=" + encodeURIComponent(der.sid) + "&v=fiche";
-        else { ETAT.msg = "Le rangement n'a pas pu se faire. Réessayez."; rendre(); }
-      }, function () { ETAT.msg = "Le rangement n'a pas pu se faire. Réessayez."; rendre(); });
+        else echec(new Error(ETAT.raison || "le rangement n'a rien fait"));
+      }, echec);
     } else if (q === "supprimer") {
       if (!window.confirm("Supprimer cette fiche reçue ? Pensez à la reporter d'abord.")) return;
       appel("DELETE", "depot/" + id).then(function () { delete ETAT.fiches[id]; tranchee(id); charger(); });
