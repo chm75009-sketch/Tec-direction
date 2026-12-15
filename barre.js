@@ -110,14 +110,22 @@
       try { reste = AVANT() === true; } catch (e) { reste = false; }
       if (reste) { if (ev) ev.preventDefault(); return; }
     }
+    /* LE RETOUR RAMÈNE À LA PAGE D'AVANT, POUR TOUT LE MONDE (15 décembre
+       2026, demande de T.E.C : « il faut qu'il me renvoie à la page juste
+       d'avant que j'étais en train de consulter »). Le chef de parc était
+       renvoyé d'office à son tableau de bord, même venu d'un rapport : il ne
+       l'est plus que s'il n'y a pas de page d'avant (application rouverte,
+       lien direct), ou si la page d'avant est la porte du mot de passe. */
+    var dePorte = false;
+    try { dePorte = /\/entrer(\.html)?$/.test(new URL(document.referrer).pathname); } catch (e) { dePorte = false; }
+    if (interne() && !dePorte && history.length > 1) {
+      if (ev) ev.preventDefault();
+      history.back();
+      return;
+    }
     if (roleParc() && (location.pathname.split("/").pop() || "") !== "parc-tableau.html") {
       if (ev) ev.preventDefault();
       location.href = "parc-tableau.html";
-      return;
-    }
-    if (interne() && history.length > 1) {
-      if (ev) ev.preventDefault();
-      history.back();
       return;
     }
     if (ev && ev.currentTarget && ev.currentTarget.getAttribute &&

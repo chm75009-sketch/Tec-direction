@@ -50,7 +50,7 @@
 -->
 
 <link rel="stylesheet" href="style.css?v=26b40e21">
-<script src="barre.js?v=385442f8"></script>
+<script src="barre.js?v=d1a07bdf"></script>
 <script src="installer.js?v=9fa48eb1"></script>
 <style>
   main.wrap{max-width:560px;padding-bottom:var(--e7)}
@@ -893,7 +893,9 @@ DURAND&#9;Sophie&#9;05/02/2026&#9;Comptable&#9;Niveau 4&#9;CDD"></textarea>
   }
   document.addEventListener("click", function (ev) {
     var a = ev.target.closest ? ev.target.closest("header.site a.retour") : null;
-    if (!a || !$("e-registre").hidden) return;
+    /* Depuis l'écran d'entrée (la question), le retour quitte la page pour
+       celle d'avant (15 décembre 2026) : il n'ouvre plus le registre. */
+    if (!a || !$("e-registre").hidden || !$("e-question").hidden) return;
     ev.preventDefault(); ev.stopPropagation();
     ouvrir("registre");
   }, true);
