@@ -1727,6 +1727,9 @@
         if (fEtat === "incomplet" && !m) return false;
         if (fEtat === "proche" && !(p === "rouge" || p === "ambre")) return false;
         if (fEtat === "depasse" && p !== "passe") return false;
+        if (fEtat === "rouge10" && p !== "rouge") return false;
+        if (fEtat === "ambre15" && p !== "ambre") return false;
+        if (fEtat === "sansdate" && echeancesVehicule(v).length) return false;
         if (fEtat === "sanskm" && net(v.km)) return false;
         if (fEtat === "libre" && (estRemorque(v) || net(v.conducteur))) return false;
         if (fEtat === "affecte" && !net(v.conducteur)) return false;
@@ -3020,17 +3023,24 @@
         echeancesConducteur(fiche(s.id)).forEach(function (e) { if (n[e.etat] !== undefined) n[e.etat]++; });
       });
     }
+    /* LES PASTILLES SONT DES BOUTONS (15 décembre 2026, demande de T.E.C) :
+       toucher « 9 dépassées » ne montre que ces camions, la retoucher remet
+       toute la liste. Les libellés suivent les paliers de 10 et 15 jours. */
     var h = "";
-    if (n.passe) h += '<span class="c rouge">' + n.passe + " dépassée" + (n.passe > 1 ? "s" : "") + "</span>";
-    if (n.rouge) h += '<span class="c rouge">' + n.rouge + " dans les 30 jours</span>";
-    if (n.ambre) h += '<span class="c ambre">' + n.ambre + " dans les 60 jours</span>";
+    var pas = function (k, cl, txt) {
+      return veh ? '<button type="button" class="c ' + cl + (fEtat === k ? " choisie" : "") + '" data-fe="' + k + '" aria-pressed="' + (fEtat === k) + '">' + txt + "</button>"
+        : '<span class="c ' + cl + '">' + txt + "</span>";
+    };
+    if (n.passe) h += pas("depasse", "rouge", n.passe + " dépassée" + (n.passe > 1 ? "s" : ""));
+    if (n.rouge) h += pas("rouge10", "rouge", n.rouge + " dans les 10 jours");
+    if (n.ambre) h += pas("ambre15", "ambre", n.ambre + " dans les 15 jours");
     /* « Aucune échéance proche » ne se dit que de ce qui a une date.
        Mesuré le 26 septembre 2026 : quatre-vingt-sept véhicules sans aucune
        date affichaient cette pastille verte, qui rassurait à tort. */
     var sansVeh = vehicules().filter(function (v) { return !echeancesVehicule(v).length; }).length;
     var sansCond = salaries().filter(function (x) {
       return !x.sor && CONDUIT.test(x.emp) && !echeancesConducteur(fiche(x.id)).length; }).length;
-    if (veh && sansVeh) h += '<span class="c rouge">' + sansVeh + " véhicule" + (sansVeh > 1 ? "s" : "") + " sans date</span>";
+    if (veh && sansVeh) h += pas("sansdate", "rouge", sansVeh + " véhicule" + (sansVeh > 1 ? "s" : "") + " sans date");
     if (!veh && sansCond) h += '<span class="c rouge">' + sansCond + " conducteur" + (sansCond > 1 ? "s" : "") + " sans date</span>";
     if (!h) h = '<span class="c vert">Aucune échéance proche</span>';
     if (veh) {
@@ -3989,7 +3999,15 @@
     /* L'ordre de l'historique a changé (parc-commun.js) : on redessine. */
     document.addEventListener("parc-ordre", function () { try { rendre(); } catch (e) {} });
     var bg = $("f-genre"); if (bg) bg.addEventListener("change", function () { fGenre = this.value; rendreVehicules(); });
-    var be = $("f-etat"); if (be) be.addEventListener("change", function () { fEtat = this.value; rendreVehicules(); });
+    var be = $("f-etat"); if (be) be.addEventListener("change", function () { fEtat = this.value; rendreVehicules(); try { rendreCompte(); } catch (e) {} });
+    var bc = $("compte"); if (bc) bc.addEventListener("click", function (ev) {
+      var b = ev.target.closest ? ev.target.closest("[data-fe]") : null; if (!b) return;
+      var k = b.getAttribute("data-fe");
+      fEtat = fEtat === k ? "" : k;
+      if ($("f-etat")) $("f-etat").value = fEtat;
+      rendreVehicules(); try { rendreCompte(); } catch (e) {}
+      var l = $("vehicules"); if (l && l.scrollIntoView) l.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
     var bt = $("f-tri"); if (bt) bt.addEventListener("change", function () { fTri = this.value; rendreVehicules(); });
     var br = $("f-reduire"); if (br) br.addEventListener("click", function () {
       Object.keys(ouvert).forEach(function (k) { if (k.charAt(0) === "v") delete ouvert[k]; });

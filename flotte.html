@@ -83,6 +83,8 @@
   .compte .c.rouge{background:var(--rouge-clair);color:var(--rouge)}
   .compte .c.ambre{background:var(--ambre-clair);color:var(--ambre)}
   .compte .c.vert{background:var(--vert-clair);color:var(--vert)}
+  .compte button.c{border:0;cursor:pointer;min-height:40px}
+  .compte button.c.choisie{outline:3px solid currentColor;outline-offset:1px}
 
   /* LA CARTE DU VÉHICULE, au modèle des logiciels de parc : une carte nette,
      coins arrondis, ombre douce, de l'air. L'immatriculation en tête, un petit
@@ -469,6 +471,9 @@
           <option value="">Tous les états</option>
           <option value="depasse">Échéance dépassée</option>
           <option value="proche">Échéance proche</option>
+          <option value="rouge10">Échéance dans les 10 jours</option>
+          <option value="ambre15">Échéance dans les 15 jours</option>
+          <option value="sansdate">Sans aucune date</option>
           <option value="sanskm">Sans relevé kilométrique</option>
           <option value="affecte">Avec un conducteur</option>
           <option value="libre">Sans conducteur</option>
@@ -574,10 +579,10 @@
 <script src="tableur-export.js?v=c41750d9"></script>
 <script src="lire-classeur.js?v=8eed8dc2"></script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=c1c09666"></script>
+<script src="version.js?v=53ae1628"></script>
 <script src="parc-parametres.js?v=93938e83"></script>
 <script src="parc-commun.js?v=7cfe5653"></script>
-<script src="flotte.js?v=747506ee"></script>
+<script src="flotte.js?v=790cc7ca"></script>
 <script src="fiches-recues.js?v=9f75c498"></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
 <script>
