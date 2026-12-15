@@ -277,7 +277,7 @@
         var k = inp.getAttribute("data-in");
         var ligne = h.querySelector('[data-p="' + k + '"] small');
         if (ligne) { ligne.textContent = "Préparation de la photo..."; ligne.className = ""; }
-        reduire(f).then(function (url) { PH[k] = url; dessinerPhotos(); },
+        reduire(f).then(function (url) { PH[k] = url; dessinerPhotos(); garderBrouillon(); },
           function () { if (ligne) ligne.textContent = "Photo illisible, recommencez"; });
       });
     });
@@ -288,12 +288,16 @@
     return new Promise(function (ok, ko) {
       var img = new Image(), url = URL.createObjectURL(f);
       img.onload = function () {
-        var c = 1600, l = img.naturalWidth, h = img.naturalHeight, r = Math.min(1, c / Math.max(l, h));
+        /* 1280 pixels suffisent à lire un document, et pèsent moitié moins
+           dans la mémoire du téléphone (15 décembre 2026). */
+        var c = 1280, l = img.naturalWidth, h = img.naturalHeight, r = Math.min(1, c / Math.max(l, h));
         var cv = document.createElement("canvas");
         cv.width = Math.round(l * r); cv.height = Math.round(h * r);
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(url);
-        ok(cv.toDataURL("image/jpeg", 0.75));
+        var u = cv.toDataURL("image/jpeg", 0.72);
+        cv.width = 0; cv.height = 0;
+        ok(u);
       };
       img.onerror = function () { URL.revokeObjectURL(url); ko(); };
       img.src = url;
@@ -320,7 +324,7 @@
     if (!trace) return;
     var p = pt(ev); ctx.lineTo(p.x, p.y); ctx.stroke(); signe = true;
   });
-  ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) { cv.addEventListener(t, function () { trace = false; }); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) { cv.addEventListener(t, function () { if (trace) { trace = false; garderBrouillon(); } }); });
   $("effacer").addEventListener("click", prepSig);
 
   /* ─── les écrans ─── */
@@ -448,6 +452,7 @@
     if (n === 4) setTimeout(function () { if (!signe) prepSig(); }, 30);
     erreur(null);
     window.scrollTo(0, 0);
+    garderBrouillon();
   }
   /* LE RETOUR NE BLOQUE JAMAIS (26 novembre 2026). Ouverte dans
      l'application installée, la fiche restait l'écran de reprise et le retour
@@ -612,6 +617,7 @@
       Array.prototype.forEach.call(document.querySelectorAll("section[data-e]"), function (s) { s.hidden = true; });
       $("fini").hidden = false; $("pied").hidden = true;
       $("etape").textContent = "Envoyée"; $("avance").style.width = "100%";
+      envoyee = true; oterBrouillon();
       erreur(null); window.scrollTo(0, 0);
     }).catch(function (e) {
       b.disabled = false; b.textContent = "Envoyer ma fiche";
@@ -648,5 +654,119 @@
       });
     } catch (e) {}
   })();
+  /* LA FICHE NE REPART PLUS À ZÉRO (15 décembre 2026).
+
+     Retour des salariés de T.E.C : « on la remplit, et à la fin ça remet à
+     zéro ». Sur un téléphone, prendre les photos ouvre l'appareil photo ; le
+     système, à court de mémoire, ferme alors souvent la page restée derrière,
+     et la rouvre vide au retour, sur la première étape. Tout ce qui est saisi
+     se garde donc dans le téléphone au fil de la saisie (réponses, photos,
+     signature, étape), dans la base du navigateur, et revient à la
+     réouverture du même lien. Le brouillon s'efface dès que la fiche est
+     envoyée, et ne se reprend plus après sept jours. Il ne part jamais vers
+     le serveur. */
+  var envoyee = false, pret = false, minuterie = null;
+  var CLE_B = "b|" + String(location.hash || "").slice(0, 400);
+  function base() {
+    return new Promise(function (ok, ko) {
+      try {
+        var r = window.indexedDB.open("fiche-salarie", 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore("b"); };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { ko(r.error); };
+      } catch (e) { ko(e); }
+    });
+  }
+  function etatSaisi() {
+    var champs = {}, coches = {};
+    Array.prototype.forEach.call(document.querySelectorAll("main input[id], main select[id], main textarea[id]"), function (e) {
+      if (e.type === "file") return;
+      if (e.type === "checkbox" || e.type === "radio") coches[e.id] = e.checked;
+      else champs[e.id] = e.value;
+    });
+    var cats = Array.prototype.filter.call($("cats").querySelectorAll("input"), function (i) { return i.checked; }).map(function (i) { return i.value; });
+    var sig = "";
+    try { if (signe) sig = cv.toDataURL("image/png"); } catch (e) { sig = ""; }
+    return { v: 1, le: Date.now(), E: E, R: R, champs: champs, coches: coches, cats: cats, rgpd: RGPD_LU, PH: PH, sig: sig };
+  }
+  function ecrire(o) {
+    return base().then(function (db) {
+      return new Promise(function (ok) {
+        try {
+          var t = db.transaction("b", "readwrite");
+          if (o) t.objectStore("b").put(o, CLE_B); else t.objectStore("b").delete(CLE_B);
+          t.oncomplete = function () { ok(); }; t.onerror = function () { ok(); }; t.onabort = function () { ok(); };
+        } catch (e) { ok(); }
+      });
+    }).catch(function () {});
+  }
+  function garderBrouillon(tout_de_suite) {
+    if (!pret || envoyee) return;
+    window.clearTimeout(minuterie);
+    if (tout_de_suite) { ecrire(etatSaisi()); return; }
+    minuterie = window.setTimeout(function () { if (!envoyee) ecrire(etatSaisi()); }, 300);
+  }
+  function oterBrouillon() { window.clearTimeout(minuterie); ecrire(null); }
+  ["input", "change"].forEach(function (t) { document.addEventListener(t, function () { garderBrouillon(); }, true); });
+  document.addEventListener("click", function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest("[data-choix] button")) garderBrouillon();
+  }, true);
+  /* Au moment où l'appareil photo s'ouvre, la page passe derrière : on
+     enregistre aussitôt. */
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") garderBrouillon(true); });
+  window.addEventListener("pagehide", function () { garderBrouillon(true); });
+
+  function reprendre(o) {
+    Object.keys(o.R || {}).forEach(function (k) {
+      var b = document.querySelector('[data-choix="' + k + '"] [data-v="' + String(o.R[k]).replace(/"/g, "") + '"]');
+      if (b) b.click();
+    });
+    Object.keys(o.champs || {}).forEach(function (id) { var e = $(id); if (e && o.champs[id] != null) e.value = o.champs[id]; });
+    Object.keys(o.coches || {}).forEach(function (id) {
+      var e = $(id); if (!e || e.checked === !!o.coches[id]) return;
+      e.checked = !!o.coches[id];
+      if (id !== "rgpdLu") e.dispatchEvent(new Event("change"));
+    });
+    if (o.coches && o.coches.rgpdLu) { $("rgpdLu").checked = false; $("rgpdLu").click(); }
+    if (o.rgpd) RGPD_LU = o.rgpd;
+    Array.prototype.forEach.call($("cats").querySelectorAll("input"), function (i) {
+      i.checked = (o.cats || []).indexOf(i.value) >= 0; i.parentNode.classList.toggle("on", i.checked);
+    });
+    Object.keys(PASSE).forEach(function (id) { try { signalerPasse(id); } catch (e) {} });
+    PH = o.PH || {};
+    var L = etapes(), n = L.indexOf(o.E) >= 0 ? o.E : 1;
+    aller(n);
+    if (o.sig) {
+      window.setTimeout(function () {
+        if (E !== 4) return;
+        var im = new Image();
+        im.onload = function () {
+          prepSig();
+          var r = cv.getBoundingClientRect();
+          if (ctx && r.width) { ctx.drawImage(im, 0, 0, r.width, r.height); signe = true; }
+        };
+        im.src = o.sig;
+      }, 80);
+    }
+    var mot = document.createElement("p");
+    mot.className = "reprise"; mot.setAttribute("role", "status");
+    mot.textContent = "Votre fiche a été reprise là où vous l'aviez laissée. Vérifiez, puis continuez.";
+    mot.style.cssText = "margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#e8f1fd;color:#1b4f9c;font:600 15px/1.4 system-ui";
+    var err = $("err"); if (err && err.parentNode) err.parentNode.insertBefore(mot, err);
+    window.setTimeout(function () { if (mot.parentNode) mot.parentNode.removeChild(mot); }, 12000);
+  }
   aller(1);
+  base().then(function (db) {
+    return new Promise(function (ok) {
+      try {
+        var r = db.transaction("b", "readonly").objectStore("b").get(CLE_B);
+        r.onsuccess = function () { ok(r.result || null); }; r.onerror = function () { ok(null); };
+      } catch (e) { ok(null); }
+    });
+  }).catch(function () { return null; }).then(function (o) {
+    if (o && o.v === 1 && Date.now() - (o.le || 0) < 7 * 86400000 && !envoyee) {
+      try { reprendre(o); } catch (e) {}
+    }
+    pret = true;
+  });
 })();
