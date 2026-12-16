@@ -165,9 +165,12 @@
           if (ch0 === "statut" && el.value === "Clos" && !T[i].closLe) T[i].closLe = iso(new Date());
           garderS(T);
           if (quand === "change") noter("Sinistre modifié", T[i]);
+          /* Le coût se tape chiffre par chiffre : la page ne se redessine qu'à
+             la sortie de la case (16 décembre 2026, « 1500 » devenait « 1 »). */
           if (el.getAttribute("data-ch") === "statut" || el.getAttribute("data-ch") === "vehicule" ||
-            el.getAttribute("data-ch") === "type" || el.getAttribute("data-ch") === "montant") rendre();
+            el.getAttribute("data-ch") === "type") rendre();
         });
+        if (el.getAttribute("data-ch") === "montant") el.addEventListener("change", function () { rendre(); });
       });
     });
   }

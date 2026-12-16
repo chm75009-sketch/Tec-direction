@@ -86,6 +86,74 @@
   window.addEventListener("pagehide", livrer);
 })(window, document);
 
+/* UNE CASE QUE L'ON TAPE NE PERD JAMAIS LA MAIN (16 décembre 2026).
+
+   Demande de T.E.C, après les cases de date : « tu me le règles partout, une
+   fois pour toutes ». Certaines pages se redessinent pendant la frappe (le
+   coût estimé d'un sinistre, relevé le 15 décembre : « 1500 » devenait « 1 »).
+   La case tapée est alors remplacée par une neuve, et le curseur s'en va. Ce
+   garde-fou, commun à toutes les pages, suit la case où l'on écrit ; si la
+   page la remplace pendant qu'on y est, il remet aussitôt la main dans la
+   nouvelle case, au même endroit, et la frappe continue. Une case quittée
+   par l'utilisateur (il a touché ailleurs) n'est jamais reprise. */
+(function (window, document) {
+  if (!window.MutationObserver || !document.addEventListener) return;
+  var TAPE = /^(text|search|tel|email|url|number|password)$/;
+  var suivi = null;
+  function tapable(t) {
+    return !!t && ((t.tagName === "INPUT" && TAPE.test(t.type || "text")) || t.tagName === "TEXTAREA") && !t.readOnly;
+  }
+  function guillemets(v) { return String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"'); }
+  function cle(t) {
+    if (t.id) return '[id="' + guillemets(t.id) + '"]';
+    var a = [];
+    Array.prototype.forEach.call(t.attributes, function (x) {
+      if (/^(name|placeholder|aria-label|data-[\w-]+)$/.test(x.name)) a.push("[" + x.name + '="' + guillemets(x.value) + '"]');
+    });
+    return a.length ? t.tagName.toLowerCase() + a.join("") : "";
+  }
+  function noter(t) {
+    if (!suivi || suivi.el !== t) return;
+    suivi.val = t.value;
+    try { suivi.pos = t.selectionEnd; } catch (e) { suivi.pos = null; }
+  }
+  document.addEventListener("focusin", function (ev) {
+    var t = ev.target;
+    if (!tapable(t)) { suivi = null; return; }
+    var k = cle(t);
+    suivi = k ? { el: t, cle: k, val: t.value, pos: null } : null;
+    noter(t);
+  }, true);
+  document.addEventListener("focusout", function (ev) {
+    /* Quitter la case de soi-même : elle est toujours dans la page. */
+    if (suivi && ev.target === suivi.el && ev.target.isConnected) {
+      window.setTimeout(function () { if (suivi && suivi.el === ev.target && ev.target.isConnected && document.activeElement !== ev.target) suivi = null; }, 0);
+    }
+  }, true);
+  ["input", "keyup", "click", "select"].forEach(function (n) {
+    document.addEventListener(n, function (ev) { noter(ev.target); }, true);
+  });
+  function reprendre() {
+    if (!suivi || suivi.el.isConnected) return;
+    var a = document.activeElement;
+    if (a && a !== document.body && a !== document.documentElement) { suivi = null; return; }
+    var n = null;
+    try { n = document.querySelector(suivi.cle); } catch (e) { n = null; }
+    if (!n || !tapable(n) || n.disabled) return;
+    /* La place du curseur se lit avant de rendre la main : la nouvelle case,
+       en la recevant, met la sienne au début. */
+    var p = (n.value === suivi.val && suivi.pos != null) ? suivi.pos : n.value.length;
+    var k = suivi.cle, v = suivi.val;
+    try { n.focus({ preventScroll: true }); } catch (e) { n.focus(); }
+    try { n.setSelectionRange(p, p); } catch (e) {}
+    suivi = { el: n, cle: k, val: v, pos: p };
+  }
+  function demarrer() {
+    new MutationObserver(reprendre).observe(document.body || document.documentElement, { childList: true, subtree: true });
+  }
+  if (document.body) demarrer(); else document.addEventListener("DOMContentLoaded", demarrer);
+})(window, document);
+
 (function (window, document) {
 
   var MODULES = [
