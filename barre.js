@@ -38,6 +38,54 @@
    l'application, l'accueil sinon.                                          */
 
 "use strict";
+
+/* LES CASES DE DATE NE SAUTENT PLUS, NULLE PART (16 décembre 2026).
+
+   Le chef de parc : « quand je saisis une date, je mets un chiffre et ça
+   saute ». Une case de date prévient la page à chaque chiffre tapé, et à
+   chaque cran de la molette sur un téléphone. Les pages qui se redessinent à
+   ce moment-là recréaient la case : elle perdait la main, ou la molette se
+   refermait, après un seul chiffre. C'est la même faute que celle des cases
+   de recherche (13.97), et elle se règle ici une fois pour toutes les pages :
+   tant que l'on est dans une case de date, ses changements sont retenus ; ils
+   sont transmis à la page, d'un seul coup, quand on en sort. Si l'on reste
+   dans la case sans rien toucher pendant cinq secondes, ou si la page passe
+   en arrière-plan, la date est transmise aussi : rien ne se perd. */
+(function (window, document) {
+  var MARQUE = "__dateLivree", TYPES = /^(date|datetime-local|month|week|time)$/;
+  var champ = null, depart = "", veille = null;
+  function estDate(t) { return !!t && t.tagName === "INPUT" && TYPES.test(t.type || ""); }
+  function livrer() {
+    window.clearTimeout(veille);
+    var t = champ; if (!t) return;
+    if (t.value === depart) return;
+    depart = t.value;
+    ["input", "change"].forEach(function (n) {
+      var e; try { e = new Event(n, { bubbles: true }); } catch (x) { e = document.createEvent("Event"); e.initEvent(n, true, false); }
+      e[MARQUE] = true; t.dispatchEvent(e);
+    });
+  }
+  document.addEventListener("focusin", function (ev) {
+    if (!estDate(ev.target)) return;
+    champ = ev.target; depart = ev.target.value;
+  }, true);
+  document.addEventListener("focusout", function (ev) {
+    if (ev.target !== champ) return;
+    livrer(); champ = null;
+  }, true);
+  function retenir(ev) {
+    var t = ev.target;
+    if (ev[MARQUE] || !estDate(t) || t !== champ || document.activeElement !== t) return;
+    ev.stopImmediatePropagation();
+    window.clearTimeout(veille);
+    veille = window.setTimeout(livrer, 5000);
+  }
+  window.addEventListener("input", retenir, true);
+  window.addEventListener("change", retenir, true);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") livrer(); });
+  window.addEventListener("pagehide", livrer);
+})(window, document);
+
 (function (window, document) {
 
   var MODULES = [

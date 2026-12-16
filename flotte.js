@@ -1089,7 +1089,11 @@
      d'un geste : elles redessinent tout de suite. */
   function brancher(cadre, prefixe, lit, ecrit, apres) {
     Array.prototype.forEach.call(cadre.querySelectorAll("[data-ch]"), function (el) {
-      var choix = el.tagName === "SELECT" || el.type === "date";
+      /* Une date se tape chiffre par chiffre, ou se règle à la molette sur un
+         téléphone : elle redessinait à chaque chiffre et la case sautait
+         (16 décembre 2026, contrôle technique, chef de parc). Elle se traite
+         donc comme un champ tapé : la fiche ne se redessine qu'à la sortie. */
+      var choix = el.tagName === "SELECT";
       function enregistrer() {
         var o = lit(), c = el.getAttribute("data-ch");
         var v = el.value;
