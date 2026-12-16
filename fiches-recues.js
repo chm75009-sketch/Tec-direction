@@ -960,7 +960,13 @@
          l'envoi d'origine retrouvé : c'est la fiche elle-même, pas une mise
          à jour. */
       if (f.recue && f.recue.reparee) { delete f.relue; delete f.recue; }
-      if (f.recue) {
+      /* UNE NOUVELLE SIGNATURE SEULE (16 décembre 2026) : la fiche renvoyée
+         par le lien « re-signature » porte les mêmes réponses. Elle ne fait
+         que remplacer la fiche signée ; la fiche reste validée si elle
+         l'était, et rien n'est à revoir. */
+      var resigne = c.resignature === "oui";
+      if (resigne) { /* pas de mise à jour à valider */ }
+      else if (f.recue) {
         CHAMPS_FICHE.forEach(function (k) {
           var v = c[k]; if (v == null || v === "") return;
           if (f[k] == null || f[k] === "") ajouts.push(k);
@@ -968,13 +974,13 @@
         });
         f.maj = { id: id, le: F.fait, changes: changes, ajouts: ajouts, precedente: f.recue, valideeAvant: f.validee || null };
       } else delete f.maj;
-      CHAMPS_FICHE.forEach(function (k) { if (c[k] != null && c[k] !== "") f[k] = c[k]; });
-      f.recue = { le: F.fait, id: id };
+      if (!resigne) CHAMPS_FICHE.forEach(function (k) { if (c[k] != null && c[k] !== "") f[k] = c[k]; });
+      f.recue = resigne ? { le: F.fait, id: id, resignee: F.fait } : { le: F.fait, id: id };
       T[sid] = f; garder("flotte-conducteurs", T);
       ETAT.etape = "registre du personnel";
-      versRegistre(sid, c, F);
+      if (!resigne) versRegistre(sid, c, F);
       ETAT.etape = "relevé d'heures";
-      versHeures(sid, c);
+      if (!resigne) versHeures(sid, c);
       ETAT.etape = "fin du rangement";
       var faites = lire(CLE_FAITES, {}); faites[id] = (function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); })(new Date()); garder(CLE_FAITES, faites);
       var R = lire(CLE_RANGEES, []);

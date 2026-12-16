@@ -37,6 +37,25 @@
     if (mp && $("prenom")) $("prenom").value = decodeURIComponent(mp[1]);
   } catch (e) {}
 
+  /* LE LIEN « RE-SIGNATURE » (16 décembre 2026). Demande de T.E.C : un
+     salarié a signé d'une croix ; on lui renvoie sa fiche déjà remplie, il n'a
+     plus qu'à cocher « Je certifie » et signer de sa vraie signature. Ses
+     réponses sont écrites dans le lien, après le #, par l'application de
+     T.E.C : elles ne passent jamais par le serveur avec la page, et la page ne
+     lit rien d'autre. Rien ne se retape, aucune photo ne se reprend. */
+  var RESIGNE = null;
+  try {
+    var mrs = /(?:^|[#&])rs=1(?:&|$)/.test(location.hash), md = /(?:^|[#&])d=([A-Za-z0-9_\-]+)/.exec(location.hash);
+    if (mrs && md) {
+      var b64 = md[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      var bin = window.atob(b64), oct = new Uint8Array(bin.length);
+      for (var ib = 0; ib < bin.length; ib++) oct[ib] = bin.charCodeAt(ib);
+      RESIGNE = JSON.parse(new TextDecoder().decode(oct));
+      if (!RESIGNE || typeof RESIGNE !== "object" || !RESIGNE.champs) RESIGNE = null;
+    }
+  } catch (e) { RESIGNE = null; }
+
   /* La date du jour, en toutes lettres. */
   var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   var auj = new Date();
@@ -197,7 +216,7 @@
      du permis compris ; il ne reste que son identité, sa nationalité, ses
      photos et sa signature. */
   function roulant() { return R.roulant === "oui"; }
-  function etapes() { return R.roulant === "non" ? [1, 3, 4] : [1, 2, 3, 4]; }
+  function etapes() { if (RESIGNE) return [4]; return R.roulant === "non" ? [1, 3, 4] : [1, 2, 3, 4]; }
   /* CE QUI EST CACHÉ N'EST NI EXIGÉ NI ENVOYÉ (27 novembre 2026). Un roulant
      qui avait choisi « Poids lourd » ou « Permis étranger » puis passait en
      non roulant gardait ces réponses en mémoire : le pays du permis et la date
@@ -513,7 +532,7 @@
   $("quitter-non").addEventListener("click", quitterFermer);
   $("retour").addEventListener("click", function () {
     var envoyee = !$("fini").hidden;
-    if (!envoyee && E !== 1) { var L = etapes(); aller(L[Math.max(0, L.indexOf(E) - 1)]); return; }
+    if (!envoyee && E !== etapes()[0]) { var L = etapes(); aller(L[Math.max(0, L.indexOf(E) - 1)]); return; }
     var ailleurs = poste || history.length > 1;
     if (!ailleurs) {
       quitterMontrer(envoyee
@@ -537,6 +556,13 @@
 
   /* ─── l'envoi chiffré ─── */
   function fiche() {
+    if (RESIGNE) {
+      var cR = {}; Object.keys(RESIGNE.champs).forEach(function (k) { cR[k] = RESIGNE.champs[k]; });
+      cR.nom = String(RESIGNE.nom || cR.nom || "").toUpperCase(); cR.prenom = RESIGNE.prenom || cR.prenom || "";
+      cR.resignature = "oui";
+      return { v: 1, envoye: new Date().toISOString(), fait: iso(new Date()), champs: cR, photos: {},
+        signature: cv.toDataURL("image/png") };
+    }
     var f = {
       nom: val("nom").toUpperCase(), prenom: val("prenom"), adresse: val("adresse"), tel: formeTel(val("tel")),
       nir: $("sansNir").checked ? "" : formeNir(val("nir")), sansNir: $("sansNir").checked ? "oui" : "",
@@ -734,7 +760,7 @@
     });
     Object.keys(PASSE).forEach(function (id) { try { signalerPasse(id); } catch (e) {} });
     PH = o.PH || {};
-    var L = etapes(), n = L.indexOf(o.E) >= 0 ? o.E : 1;
+    var L = etapes(), n = L.indexOf(o.E) >= 0 ? o.E : L[0];
     aller(n);
     if (o.sig) {
       window.setTimeout(function () {
@@ -755,7 +781,38 @@
     var err = $("err"); if (err && err.parentNode) err.parentNode.insertBefore(mot, err);
     window.setTimeout(function () { if (mot.parentNode) mot.parentNode.removeChild(mot); }, 12000);
   }
-  aller(1);
+  if (RESIGNE) {
+    var LIBR = [["nom", "Nom"], ["prenom", "Prénoms"], ["nais", "Date de naissance"], ["naisLieu", "Lieu de naissance"],
+      ["nat", "Nationalité"], ["adresse", "Adresse"], ["tel", "Téléphone"], ["courriel", "Adresse e-mail"],
+      ["nir", "Numéro de sécurité sociale"], ["visiteTravail", "Dernière visite au médecin du travail"],
+      ["permisNum", "Numéro du permis"], ["permisCat", "Catégories du permis"], ["permisFin", "Fin de validité du permis"],
+      ["points", "Points"], ["visitePermisFin", "Fin de la visite médicale du permis"], ["fimo", "FIMO"], ["fco", "FCO"],
+      ["carteQualif", "Fin de la carte de qualification"], ["carteNum", "Numéro de la carte conducteur"],
+      ["carteCond", "Fin de la carte conducteur"], ["titreType", "Titre de séjour"], ["titreNum", "Numéro du titre"],
+      ["titreFin", "Fin du titre"]];
+    var cr = RESIGNE.champs, vals = { nom: RESIGNE.nom, prenom: RESIGNE.prenom };
+    var dateFr = function (v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || "")); return m ? m[3] + "/" + m[2] + "/" + m[1] : String(v || ""); };
+    var lignesR = LIBR.map(function (l) {
+      var v = vals[l[0]] != null ? vals[l[0]] : cr[l[0]];
+      if (v == null || String(v).trim() === "") return "";
+      return "<tr><th>" + l[1].replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</th><td>" + dateFr(v).replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</td></tr>";
+    }).join("");
+    var sec4 = document.querySelector('section[data-e="4"]');
+    if (sec4) {
+      sec4.querySelector("h1").textContent = "Votre nouvelle signature";
+      sec4.querySelector(".chapo").textContent = "Votre fiche est déjà remplie, rien n'est à retaper. Vérifiez vos réponses ci-dessous, cochez la case, puis signez avec votre vraie signature.";
+      var rec = document.createElement("div");
+      rec.className = "bloc";
+      rec.innerHTML = '<table style="width:100%;border-collapse:collapse;font:15px/1.35 system-ui">' + lignesR + "</table>" +
+        '<p class="chapo" style="margin:10px 0 0">Une réponse est fausse ? Signalez-le à T.E.C, qui vous enverra la fiche à corriger.</p>';
+      Array.prototype.forEach.call(rec.querySelectorAll("th,td"), function (c) {
+        c.style.cssText = "text-align:left;vertical-align:top;padding:7px 6px;border-bottom:1px solid #e3e6ea;" + (c.tagName === "TH" ? "color:#5f6874;font-weight:400;width:45%" : "font-weight:600;overflow-wrap:anywhere");
+      });
+      sec4.insertBefore(rec, sec4.querySelector(".bloc"));
+    }
+    var rg = $("rgpdLu"); if (rg && !rg.checked) { rg.checked = true; RGPD_LU = cr.rgpdLu || new Date().toISOString(); }
+  }
+  aller(RESIGNE ? 4 : 1);
   base().then(function (db) {
     return new Promise(function (ok) {
       try {

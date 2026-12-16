@@ -2687,6 +2687,52 @@
       });
     });
   }
+  /* FAIRE SIGNER DE NOUVEAU (16 décembre 2026). Demande de T.E.C : un
+     salarié a signé d'une croix. Le lien porte sa fiche déjà remplie (ses
+     réponses rangées, après le #, jamais envoyées au serveur avec la page) :
+     il n'ouvre que la page de la fiche, sans rien d'autre de l'application ;
+     le salarié coche « Je certifie », signe et envoie. Au rangement, la
+     nouvelle fiche signée remplace l'ancienne, qui reste dans ses documents
+     avec la mention « remplacée ». */
+  var CHAMPS_RESIGNE = ["roulant", "profil", "sexe", "nais", "naisLieu", "nat", "adresse", "tel", "courriel", "nir", "sansNir",
+    "ue", "titreType", "titreNum", "titreFin", "permisOrigine", "permisPays", "arrivee", "permisEchange", "inter",
+    "permisNum", "permisCat", "permisFin", "points", "suspendu", "retraitLe", "retraitFin", "retraitMotif",
+    "visiteTravail", "visitePermisFin", "fimo", "fco", "carteQualif", "code95", "carteNum", "carteCond", "livret", "aCarte",
+    "rgpdLu", "materniteDebut", "materniteFin"];
+  function lienResignature(sid) {
+    var code = ""; try { code = window.localStorage.getItem("fiches-code") || ""; } catch (e) {}
+    if (!code) return "";
+    var r = lire(CLE_REG, {}), x = null;
+    ((r && r.salaries) || []).forEach(function (s) { if (!x && (sansAccent((net(s.nom) + " " + net(s.pre)).trim()) || "salarie") === sid) x = s; });
+    if (!x) return "";
+    var f = fiche(sid), c = {};
+    CHAMPS_RESIGNE.forEach(function (k) { if (f[k] != null && String(f[k]).trim() !== "") c[k] = f[k]; });
+    var json = JSON.stringify({ nom: net(x.nom), prenom: net(x.pre), champs: c });
+    var oct = new TextEncoder().encode(json), bin = "";
+    for (var i = 0; i < oct.length; i++) bin += String.fromCharCode(oct[i]);
+    var d = window.btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return location.origin + "/fiche-chauffeur.html#c=" + code + "&rs=1&d=" + d;
+  }
+  function montrerResignature(zs, sid) {
+    var z = zs.querySelector(".fn-resigne-z"), l = lienResignature(sid); if (!z || !l) return;
+    var f = fiche(sid), r = lire(CLE_REG, {}), pre = "";
+    ((r && r.salaries) || []).forEach(function (s) { if (!pre && (sansAccent((net(s.nom) + " " + net(s.pre)).trim()) || "salarie") === sid) pre = net(s.pre); });
+    var msg = "Bonjour" + (pre ? " " + pre : "") + ", votre fiche T.E.C est déjà remplie : il manque seulement votre vraie signature. " +
+      "Ouvrez ce lien, vérifiez vos réponses, cochez la case et signez, puis touchez « Envoyer ma fiche » : " + l;
+    var t = String(f.tel || "").replace(/[^0-9+]/g, ""), num = "";
+    if (/^0[67]\d{8}$/.test(t)) num = "33" + t.slice(1); else if (/^\+\d{8,15}$/.test(t)) num = t.slice(1);
+    z.hidden = false;
+    z.innerHTML = '<p class="fn-sign-dit">Le lien n\'ouvre que sa fiche, déjà remplie : il n\'a qu\'à cocher la case et signer.</p>' +
+      '<input type="text" readonly class="fn-resigne-l" value="' + ech(l) + '">' +
+      '<div class="actions"><a class="btn-wa" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;background:#1f8f4e;color:#fff;font-weight:700;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/' + num + "?text=" + encodeURIComponent(msg) + '">Envoyer par WhatsApp</a>' +
+      '<button type="button" class="second" data-resigne-copier="1">Copier le lien</button></div>';
+    var bc = z.querySelector("[data-resigne-copier]");
+    bc.addEventListener("click", function () {
+      var fin = function () { bc.textContent = "Lien copié"; };
+      try { navigator.clipboard.writeText(l).then(fin, function () { z.querySelector("input").select(); document.execCommand("copy"); fin(); }); }
+      catch (e) { z.querySelector("input").select(); try { document.execCommand("copy"); } catch (x) {} fin(); }
+    });
+  }
   /* SES PHOTOS ET SA SIGNATURE : les images rangées dans son coffre fort par
      sa fiche, en vignettes. Une vignette ouvre la pièce en grand. */
   function remplirPhotos(hote, sid) {
@@ -2710,8 +2756,11 @@
         var fs = fiche(sid), le = fs.recue && fs.recue.le ? fs.recue.le : "";
         zs.innerHTML = sig
           ? '<button type="button" class="fn-sign" data-grand="' + ech(sig.id) + '" aria-label="Voir sa fiche signée en entier"><img alt="" data-img="' + ech(sig.id) + '"></button>' +
-            '<p class="fn-sign-dit">' + (le ? "Fiche remplie et signée le " + ech(enFrancais(le)) + ". " : "") + "Touchez la signature pour voir la fiche signée en entier.</p>"
+            '<p class="fn-sign-dit">' + (le ? "Fiche remplie et signée le " + ech(enFrancais(le)) + ". " : "") + "Touchez la signature pour voir la fiche signée en entier.</p>" +
+            (lienResignature(sid) ? '<button type="button" class="second fn-resigne" data-resigne="' + ech(sid) + '">Faire signer de nouveau</button><div class="fn-resigne-z" hidden></div>' : "")
           : '<p class="fn-rien">Pas de fiche signée pour l\'instant.</p>';
+        var br = zs.querySelector("[data-resigne]");
+        if (br) br.addEventListener("click", function () { montrerResignature(zs, sid); });
       }
       if (!L.length) { z.innerHTML = '<p class="fn-rien">Aucune photo pour l\'instant.</p>'; }
       else z.innerHTML = '<div class="fn-vigs">' + L.map(function (d) {
