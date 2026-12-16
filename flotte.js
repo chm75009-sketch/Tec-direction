@@ -1583,6 +1583,7 @@
   }
 
   var QUI_BORD = { tec: "T.E.C", lea: "le cabinet", parc: "le chef de parc" };
+  var QUI_VALIDE = { tec: "Chadi (gérant)", lea: "MCH", parc: "le chef de parc" };
   function quiControle() {
     var q = "";
     try { q = window.localStorage.getItem("journal-qui") || ""; } catch (e) {}
@@ -2940,7 +2941,12 @@
     var bv = cadre.querySelector("[data-valider]");
     if (bv) bv.addEventListener("click", function () {
       var fv = fiche(s.id); if (!fv.recue) return;
-      fv.validee = { id: fv.recue.id, le: iso(new Date()), par: quiControle() };
+      /* LE NOM DE CELUI QUI VALIDE (16 décembre 2026). Demande : « ajoute le
+         nom de la personne qui valide ». Deux personnes valident : Chadi, le
+         gérant, par l'accès T.E.C, et MCH, par le second accès (« le
+         cabinet »). L'accès ouvert dit donc qui valide. */
+      var qv = ""; try { qv = window.localStorage.getItem("journal-qui") || ""; } catch (e) {}
+      fv.validee = { id: fv.recue.id, le: iso(new Date()), par: QUI_VALIDE[qv] || quiControle() };
       delete fv.maj;
       garderFiche(s.id, fv); rendre();
     });
