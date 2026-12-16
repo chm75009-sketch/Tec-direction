@@ -33,6 +33,12 @@
   function coutInter(it) { return fnum(it.heures) * (net(it.taux) === "" ? 90 : fnum(it.taux)) + fnum(it.pieces) + fnum(it.sous); }
 
   var filtre = "";   /* immatriculation choisie, ou "" pour tout le parc */
+  /* LES CASES MÈNENT AU DÉTAIL (16 décembre 2026). Demande : « il faut que ce
+     soit connecté à la rubrique correspondante pour avoir les détails ». Un
+     toucher sur « Dépenses » descend à la liste ; sur « Total », au détail par
+     poste ; sur un poste, la liste ne garde que ce poste. */
+  var poste = "";    /* poste choisi dans « Par poste », ou "" pour tous */
+  function posteDe(x) { return net(x.objet) || "Autre"; }
 
   function toutes() {
     var out = [];
@@ -56,8 +62,8 @@
     vis.forEach(function (x) { var k = net(x.objet) || "Autre"; T[k] = (T[k] || 0) + x.cout; });
     var K = Object.keys(T).sort(function (a, b) { return T[b] - T[a]; });
     if (!K.length) return "";
-    return '<div class="sst">Par poste</div><div class="dl">' + K.map(function (k) {
-      return '<div class="dl-l"><span class="q"><b>' + ech(k) + '</b></span><span class="rt"><span class="m">' + ech(euros(T[k])) + "</span></span></div>";
+    return '<div class="sst" id="par-poste">Par poste</div><div class="dl">' + K.map(function (k) {
+      return '<div class="dl-l dl-poste' + (k === poste ? " choisi" : "") + '" data-poste="' + ech(k) + '" role="button" tabindex="0"><span class="q"><b>' + ech(k) + '</b></span><span class="rt"><span class="m">' + ech(euros(T[k])) + '</span></span><span class="chev" aria-hidden="true">&#8250;</span></div>';
     }).join("") + "</div>";
   }
   function parVehicule() {
@@ -112,7 +118,9 @@
     L.forEach(function (x) { immats[x.immat] = true; });
     var listeImmats = Object.keys(immats).sort();
 
-    var vis = filtre ? L.filter(function (x) { return x.immat === filtre; }) : L;
+    var visV = filtre ? L.filter(function (x) { return x.immat === filtre; }) : L;
+    if (poste && !visV.some(function (x) { return posteDe(x) === poste; })) poste = "";
+    var vis = poste ? visV.filter(function (x) { return posteDe(x) === poste; }) : visV;
     var total = vis.reduce(function (t, x) { return t + x.cout; }, 0);
 
     /* Le filtre par véhicule. */
@@ -123,15 +131,16 @@
     $("f-veh").addEventListener("change", function () { filtre = this.value; rendre(); });
 
     $("compte").innerHTML = '<div class="tiles">' +
-      '<div class="tile"><div class="v">' + vis.length + '</div><div class="l">Dépense' + (vis.length > 1 ? "s" : "") + "</div></div>" +
-      '<div class="tile"><div class="v">' + ech(euros(total)) + '</div><div class="l">Total</div></div></div>' + parType(vis) + parVehicule();
+      '<div class="tile" data-aller="liste" role="button" tabindex="0"><div class="v">' + vis.length + '</div><div class="l">Dépense' + (vis.length > 1 ? "s" : "") + " &#8250;</div></div>" +
+      '<div class="tile" data-aller="par-poste" role="button" tabindex="0"><div class="v">' + ech(euros(total)) + '</div><div class="l">Total &#8250;</div></div></div>' + parType(visV) + parVehicule();
 
+    var bandeau = poste ? '<div class="pst-ch"><span>Poste : <b>' + ech(poste) + '</b></span><button type="button" data-poste="">Tout afficher &#10005;</button></div>' : "";
     if (!vis.length) {
-      $("liste").innerHTML = '<p class="rien">Aucune intervention ' + (filtre ? "pour ce véhicule" : "enregistrée") +
+      $("liste").innerHTML = bandeau + '<p class="rien">Aucune intervention ' + (filtre ? "pour ce véhicule" : "enregistrée") +
         '. Elles se créent sur la fiche de chaque véhicule.</p>';
       return;
     }
-    $("liste").innerHTML = '<div class="dl">' + vis.map(function (x) {
+    $("liste").innerHTML = bandeau + '<div class="dl">' + vis.map(function (x) {
       var bas = [x.nature || x.objet || "Intervention", x.par].filter(Boolean).join(" · ");
       /* UN CLIC OUVRE LA FICHE DU VÉHICULE, SUR SON ENTRETIEN. La ligne mène à
          la liste des véhicules, filtrée sur l'immatriculation, fiche dépliée sur
@@ -149,8 +158,30 @@
     }).join("") + "</div>";
   }
 
+  function descendre(id) {
+    var el = $(id); if (!el) return;
+    try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); }
+  }
+  function toucher(e) {
+    var t = e.target && e.target.closest ? e.target : null; if (!t) return;
+    var a = t.closest("[data-aller]");
+    if (a) { descendre(a.getAttribute("data-aller")); return; }
+    var p = t.closest("[data-poste]");
+    if (p) {
+      var k = p.getAttribute("data-poste");
+      poste = (k && k !== poste) ? k : "";
+      rendre(); descendre(poste ? "liste" : "par-poste");
+    }
+  }
+  function clavier(e) {
+    if ((e.key === "Enter" || e.key === " ") && e.target && e.target.closest &&
+        e.target.closest("[data-aller],[data-poste]") && e.target.tagName !== "BUTTON") { e.preventDefault(); toucher(e); }
+  }
+
   function demarrer() {
     if (!$("liste")) return;
+    $("compte").addEventListener("click", toucher); $("compte").addEventListener("keydown", clavier);
+    $("liste").addEventListener("click", toucher);
     var p = null;
     try { p = (window.Profil && window.Profil.lire) ? window.Profil.lire() : lire("profil-entreprise", {}); } catch (e) { p = {}; }
     if ($("ent")) $("ent").textContent = (p && p.denomination) || "";

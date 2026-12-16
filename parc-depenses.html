@@ -62,6 +62,16 @@
   .gr2 input,.gr2 select{font-size:16px;min-height:46px;padding:9px 12px;border:1px solid #d6dce5;border-radius:10px;background:#fff}
   .aj-ok{margin:12px 0 0;min-height:46px;padding:8px 16px;border-radius:10px;border:0;background:var(--db-encre);color:#fff;font:600 15px system-ui}
   .aj-dit{margin:8px 0 14px;font:400 14px system-ui;color:var(--db-encre-2)}
+  .tile[data-aller]{cursor:pointer;transition:background .12s}
+  .tile[data-aller]:hover,.dl-poste:hover{background:#f6f8fc}
+  .dl-poste{grid-template-columns:1fr auto auto;cursor:pointer;transition:background .12s}
+  .dl-poste .chev{color:var(--db-encre-3);font:400 22px/1 system-ui;margin-left:2px}
+  .dl-poste.choisi{background:#eef3fb;box-shadow:inset 4px 0 0 var(--db-encre)}
+  .pst-ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 0;padding:10px 12px 10px 16px;
+    background:#eef3fb;border:1px solid var(--db-filet);border-radius:14px;font:500 var(--t2)/1.3 system-ui;color:var(--db-encre-2)}
+  .pst-ch b{color:var(--db-encre)}
+  .pst-ch button{min-height:40px;padding:6px 12px;border-radius:10px;border:1px solid var(--db-filet);background:var(--db-carte);
+    color:var(--db-encre);font:600 14px system-ui;white-space:nowrap;cursor:pointer}
   [hidden]{display:none !important}
 </style>
 </head>
@@ -86,10 +96,10 @@
 
 <script>window.RUBRIQUE_DOCS = "flotte";</script>
 <script src="profil.js?v=4c39503f"></script>
-<script src="version.js?v=81b2d60c"></script>
+<script src="version.js?v=5bba4b22"></script>
 <script src="parc-parametres.js?v=93938e83"></script>
 <script src="parc-commun.js?v=7cfe5653"></script>
-<script src="parc-depenses.js?v=4271372f"></script>
+<script src="parc-depenses.js?v=0a5e8663"></script>
 <script>try { window.ParcCommun && window.ParcCommun.nav("couts"); } catch (e) {}</script>
 </body>
 </html>
