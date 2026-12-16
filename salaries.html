@@ -543,6 +543,13 @@
     if (String(f.recue.le || "") <= "2026-12-04") return { k: "p", le: f.recue.le };
     return { k: "a" };
   }
+  /* QUI A VALIDÉ, DANS LES LISTES (16 décembre 2026). Demande : savoir qui a
+     validé sans ouvrir la fiche. Le nom est celui que la validation a gardé
+     (« Chadi (gérant) », « MCH », ou pour les plus anciennes l'accès). */
+  function parQui(p) {
+    var v = ficheDe(p.id).validee;
+    return v && v.par ? " par " + v.par : "";
+  }
   var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["r", "Fiches pas remplies"]];
   /* LES FICHES PERDUES LE 4 DÉCEMBRE 2026, UNE LISTE FIXE (7 décembre 2026).
      Demande : « celles du 4 décembre, tu les mets à part, elles sont
@@ -595,7 +602,8 @@
       var G = E[x[0]];
       return sous(cle + "-" + x[0], x[1], G.length,
         G.length ? G.map(function (p) {
-          return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : (x[0] === "v" || x[0] === "a" ? texteArrivee(arriveeDe(p)) : ""));
+          return ligneNom(p, x[0] === "c" ? "il manque : " + p._m.join(", ") : (x[0] === "v" ? [texteArrivee(arriveeDe(p)), "validée" + parQui(p)].filter(Boolean).join(" · ")
+            : (x[0] === "a" ? texteArrivee(arriveeDe(p)) : "")));
         }).join("")
           : '<p class="acc-rien">Aucune pour l\'instant.</p>', '<i class="dot ' + x[0] + '"></i>');
     }).join("");
@@ -634,7 +642,7 @@
       .sort(function (x, y) { return y.a.t - x.a.t; }).slice(0, 15);
     var recentes = REC.length ? sous("recentes", "🕘 Dernières fiches reçues", REC.length, REC.map(function (x) {
       var e = etatDe(x.p).k;
-      return ligneNom(x.p, texteArrivee(x.a) + (e === "v" ? " · validée" : (e === "a" ? " · à valider" : "")));
+      return ligneNom(x.p, texteArrivee(x.a) + (e === "v" ? " · validée" + parQui(x.p) : (e === "a" ? " · à valider" : "")));
     }).join("")) : "";
     $("sal-corps").innerHTML = recentes + (PERSONNES.length ? groupeHtml("roulant", "🚛 Roulants", R) + groupeHtml("non", "🏢 Non roulants", N)
       : '<p class="acc-rien">Le registre du personnel est vide. <a href="registre.html">Ouvrir le registre</a> pour y porter vos salariés.</p>') +
