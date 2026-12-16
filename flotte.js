@@ -2703,30 +2703,62 @@
     "permisNum", "permisCat", "permisFin", "points", "suspendu", "retraitLe", "retraitFin", "retraitMotif",
     "visiteTravail", "visitePermisFin", "fimo", "fco", "carteQualif", "code95", "carteNum", "carteCond", "livret", "aCarte",
     "rgpdLu", "materniteDebut", "materniteFin"];
-  function lienResignature(sid) {
-    var code = ""; try { code = window.localStorage.getItem("fiches-code") || ""; } catch (e) {}
-    if (!code) return "";
+  /* LE LIEN COURT (16 décembre 2026). Le lien qui portait toutes ses
+     réponses était trop long : WhatsApp le coupait, et le salarié tombait sur
+     une fiche vierge. Ses réponses sont maintenant chiffrées ici, avec une clé
+     tirée au hasard, et déposées sur le serveur ; le lien ne porte que leur
+     numéro et la clé, après le #, que le serveur ne voit jamais. */
+  function salarieDuRegistre(sid) {
     var r = lire(CLE_REG, {}), x = null;
     ((r && r.salaries) || []).forEach(function (s) { if (!x && (sansAccent((net(s.nom) + " " + net(s.pre)).trim()) || "salarie") === sid) x = s; });
-    if (!x) return "";
+    return x;
+  }
+  function cleDossier() { try { return window.sessionStorage.getItem("synchro-cle") || ""; } catch (e) { return ""; } }
+  function lienResignature(sid) {
+    var code = ""; try { code = window.localStorage.getItem("fiches-code") || ""; } catch (e) {}
+    return !!(code && salarieDuRegistre(sid) && cleDossier() && window.crypto && window.crypto.subtle);
+  }
+  function b64url(oct) {
+    var bin = ""; for (var i = 0; i < oct.length; i++) bin += String.fromCharCode(oct[i]);
+    return window.btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function preparerResignature(sid) {
+    var S = window.crypto.subtle, code = window.localStorage.getItem("fiches-code") || "", x = salarieDuRegistre(sid);
     var f = fiche(sid), c = {};
     CHAMPS_RESIGNE.forEach(function (k) { if (f[k] != null && String(f[k]).trim() !== "") c[k] = f[k]; });
-    var json = JSON.stringify({ nom: net(x.nom), prenom: net(x.pre), champs: c });
-    var oct = new TextEncoder().encode(json), bin = "";
-    for (var i = 0; i < oct.length; i++) bin += String.fromCharCode(oct[i]);
-    var d = window.btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    return location.origin + "/fiche-chauffeur.html#c=" + code + "&rs=1&d=" + d;
+    var clair = new TextEncoder().encode(JSON.stringify({ nom: net(x.nom), prenom: net(x.pre), champs: c }));
+    var cle = window.crypto.getRandomValues(new Uint8Array(16)), iv = window.crypto.getRandomValues(new Uint8Array(12));
+    var id = Array.prototype.map.call(window.crypto.getRandomValues(new Uint8Array(12)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    var brut = window.atob(cleDossier()), bo = new Uint8Array(brut.length);
+    for (var i = 0; i < brut.length; i++) bo[i] = brut.charCodeAt(i);
+    var et = new TextEncoder().encode("synchro-tec|"), tj = new Uint8Array(et.length + bo.length); tj.set(et); tj.set(bo, et.length);
+    return Promise.all([S.importKey("raw", cle, { name: "AES-GCM" }, false, ["encrypt"]), S.digest("SHA-256", tj)]).then(function (r) {
+      var jeton = Array.prototype.map.call(new Uint8Array(r[1]), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+      return S.encrypt({ name: "AES-GCM", iv: iv }, r[0], clair).then(function (ch) {
+        var paquet = new Uint8Array(12 + ch.byteLength); paquet.set(iv); paquet.set(new Uint8Array(ch), 12);
+        return fetch("/fiches/resigne/" + id, { method: "PUT", body: paquet, cache: "no-store",
+          headers: { "x-synchro-jeton": jeton, "content-type": "application/octet-stream" } });
+      });
+    }).then(function (rep) {
+      if (!rep.ok) throw new Error("serveur " + rep.status);
+      return location.origin + "/fiche-chauffeur.html#c=" + code + "&rs=" + id + "." + b64url(cle);
+    });
   }
   function montrerResignature(zs, sid) {
-    var z = zs.querySelector(".fn-resigne-z"), l = lienResignature(sid); if (!z || !l) return;
-    var f = fiche(sid), r = lire(CLE_REG, {}), pre = "";
-    ((r && r.salaries) || []).forEach(function (s) { if (!pre && (sansAccent((net(s.nom) + " " + net(s.pre)).trim()) || "salarie") === sid) pre = net(s.pre); });
+    var z = zs.querySelector(".fn-resigne-z"); if (!z || !lienResignature(sid)) return;
+    z.hidden = false;
+    z.innerHTML = '<p class="fn-sign-dit">Préparation du lien...</p>';
+    preparerResignature(sid).then(function (l) { afficherResignature(z, sid, l); }, function (e) {
+      z.innerHTML = '<p class="fn-sign-dit">Le lien n\'a pas pu être préparé (' + ech(String((e && e.message) || e || "erreur").slice(0, 60)) + "). Vérifiez la connexion et réessayez.</p>";
+    });
+  }
+  function afficherResignature(z, sid, l) {
+    var f = fiche(sid), x = salarieDuRegistre(sid), pre = x ? net(x.pre) : "";
     var msg = "Bonjour" + (pre ? " " + pre : "") + ", votre fiche T.E.C est déjà remplie : il manque seulement votre vraie signature. " +
       "Ouvrez ce lien, vérifiez vos réponses, cochez la case et signez, puis touchez « Envoyer ma fiche » : " + l;
     var t = String(f.tel || "").replace(/[^0-9+]/g, ""), num = "";
     if (/^0[67]\d{8}$/.test(t)) num = "33" + t.slice(1); else if (/^\+\d{8,15}$/.test(t)) num = t.slice(1);
-    z.hidden = false;
-    z.innerHTML = '<p class="fn-sign-dit">Le lien n\'ouvre que sa fiche, déjà remplie : il n\'a qu\'à cocher la case et signer.</p>' +
+    z.innerHTML = '<p class="fn-sign-dit">Le lien n\'ouvre que sa fiche, déjà remplie : il n\'a qu\'à cocher la case et signer. Il reste valable soixante jours.</p>' +
       '<input type="text" readonly class="fn-resigne-l" value="' + ech(l) + '">' +
       '<div class="actions"><a class="btn-wa" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;background:#1f8f4e;color:#fff;font-weight:700;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/' + num + "?text=" + encodeURIComponent(msg) + '">Envoyer par WhatsApp</a>' +
       '<button type="button" class="second" data-resigne-copier="1">Copier le lien</button></div>';

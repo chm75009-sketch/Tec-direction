@@ -43,16 +43,33 @@
      réponses sont écrites dans le lien, après le #, par l'application de
      T.E.C : elles ne passent jamais par le serveur avec la page, et la page ne
      lit rien d'autre. Rien ne se retape, aucune photo ne se reprend. */
-  var RESIGNE = null;
+  /* LE LIEN COURT (16 décembre 2026). Le lien qui portait toutes les réponses
+     était trop long : WhatsApp le coupait, et la page s'ouvrait sur une fiche
+     vierge. Les réponses sont maintenant gardées sur le serveur, chiffrées par
+     l'application de T.E.C ; le lien ne porte que leur numéro et la clé qui
+     les ouvre (« rs=numéro.clé »). La clé, après le #, ne part jamais vers le
+     serveur : lui ne garde qu'un paquet illisible. L'ancien lien long
+     (« rs=1&d=... ») reste lu. Un lien abîmé le dit, au lieu d'ouvrir une
+     fiche vierge. */
+  var RESIGNE = null, RESIGNE_COURT = null, RESIGNE_ABIME = false;
+  function octetsB64(t) {
+    var b64 = String(t).replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    var bin = window.atob(b64), oct = new Uint8Array(bin.length);
+    for (var ib = 0; ib < bin.length; ib++) oct[ib] = bin.charCodeAt(ib);
+    return oct;
+  }
+  function valide(o) { return o && typeof o === "object" && o.champs && typeof o.champs === "object" ? o : null; }
   try {
-    var mrs = /(?:^|[#&])rs=1(?:&|$)/.test(location.hash), md = /(?:^|[#&])d=([A-Za-z0-9_\-]+)/.exec(location.hash);
-    if (mrs && md) {
-      var b64 = md[1].replace(/-/g, "+").replace(/_/g, "/");
-      while (b64.length % 4) b64 += "=";
-      var bin = window.atob(b64), oct = new Uint8Array(bin.length);
-      for (var ib = 0; ib < bin.length; ib++) oct[ib] = bin.charCodeAt(ib);
-      RESIGNE = JSON.parse(new TextDecoder().decode(oct));
-      if (!RESIGNE || typeof RESIGNE !== "object" || !RESIGNE.champs) RESIGNE = null;
+    var mrs = /(?:^|[#&])rs=([^&]*)/.exec(location.hash);
+    if (mrs) {
+      var court = /^([0-9a-f]{24})\.([A-Za-z0-9_\-]{22})$/.exec(mrs[1]);
+      if (court) RESIGNE_COURT = { id: court[1], cle: court[2] };
+      else {
+        var md = /(?:^|[#&])d=([A-Za-z0-9_\-]+)/.exec(location.hash);
+        try { RESIGNE = md ? valide(JSON.parse(new TextDecoder().decode(octetsB64(md[1])))) : null; } catch (e) { RESIGNE = null; }
+        if (!RESIGNE) RESIGNE_ABIME = true;
+      }
     }
   } catch (e) { RESIGNE = null; }
 
@@ -216,7 +233,7 @@
      du permis compris ; il ne reste que son identité, sa nationalité, ses
      photos et sa signature. */
   function roulant() { return R.roulant === "oui"; }
-  function etapes() { if (RESIGNE) return [4]; return R.roulant === "non" ? [1, 3, 4] : [1, 2, 3, 4]; }
+  function etapes() { if (RESIGNE || RESIGNE_COURT || RESIGNE_ABIME) return [4]; return R.roulant === "non" ? [1, 3, 4] : [1, 2, 3, 4]; }
   /* CE QUI EST CACHÉ N'EST NI EXIGÉ NI ENVOYÉ (27 novembre 2026). Un roulant
      qui avait choisi « Poids lourd » ou « Permis étranger » puis passait en
      non roulant gardait ces réponses en mémoire : le pays du permis et la date
@@ -781,7 +798,7 @@
     var err = $("err"); if (err && err.parentNode) err.parentNode.insertBefore(mot, err);
     window.setTimeout(function () { if (mot.parentNode) mot.parentNode.removeChild(mot); }, 12000);
   }
-  if (RESIGNE) {
+  function montrerResigne() {
     var LIBR = [["nom", "Nom"], ["prenom", "Prénoms"], ["nais", "Date de naissance"], ["naisLieu", "Lieu de naissance"],
       ["nat", "Nationalité"], ["adresse", "Adresse"], ["tel", "Téléphone"], ["courriel", "Adresse e-mail"],
       ["nir", "Numéro de sécurité sociale"], ["visiteTravail", "Dernière visite au médecin du travail"],
@@ -812,7 +829,50 @@
     }
     var rg = $("rgpdLu"); if (rg && !rg.checked) { rg.checked = true; RGPD_LU = cr.rgpdLu || new Date().toISOString(); }
   }
-  aller(RESIGNE ? 4 : 1);
+  /* Le lien ne s'ouvre pas : on le dit, et rien ne se remplit. */
+  function lienMort(texte) {
+    var sec4 = document.querySelector('section[data-e="4"]');
+    if (sec4) {
+      sec4.querySelector("h1").textContent = "Ce lien ne s'ouvre pas";
+      sec4.querySelector(".chapo").textContent = texte;
+      var bl = sec4.querySelector(".bloc"); if (bl) bl.hidden = true;
+    }
+    $("pied").hidden = true;
+    $("etape").textContent = "Lien à renvoyer";
+  }
+  var resigneAttente = null;
+  if (RESIGNE) montrerResigne();
+  else if (RESIGNE_ABIME) lienMort("Le lien est incomplet : il a sans doute été coupé en route. Demandez à T.E.C de vous le renvoyer.");
+  else if (RESIGNE_COURT) {
+    var sec4a = document.querySelector('section[data-e="4"]');
+    if (sec4a) { sec4a.querySelector("h1").textContent = "Votre fiche s'ouvre..."; sec4a.querySelector(".chapo").textContent = "Un instant."; }
+    var bl4 = sec4a && sec4a.querySelector(".bloc"); if (bl4) bl4.hidden = true;
+    $("pied").hidden = true;
+    resigneAttente = fetch("/fiches/resigne/" + RESIGNE_COURT.id, { cache: "no-store" }).then(function (r) {
+      if (r.status === 404) throw new Error("absent");
+      if (!r.ok) throw new Error("reseau");
+      return r.arrayBuffer();
+    }).then(function (b) {
+      var t = new Uint8Array(b);
+      return window.crypto.subtle.importKey("raw", octetsB64(RESIGNE_COURT.cle), { name: "AES-GCM" }, false, ["decrypt"]).then(function (k) {
+        return window.crypto.subtle.decrypt({ name: "AES-GCM", iv: t.slice(0, 12) }, k, t.slice(12));
+      });
+    }).then(function (clair) {
+      RESIGNE = valide(JSON.parse(new TextDecoder().decode(new Uint8Array(clair))));
+      if (!RESIGNE) throw new Error("illisible");
+      if (bl4) bl4.hidden = false;
+      $("pied").hidden = false;
+      montrerResigne();
+      aller(4);
+    }).catch(function (e) {
+      var m = e && e.message;
+      lienMort(m === "reseau" ? "La connexion a coupé. Vérifiez votre réseau, puis rouvrez le lien."
+        : (m === "absent" ? "Ce lien n'est plus valable. Demandez à T.E.C de vous en renvoyer un."
+          : "Le lien est incomplet : il a sans doute été coupé en route. Demandez à T.E.C de vous le renvoyer."));
+    });
+  }
+  aller((RESIGNE || RESIGNE_COURT || RESIGNE_ABIME) ? 4 : 1);
+  if (RESIGNE_COURT && !RESIGNE) { $("pied").hidden = true; }
   base().then(function (db) {
     return new Promise(function (ok) {
       try {
@@ -821,6 +881,10 @@
       } catch (e) { ok(null); }
     });
   }).catch(function () { return null; }).then(function (o) {
+    /* Le lien court se lit d'abord ; un lien qui ne s'ouvre pas ne reprend rien. */
+    return Promise.resolve(resigneAttente).catch(function () {}).then(function () { return o; });
+  }).then(function (o) {
+    if (RESIGNE_ABIME || ((RESIGNE_COURT) && !RESIGNE)) { pret = true; return; }
     if (o && o.v === 1 && Date.now() - (o.le || 0) < 7 * 86400000 && !envoyee) {
       try { reprendre(o); } catch (e) {}
     }

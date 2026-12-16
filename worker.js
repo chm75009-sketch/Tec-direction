@@ -899,7 +899,24 @@ async function fiches(request, env, chemin) {
       await kvEcrire(env, "fiches:depot:" + id, corps, { metadata: { quand: new Date().toISOString(), taille: corps.byteLength, resume: resume } });
       return new Response(JSON.stringify({ ok: true }), { headers: JSONH });
     }
+    /* LA FICHE À SIGNER DE NOUVEAU (16 décembre 2026). L'application de T.E.C
+       y dépose les réponses d'un salarié, chiffrées chez elle ; le lien envoyé
+       au salarié porte le numéro et la clé, que le serveur ne voit jamais. La
+       lecture est publique (un paquet illisible sans la clé) ; le dépôt
+       demande le jeton du dossier. Gardée soixante jours. */
+    const mr = /^resigne\/([0-9a-f]{24})$/.exec(chemin);
+    if (mr && methode === "GET") {
+      const v = await kvLire(env, "fiches:resigne:" + mr[1], "arrayBuffer");
+      if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+      return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
+    }
     if (!(await jetonDossier(request, env))) return erreurSynchro(403, "jeton", "accès refusé");
+    if (mr && methode === "PUT") {
+      const corps = await request.arrayBuffer();
+      if (!corps.byteLength || corps.byteLength > 65536) return erreurSynchro(413, "trop-gros", "fiche trop lourde");
+      await kvEcrire(env, "fiches:resigne:" + mr[1], corps, { expirationTtl: 60 * 86400 });
+      return new Response(null, { status: 204 });
+    }
     if (chemin === "liste" && methode === "GET") {
       const L = await kvLister(env, "fiches:depot:");
       return new Response(JSON.stringify(L.keys.map(function (k) {
