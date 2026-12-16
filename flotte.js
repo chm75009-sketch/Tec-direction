@@ -2399,7 +2399,7 @@
     if (e === "vert") {
       var ouv = !!OUVERTES[s.id];
       return '<p class="fp-ok"><i class="fr-pt"></i>Fiche validée le ' + ech(enFrancais(f.validee.le)) +
-        (f.validee.par ? " par " + ech(f.validee.par) : "") + ".</p>" +
+        (f.validee.par ? " par " + ech(f.validee.par === "T.E.C" ? "Chadi (gérant)" : f.validee.par) : "") + ".</p>" +
         '<div class="fp-gestes">' +
         '<button type="button" data-modifier="' + ech(s.id) + '"' + (ouv ? ' aria-pressed="true"' : "") + ">" + (ouv ? "Terminer" : "Modifier") + "</button>" +
         '<button type="button" class="fp-rouge" data-supprimer-fiche="' + ech(s.id) + '">Supprimer</button>' +

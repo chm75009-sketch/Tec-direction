@@ -39,7 +39,7 @@
 <link rel="stylesheet" href="style.css?v=26b40e21">
 <link rel="stylesheet" href="fiche-salarie.css?v=df81e7e8">
 <script src="droits.js?v=9e3215c6"></script>
-<script src="flotte.js?v=768a6e34"></script>
+<script src="flotte.js?v=0a3dcabe"></script>
 <script src="base-documents.js?v=b1f7a781"></script>
 <script src="fiches-recues.js?v=3c774af3" defer></script>
 <script src="alerte-permis.js?v=d63360e1" defer></script>
@@ -548,7 +548,10 @@
      (« Chadi (gérant) », « MCH », ou pour les plus anciennes l'accès). */
   function parQui(p) {
     var v = ficheDe(p.id).validee;
-    return v && v.par ? " par " + v.par : "";
+    /* Les validations faites avant le 16 décembre 2026 avec l'accès T.E.C
+       sont celles de Chadi (demande du même jour). Rien n'est réécrit dans
+       la fiche : seul l'affichage change. */
+    return v && v.par ? " par " + (v.par === "T.E.C" ? "Chadi (gérant)" : v.par) : "";
   }
   var ETATS = [["v", "Fiches validées"], ["a", "Fiches à valider"], ["r", "Fiches pas remplies"]];
   /* LES FICHES PERDUES LE 4 DÉCEMBRE 2026, UNE LISTE FIXE (7 décembre 2026).
