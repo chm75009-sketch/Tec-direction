@@ -91,6 +91,11 @@
   function docDuParc(d) { var r = String((d && d.rubrique) || ""); return r === "flotte" || r.indexOf("parc") === 0; }
 
   var setOrig = Storage.prototype.setItem;
+  /* Cet appareil a-t-il déjà reçu l'état commun, au moins une fois ? */
+  var CLE_RECU = "synchro-recu";
+  function recuUneFois() {
+    try { return !!ls.getItem(CLE_RECU); } catch (e) { return false; }
+  }
   var removeOrig = Storage.prototype.removeItem;
   function lireJ(k, def) {
     try { var v = ls.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; }
@@ -516,7 +521,18 @@
     generation++;
     if (FUSION[k]) { try { noterEntrees(k, avant, apres); } catch (e) {} }
     var t = lireJ(CLE_T, {});
-    t[k] = Date.now();
+    /* UNE VALEUR PAR DÉFAUT NE RECOUVRE PAS LA VRAIE (17 décembre 2026).
+       Sur un appareil qui n'a encore jamais reçu l'état commun (nouvel
+       appareil, navigateur vidé), des pages écrivent au chargement des
+       valeurs par défaut là où rien n'existe, avant que le premier partage
+       soit revenu : profil.js écrit ainsi une fiche d'entreprise vide. Avec
+       l'heure du jour, cette valeur vide l'emportait sur la vraie, partout.
+       Mesuré en local sur la version multi-clients. Une création faite avant
+       le premier partage garde donc l'heure de départ, très basse : la
+       version du serveur l'emporte, et si le serveur n'a rien, celle d'ici
+       part. */
+    if (avant === null && !recuUneFois()) delete t[k];
+    else t[k] = Date.now();
     ecrireJ(CLE_T, t);
     var s = lireJ(CLE_SALES, {});
     s[k] = 1;
@@ -998,7 +1014,13 @@
           /* Partagé, puis retiré ici : on le retire de l'espace commun. */
           suite = suite.then(function () {
             return appel(E, "DELETE", "doc/" + u).catch(function () {}).then(function () {
-              etat.docs[u] = { t: Date.now(), supprime: true };
+              /* Le nom et la rubrique restent avec la marque de retrait
+                 (17 décembre 2026) : la restauration les y retrouve, même
+                 pour un document ajouté et retiré dans l'heure, que les
+                 copies horaires de l'état n'ont pas vu. */
+              var avant = {};
+              if (s) Object.keys(s).forEach(function (k) { if (k !== "t" && k !== "supprime" && k !== "avant") avant[k] = s[k]; });
+              etat.docs[u] = { t: Date.now(), supprime: true, avant: avant.rubrique ? avant : undefined };
               delete connus[u]; change = true;
             });
           });
@@ -1134,6 +1156,7 @@
            suivante, et un autre appareil pouvait la recouvrir entre-temps.
            La marque reste, et un nouveau partage part aussitôt. */
         if (generation === gen0) ecrireJ(CLE_SALES, {});
+        if (!recuUneFois()) ecrireJ(CLE_RECU, Date.now());
         surveillerPlace();
         return bilan;
       });
@@ -1240,18 +1263,21 @@
       var L = lireJSON(buf) || [];
       var corb = L.filter(function (x) { return /^corbeille:doc:[0-9a-f]{32}$/.test(x.nom); }).map(function (x) { return x.nom.slice(14); });
       var saus = L.filter(function (x) { return /^sauvegarde:etat:/.test(x.nom); }).map(function (x) { return x.nom; }).sort().reverse();
+      /* D'abord la marque de retrait de l'état en cours, qui garde le nom. */
+      saus.unshift("etat-en-cours");
       bilan.corbeille = corb.length;
       var reste = corb.slice();
       return saus.reduce(function (pr, nom, i) {
         return pr.then(function () {
           if (!reste.length) return;
           dire("Lecture des copies du serveur : " + (i + 1) + " sur " + saus.length + "...");
-          return appel(E, "GET", nom).then(function (b) {
+          return appel(E, "GET", nom === "etat-en-cours" ? "etat" : nom).then(function (b) {
             if (!b) return;
             return dechiffrer(E, b).then(function (c) {
               var D = (lireJSON(c) || {}).docs || {};
               reste = reste.filter(function (u) {
                 var s = D[u];
+                if (s && s.supprime && s.avant && s.avant.rubrique) s = s.avant;
                 if (s && !s.supprime && s.rubrique) { info[u] = s; return false; }
                 return true;
               });
