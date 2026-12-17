@@ -80,6 +80,7 @@
     $("liste").innerHTML = '<p class="dit mal">Seuls le gérant et le cabinet gèrent les accès.</p>';
     $("f-inv").hidden = true;
     $("c-recup").hidden = true;
+    $("f-emp").hidden = true;
     return;
   }
   BRUT = C.deB64(b64);
@@ -110,7 +111,30 @@
   });
   $("rc-imprimer").addEventListener("click", function () { window.print(); });
 
-  C.jetonCommun(BRUT).then(function (j) { JETON = j; etatRecup().catch(function () {}); return charger(); }).catch(function () {
+  /* L'EMPLOYEUR SUR LA FICHE DES SALARIÉS (voir fiche-employeur.js). Ce qui a
+     été publié, sinon la fiche de l'entreprise. */
+  function chargerEmployeur() {
+    var ent = ""; try { ent = window.localStorage.getItem("multi-entreprise") || ""; } catch (e) {}
+    var P = {}; try { P = JSON.parse(window.localStorage.getItem("profil-entreprise") || "{}") || {}; } catch (e) {}
+    var depuisProfil = function () {
+      $("e-nom").value = P.denomination || P.entreprise || "";
+      $("e-adresse").value = P.adresse || "";
+      $("e-rep").value = [P.responsableNom, P.responsableQualite].filter(Boolean).join(", ");
+    };
+    return window.fetch("/fiches/employeur?e=" + encodeURIComponent(ent), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (E) {
+      if (!E) { depuisProfil(); return; }
+      $("e-nom").value = E.nom || ""; $("e-adresse").value = E.adresse || ""; $("e-rep").value = E.representant || ""; $("e-contact").value = E.contact || "";
+    }, depuisProfil);
+  }
+  $("f-emp").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    $("e-ok").disabled = true;
+    appel("PUT", "/fiches/employeur", { nom: $("e-nom").value.trim(), adresse: $("e-adresse").value.trim(), representant: $("e-rep").value.trim(), contact: $("e-contact").value.trim() })
+      .then(function () { dire("e-dit", "Enregistré. La fiche des salariés l'affiche dès maintenant."); }, function (e) { dire("e-dit", "Rien n'a changé : " + ((e && e.message) || "pas de réponse du serveur") + ".", true); })
+      .then(function () { $("e-ok").disabled = false; });
+  });
+
+  C.jetonCommun(BRUT).then(function (j) { JETON = j; etatRecup().catch(function () {}); chargerEmployeur(); return charger(); }).catch(function () {
     $("liste").innerHTML = '<p class="dit mal">Le serveur ne répond pas. Réessayez.</p>';
   });
 

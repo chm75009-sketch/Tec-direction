@@ -50,15 +50,59 @@ PROPRES_TEC = {
     "netlify.toml", "dossier-tec.js", "dossier-parc.js", "entrer.html",
     "entrer.js", "verrou.js", "sans-cache.js", "sw-min.js", "synchro.js",
     "fiche-tec.js", "journal-page.js", "generer-acces-parc.html",
-    "fiche-chauffeur.html", "fiche-chauffeur.js", "fiche-gerant.html",
-    "fiche-gerant.js", "favicon.ico", "icons-tec",
+    "favicon.ico", "icons-tec",
 }
+# LES FICHES DES SALARIÉS ET DU GÉRANT (17 décembre 2026). Écrites pour
+# T.E.C, elles servent ici à toutes les entreprises : l'identité de T.E.C en
+# est retirée dans la copie, et fiche-employeur.js pose celle de l'employeur
+# du lien. Pages publiques : ni verrou, ni partage.
+FICHES = {"fiche-chauffeur.html", "fiche-gerant.html"}
+IDENTITE_TEC = ["Argenteuil", "EL SAFADI", "tec.contact", "33603671315", "6 03 67 13 15", "avenue du Château"]
+CONTACT_TEC = ('<a href="mailto:tec.contact@yahoo.fr">tec.contact@yahoo.fr</a>, '
+               '<a href="tel:+33603671315">+33 6 03 67 13 15</a>')
+RETOUCHES_FICHES = [
+    ('SARL T.E.C, 23 avenue du Château, 95100 Argenteuil, votre employeur, représentée par son gérant, Monsieur Chadi EL SAFADI. Contact : ' + CONTACT_TEC + '.',
+     '<span data-employeur="identite"></span>, votre employeur<span data-employeur="representant"></span>. Contact : <span data-employeur="contact"></span>.'),
+    ('SARL T.E.C, 23 avenue du Château, 95100 Argenteuil. Contact : ' + CONTACT_TEC + '.',
+     '<span data-employeur="identite"></span>. Contact : <span data-employeur="contact"></span>.'),
+    ('par e-mail à ' + CONTACT_TEC.replace(', ', ', au ', 1) + ' ou par courrier à la SARL T.E.C, 23 avenue du Château, 95100 Argenteuil',
+     'auprès de <span data-employeur="contact"></span>, ou par courrier à <span data-employeur="identite"></span>'),
+    # La fiche du gérant était pré-remplie pour le gérant de T.E.C : rien ne
+    # se pré-remplit ici.
+    ('Monsieur EL SAFADI, vérifiez vos informations', 'Vérifiez vos informations'),
+    (' value="EL SAFADI"', ''), (' value="Chadi"', ''), (' value="française"', ''),
+    (' value="+33 6 03 67 13 15"', ''), (' value="tec.contact@yahoo.fr"', ''),
+    ('de la SARL T.E.C', 'de T.E.C'),
+    # Les données de cette version restent dans l'Union européenne.
+    ('ne la garde que sous une forme illisible', 'la garde dans l\'Union européenne, sous une forme illisible'),
+]
+RETOUCHES_JS_FICHES = [
+    ("fiche-chauffeur.js", 'fetch("/fiches/cle", { cache: "no-store" })', 'fetch("/fiches/cle" + location.search, { cache: "no-store" })'),
+    ("fiche-chauffeur.js", 'fetch("/fiches/depot", {', 'fetch("/fiches/depot" + location.search, {'),
+    ("fiche-chauffeur.js", 'fetch("/fiches/resigne/" + RESIGNE_COURT.id, {', 'fetch("/fiches/resigne/" + RESIGNE_COURT.id + location.search, {'),
+    ("fiche-gerant.js", 'fetch("/fiches/cle", { cache: "no-store" })', 'fetch("/fiches/cle" + location.search, { cache: "no-store" })'),
+    ("fiche-gerant.js", 'fetch("/fiches/depot", {', 'fetch("/fiches/depot" + location.search, {'),
+    # Les liens envoyés aux salariés portent l'entreprise.
+    ("fiches-recues.js", 'return location.origin + "/fiche-chauffeur.html#c=" + c;',
+     'return location.origin + "/fiche-chauffeur.html?e=" + encodeURIComponent(ls.getItem("multi-entreprise") || "") + "#c=" + c;'),
+    ("fiches-recues.js", 'function lienGerant() { return location.origin + "/fiche-gerant.html#c=" + (ls.getItem(CLE_CODE) || ""); }',
+     'function lienGerant() { return location.origin + "/fiche-gerant.html?e=" + encodeURIComponent(ls.getItem("multi-entreprise") || "") + "#c=" + (ls.getItem(CLE_CODE) || ""); }'),
+    ("flotte.js", 'return location.origin + "/fiche-chauffeur.html#c=" + code + "&rs=" + id + "." + b64url(cle);',
+     'return location.origin + "/fiche-chauffeur.html?e=" + encodeURIComponent(window.localStorage.getItem("multi-entreprise") || "") + "#c=" + code + "&rs=" + id + "." + b64url(cle);'),
+    # Le nom de repli de celui qui valide : celui des personnes de T.E.C.
+    ("flotte.js", 'var QUI_VALIDE = { tec: "Chadi (gérant)", lea: "MCH", parc: "le chef de parc" };',
+     'var QUI_VALIDE = { tec: "le gérant", lea: "le cabinet", parc: "le chef de parc" };'),
+    # La clé publique du lien, relue avec le jeton : sans lui, le serveur ne
+    # sait pas de quelle entreprise il s'agit.
+    ("fiches-recues.js", '      fetch("/fiches/cle", { cache: "no-store" }).then(function (r) {\n        if (r.ok && hote)',
+     '      appel("GET", "cle").then(function (r) {\n        if (r.ok && hote)'),
+]
 # Les lignes que preparer.py pose sur les pages de T.E.C et qui n'ont rien à
 # faire ici.
 LIGNES_TEC = [re.compile(r'\n<script src="' + re.escape(n) + r'(?:\?v=[0-9a-f]+)?"></script>')
               for n in ("fiche-tec.js", "journal-page.js")]
 MARQUE = json.loads((ici / "marque-application.json").read_text(encoding="utf-8"))
-SANS_VERROU = {"entrer.html", "admin.html"}
+SANS_VERROU = {"entrer.html", "admin.html", "fiche-chauffeur.html", "fiche-gerant.html"}
 LIGNES = [
     ('<script src="verrou.js"></script>', SANS_VERROU),
     ('<script src="sans-cache.js"></script>', set()),
@@ -89,7 +133,8 @@ RETOUCHES = [
      '      fv.validee = { id: fv.recue.id, le: iso(new Date()), par: QUI_VALIDE[qv] || quiControle() };',
      'var qv = ""; try { qv = window.localStorage.getItem("journal-qui") || ""; } catch (e) {}\n'
      '      var nomSeance = ""; try { nomSeance = window.sessionStorage.getItem("seance-nom") || ""; } catch (e) {}\n'
-     '      fv.validee = { id: fv.recue.id, le: iso(new Date()), par: nomSeance || QUI_VALIDE[qv] || quiControle() };'),
+     '      fv.validee = { id: fv.recue.id, le: iso(new Date()), par: nomSeance || QUI_VALIDE[qv] || quiControle() };\n'
+     '      try { if (window.JournalEquipe) window.JournalEquipe("validation", fv.recue.id); } catch (e) {}'),
 ]
 
 
@@ -102,7 +147,7 @@ def copier():
     for f in sorted(source.iterdir()):
         if f.name in JAMAIS or f.name in PROPRES_TEC:
             continue
-        if f.suffix == ".html" and f.name not in connus:
+        if f.suffix == ".html" and f.name not in connus and f.name not in FICHES:
             print("PAGE INCONNUE :", f.name, "- à ranger dans PROPRES_TEC ou dans marque-application.json")
             sys.exit(1)
         if f.is_dir():
@@ -153,6 +198,39 @@ def demarquer():
     for nom, contenu in MARQUE["manifestes"].items():
         (site / nom).write_text(contenu, encoding="utf-8")
     print("pages démarquées :", n, "| manifestes :", len(MARQUE["manifestes"]))
+
+
+def fiches():
+    """Les fiches publiques : l'identité de T.E.C retirée, celle de
+    l'employeur posée par fiche-employeur.js. Tout doit s'appliquer, et plus
+    rien de T.E.C ne doit rester."""
+    for nom in sorted(FICHES):
+        f = site / nom
+        t = f.read_text(encoding="utf-8")
+        n = 0
+        for avant, apres in RETOUCHES_FICHES:
+            n += t.count(avant)
+            t = t.replace(avant, apres)
+        t = re.sub(r"<title>([^<]*?), T\.E\.C</title>", r"<title>\1</title>", t)
+        t = t.replace("</body>", '<script src="fiche-employeur.js"></script>\n</body>', 1)
+        reste = [x for x in IDENTITE_TEC if x in t]
+        if reste or n < 2:
+            print("FICHE MAL REPRISE :", nom, reste, n)
+            sys.exit(1)
+        f.write_text(t, encoding="utf-8")
+    for nom, avant, apres in RETOUCHES_JS_FICHES:
+        f = site / nom
+        t = f.read_text(encoding="utf-8")
+        if t.count(avant) != 1:
+            print("RETOUCHE IMPOSSIBLE dans", nom, ":", avant[:60])
+            sys.exit(1)
+        f.write_text(t.replace(avant, apres), encoding="utf-8")
+    for nom in ("fiche-chauffeur.js", "fiche-gerant.js"):
+        reste = [x for x in IDENTITE_TEC if x in (site / nom).read_text(encoding="utf-8")]
+        if reste:
+            print("IDENTITÉ DE T.E.C RESTÉE dans", nom, reste)
+            sys.exit(1)
+    print("fiches publiques :", len(FICHES), "| liens et adresses :", len(RETOUCHES_JS_FICHES))
 
 
 def retoucher():
@@ -243,6 +321,7 @@ def politique():
 
 copier()
 demarquer()
+fiches()
 retoucher()
 poser()
 versionner()

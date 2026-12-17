@@ -1243,6 +1243,24 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);
   else demarrer();
 
+  /* Un partage complet tout de suite, documents compris (l'export). */
+  window.Synchro = { maintenant: function () { return synchroniser(false); } };
+
+  /* LE JOURNAL DE L'ÉQUIPE (multi-clients, 17 décembre 2026) : une action
+     faite dans l'application, notée au nom de la personne connectée. */
+  window.JournalEquipe = function (quoi, detail) {
+    var sp = null;
+    try { sp = window.sessionStorage.getItem("seance-jeton"); } catch (e) {}
+    if (!sp) return Promise.resolve(false);
+    return preparer().then(function () {
+      var E = (ESPACES || []).filter(function (x) { return x.nom === "commun"; })[0];
+      if (!E) return false;
+      return window.fetch("/compte/journal", { method: "POST", cache: "no-store",
+        headers: { "x-synchro-jeton": E.jeton, "x-personne": sp, "content-type": "application/json" },
+        body: JSON.stringify({ quoi: quoi, detail: String(detail || "") }) }).then(function (r) { return r.ok; });
+    }).catch(function () { return false; });
+  };
+
   /* LA CORBEILLE DU SERVEUR (7 décembre 2026). Demande : les photos d'un
      salarié revenues après le 4 décembre, puis disparues de nouveau. Depuis
      le 5 décembre, le serveur garde trente jours chaque document retiré

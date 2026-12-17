@@ -15,8 +15,25 @@
       L.forEach(function (e) {
         var l = document.createElement("div"); l.className = "ent-l";
         var a = document.createElement("span"); a.textContent = e.nom;
-        var b = document.createElement("small"); b.textContent = e.comptes + " compte" + (e.comptes > 1 ? "s" : "") + " · créée le " + dateFr(e.cree);
-        l.appendChild(a); l.appendChild(b); box.appendChild(l);
+        var b = document.createElement("small");
+        b.textContent = e.close ? "close le " + dateFr(e.close) + ", données effacées" : e.comptes + " compte" + (e.comptes > 1 ? "s" : "") + " · créée le " + dateFr(e.cree);
+        l.appendChild(a); l.appendChild(b);
+        /* LA FIN DU CONTRAT : tout s'efface, sans retour. Le nom exact est
+           demandé, pour qu'aucune entreprise ne se ferme par erreur. */
+        if (!e.close) {
+          var bt = document.createElement("button"); bt.type = "button"; bt.className = "clore"; bt.textContent = "Clore (fin du contrat)";
+          bt.addEventListener("click", function () {
+            var n = window.prompt("Fin du contrat de « " + e.nom + " ».\n\nTout sera effacé, sans retour possible : clés, accès, données, documents, sauvegardes, corbeille. Faites d'abord faire l'export par le gérant.\n\nPour confirmer, tapez exactement le nom de l'entreprise :");
+            if (n === null) return;
+            bt.disabled = true;
+            appelAdmin("POST", "/admin/clore", { id: e.id, nom: n }).then(function (r) {
+              window.alert("« " + e.nom + " » est close. " + r.comptes + " compte(s) effacé(s). Les données s'effacent dans la minute.");
+              return charger();
+            }).catch(function (x) { bt.disabled = false; window.alert("Rien n'a été effacé : " + ((x && x.message) || "pas de réponse du serveur") + "."); });
+          });
+          l.appendChild(bt);
+        }
+        box.appendChild(l);
       });
     });
   }

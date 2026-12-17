@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exporter les données</title>
+<meta name="robots" content="noindex, nofollow">
+<!--
+  L'EXPORT COMPLET DES DONNÉES D'UNE ENTREPRISE (version multi-clients,
+  17 décembre 2026). Cahier des charges, section 8.
+
+  Tout ce que l'application garde pour l'entreprise, en un seul fichier ZIP :
+  les données (un fichier JSON lisible par n'importe quel outil) et chaque
+  document dans son format d'origine. Le fichier est fabriqué sur cet
+  appareil, après un partage complet, et n'est envoyé nulle part.
+-->
+<link rel="stylesheet" href="style.css">
+<style>
+  body{background:#f7f8fa}
+  main.acc{max-width:560px;margin:0 auto;padding:16px 16px 48px}
+  .haut{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+  .haut a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid #d6dce5;border-radius:12px;background:#fff;color:#1F3864;text-decoration:none;font:600 20px system-ui}
+  .haut h1{margin:0;font:600 24px/1.2 Georgia,'Times New Roman',serif;color:#1F3864}
+  .carte{background:#fff;border:1px solid #e3e7ee;border-radius:16px;padding:18px;margin:0 0 16px}
+  .carte p{margin:0 0 12px;font:400 15px/1.5 system-ui;color:var(--texte)}
+  .carte button{display:block;width:100%;min-height:48px;border:0;border-radius:10px;background:#1F3864;color:#fff;font:600 16px system-ui;cursor:pointer}
+  .carte button:disabled{opacity:.6}
+  .dit{margin:12px 0 0;font:500 14px/1.45 system-ui;color:var(--texte-2)}
+  .dit.mal{color:#b42318;font-weight:600}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="acc">
+  <div class="haut"><a href="acces.html" aria-label="Retour">&larr;</a><h1>Exporter les données</h1></div>
+  <div class="carte">
+    <p>Un fichier ZIP avec toutes les données de l'entreprise (fiche, registre, flotte, heures, fiches des salariés…) et tous les documents déposés ou produits, dans leur format d'origine.</p>
+    <p><b>Le fichier n'est pas chiffré.</b> Il contient des données personnelles des salariés : rangez-le en lieu sûr, et ne l'envoyez qu'à qui doit le recevoir.</p>
+    <button type="button" id="x-ok">Préparer l'export</button>
+    <p class="dit" id="x-dit" hidden aria-live="polite"></p>
+  </div>
+</main>
+<script src="compte.js"></script>
+<script src="base-documents.js"></script>
+<script src="export.js"></script>
+</body>
+</html>

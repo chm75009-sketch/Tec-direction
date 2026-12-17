@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Journal de l'équipe</title>
+<meta name="robots" content="noindex, nofollow">
+<!--
+  LE JOURNAL DE L'ÉQUIPE (version multi-clients, 17 décembre 2026).
+
+  Connexions, invitations, retraits, renouvellements de la clé, validations :
+  qui, quand, quoi. Gardé un an. Chaque ligne porte l'empreinte de la
+  précédente ; cette page refait le calcul, ligne par ligne, et dit si la
+  chaîne est intacte.
+-->
+<link rel="stylesheet" href="style.css">
+<style>
+  body{background:#f7f8fa}
+  main.acc{max-width:720px;margin:0 auto;padding:16px 16px 48px}
+  .haut{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+  .haut a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid #d6dce5;border-radius:12px;background:#fff;color:#1F3864;text-decoration:none;font:600 20px system-ui}
+  .haut h1{margin:0;font:600 24px/1.2 Georgia,'Times New Roman',serif;color:#1F3864}
+  .etat{margin:0 0 14px;padding:10px 12px;border-radius:10px;font:600 14px/1.4 system-ui}
+  .etat.bon{background:#ecfdf3;color:#05603a}
+  .etat.mal{background:#fef3f2;color:#b42318}
+  .ligne{background:#fff;border:1px solid #e3e7ee;border-radius:12px;padding:10px 12px;margin:0 0 8px}
+  .ligne b{display:block;font:700 15px system-ui;color:var(--texte)}
+  .ligne small{display:block;font:400 13px/1.45 system-ui;color:var(--texte-2)}
+  .ligne.casse{border-color:#f0c4be;background:#fffbfa}
+  button{min-height:44px;padding:8px 16px;border:1px solid #d6dce5;border-radius:10px;background:#fff;color:#1F3864;font:600 15px system-ui;cursor:pointer}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="acc">
+  <div class="haut"><a href="acces.html" aria-label="Retour">&larr;</a><h1>Journal de l'équipe</h1></div>
+  <p class="etat" id="etat" hidden></p>
+  <div id="liste"><p>Chargement…</p></div>
+  <button type="button" id="plus" hidden>Plus ancien</button>
+</main>
+<script src="compte.js"></script>
+<script src="journal-equipe.js"></script>
+</body>
+</html>

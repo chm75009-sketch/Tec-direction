@@ -40,7 +40,8 @@
       return Promise.all([priv, env]);
     }).then(function (x) {
       return C.appel("POST", "/compte/mot", { email: email, ancien: A.verif, ticket: r.ticket, sel: sel, verif: N.verif, priv: x[0], enveloppes: x[1] });
-    }).then(function () {
+    }).then(function (fin) {
+      if (fin && fin.seance) { try { window.sessionStorage.setItem("seance-jeton", fin.seance); } catch (e) {} }
       $("m-ok").disabled = false;
       $("m-ancien").value = ""; $("m-neuf").value = ""; $("m-neuf2").value = ""; $("m-code").value = "";
       dire("m-dit", "Mot de passe changé. Il servira à la prochaine connexion, sur tous vos appareils.");

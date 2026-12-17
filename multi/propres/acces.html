@@ -54,6 +54,20 @@
     <p class="dit" id="r-dit" hidden aria-live="polite"></p>
   </div>
 
+  <p class="dit"><a href="journal-equipe.html">Journal de l'équipe</a> : connexions, invitations, retraits, changements de clé, validations.</p>
+  <p class="dit"><a href="export.html">Exporter les données</a> : tout ce que l'application garde pour l'entreprise, en un fichier.</p>
+
+  <form class="carte" id="f-emp">
+    <h2>Ce que la fiche des salariés dit de l'employeur</h2>
+    <p class="dit" style="margin:0 0 12px">Ces lignes s'affichent, publiques, dans l'information sur les données personnelles de la fiche que remplissent les salariés.</p>
+    <label>Nom de l'entreprise<input id="e-nom" type="text" required maxlength="160"></label>
+    <label>Adresse<input id="e-adresse" type="text" maxlength="200"></label>
+    <label>Représentée par (nom et qualité)<input id="e-rep" type="text" maxlength="200"></label>
+    <label>Contact pour les salariés (e-mail ou téléphone)<input id="e-contact" type="text" maxlength="200"></label>
+    <button type="submit" id="e-ok">Enregistrer</button>
+    <p class="dit" id="e-dit" hidden></p>
+  </form>
+
   <div class="carte" id="c-recup">
     <h2>Clé de récupération</h2>
     <p class="dit" id="rc-etat">…</p>

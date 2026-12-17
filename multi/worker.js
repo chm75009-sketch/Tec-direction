@@ -245,6 +245,16 @@ export class Espace extends DurableObject {
     this.sql.exec("INSERT OR IGNORE INTO reglage (k, v) VALUES ('perime', ?)", String(Date.now()));
     return true;
   }
+  /* LA FIN DU CONTRAT (17 décembre 2026). Tout ce que garde cet espace, et
+     ses documents dans R2, est effacé : d'abord marqué, puis effacé par
+     l'alarme dans la minute, qui recommence tant qu'il reste quelque chose. */
+  async effacerTout(ns) {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reglage (k TEXT PRIMARY KEY, v TEXT)");
+    this.sql.exec("INSERT OR REPLACE INTO reglage (k, v) VALUES ('entreprise', ?)", ns);
+    this.sql.exec("INSERT OR REPLACE INTO reglage (k, v) VALUES ('efface', ?)", String(Date.now()));
+    await this.ctx.storage.setAlarm(Date.now() + 1000);
+    return true;
+  }
   sante() {
     const n = this.sql.exec("SELECT count(*) AS n FROM fiche WHERE efface = 0").one();
     const t = this.sql.exec("SELECT coalesce(sum(length(b)), 0) AS t FROM morceau").one();
@@ -252,6 +262,28 @@ export class Espace extends DurableObject {
   }
   async alarm() {
     const t = Date.now();
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reglage (k TEXT PRIMARY KEY, v TEXT)");
+    if (this.sql.exec("SELECT 1 FROM reglage WHERE k = 'efface'").toArray().length) {
+      const ns = this.reglageEnt();
+      try {
+        if (ns && this.env.DOCS) {
+          for (const base of ["ent/" + ns + "/", "corbeille/" + ns + "/"]) {
+            let curseur;
+            do {
+              const L = await this.env.DOCS.list({ prefix: base, cursor: curseur });
+              const cles = L.objects.map(function (o) { return o.key; });
+              if (cles.length) await this.env.DOCS.delete(cles);
+              curseur = L.truncated ? L.cursor : undefined;
+            } while (curseur);
+          }
+        }
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+      } catch (e) {
+        await this.ctx.storage.setAlarm(Date.now() + 60000);
+      }
+      return;
+    }
     /* Une époque dépassée depuis plus de trente et un jours : effacée. */
     try {
       this.sql.exec("CREATE TABLE IF NOT EXISTS reglage (k TEXT PRIMARY KEY, v TEXT)");
@@ -327,8 +359,69 @@ export class Annuaire extends DurableObject {
     ajout("compte", "double_pas", "INTEGER NOT NULL DEFAULT 0");
     ajout("compte", "secours", "TEXT");
     ajout("compte", "ticket", "TEXT");
+    ajout("entreprise", "close", "INTEGER");
     /* La clé de récupération d'une entreprise : voir « le secours ». */
     s.exec("CREATE TABLE IF NOT EXISTS recuperation (entreprise TEXT PRIMARY KEY, rid TEXT NOT NULL UNIQUE, preuve TEXT NOT NULL, pub TEXT NOT NULL, priv TEXT NOT NULL, enveloppe TEXT NOT NULL, cree INTEGER NOT NULL)");
+    /* La séance d'une personne (17 décembre 2026) : un jeton tiré au hasard à
+       la connexion, gardé ici en empreinte, valable douze heures. Il dit QUI
+       agit ; la clé de l'entreprise dit seulement que l'appareil la tient. */
+    s.exec("CREATE TABLE IF NOT EXISTS seance (h TEXT PRIMARY KEY, email TEXT NOT NULL, fin INTEGER NOT NULL)");
+    /* Le journal des actions sensibles : voir « le journal ». */
+    s.exec("CREATE TABLE IF NOT EXISTS journal (entreprise TEXT NOT NULL, n INTEGER NOT NULL, quand INTEGER NOT NULL, qui TEXT NOT NULL, quoi TEXT NOT NULL, detail TEXT NOT NULL, avant TEXT NOT NULL, empreinte TEXT NOT NULL, PRIMARY KEY (entreprise, n))");
+    ctx.blockConcurrencyWhile(async () => {
+      if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + JOUR);
+    });
+  }
+  /* Chaque jour : les séances finies et les lignes du journal de plus d'un
+     an s'effacent. La chaîne reste vérifiable : chaque ligne garde
+     l'empreinte de celle qui la précédait. */
+  async alarm() {
+    const t = Date.now();
+    this.sql.exec("DELETE FROM seance WHERE fin < ?", t);
+    this.sql.exec("DELETE FROM journal WHERE quand < ?", t - 365 * JOUR);
+    this.sql.exec("DELETE FROM essai WHERE depuis < ?", t - JOUR);
+    await this.ctx.storage.setAlarm(t + JOUR);
+  }
+
+  /* LA SÉANCE D'UNE PERSONNE. */
+  async ouvrirSeancePersonne(email) {
+    const j = Array.from(crypto.getRandomValues(new Uint8Array(32))).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+    this.sql.exec("INSERT INTO seance (h, email, fin) VALUES (?, ?, ?)", await empreinte(j), email, Date.now() + 12 * 3600 * 1000);
+    return j;
+  }
+  async personne(jeton) {
+    if (!hex64(jeton)) return null;
+    const s = this.un("SELECT email FROM seance WHERE h = ? AND fin > ?", await empreinte(jeton), Date.now());
+    return s ? s.email : null;
+  }
+  async fermerSeancePersonne(jeton) {
+    if (hex64(jeton)) this.sql.exec("DELETE FROM seance WHERE h = ?", await empreinte(jeton));
+    return { ok: true };
+  }
+  role(email, entreprise) {
+    const a = this.un("SELECT role FROM acces WHERE email = ? AND entreprise = ? AND actif = 1", email, entreprise);
+    return a ? a.role : null;
+  }
+
+  /* LE JOURNAL (cahier des charges, section 7). Qui, quand, quoi ; jamais de
+     contenu RH ni de secret. Chaque ligne porte l'empreinte de la précédente
+     et la sienne : SHA-256 de « avant|quand|qui|quoi|détail ». Une ligne
+     modifiée ou retirée casse la chaîne, et la page du journal le dit. */
+  async noter(entreprise, qui, quoi, detail) {
+    const d = this.un("SELECT n, empreinte FROM journal WHERE entreprise = ? ORDER BY n DESC LIMIT 1", entreprise);
+    const n = d ? d.n + 1 : 1, avant = d ? d.empreinte : "debut", quand = Date.now();
+    qui = String(qui || "").slice(0, 200); quoi = String(quoi || "").slice(0, 80); detail = String(detail || "").slice(0, 300);
+    const e = await empreinte(avant + "|" + quand + "|" + qui + "|" + quoi + "|" + detail);
+    this.sql.exec("INSERT INTO journal (entreprise, n, quand, qui, quoi, detail, avant, empreinte) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", entreprise, n, quand, qui, quoi, detail, avant, e);
+    return true;
+  }
+  async noterPourCompte(email, quoi, detail) {
+    const L = this.sql.exec("SELECT entreprise FROM acces WHERE email = ? AND actif = 1", email).toArray();
+    for (const a of L) await this.noter(a.entreprise, email, quoi, detail);
+  }
+  lireJournal(entreprise, avantN) {
+    return this.sql.exec("SELECT n, quand, qui, quoi, detail, avant, empreinte FROM journal WHERE entreprise = ? AND n < ? ORDER BY n DESC LIMIT 300",
+      entreprise, avantN || 9e15).toArray();
   }
   /* Le renouvellement en cours, s'il n'a pas expiré. */
   rotationDe(e) {
@@ -353,7 +446,39 @@ export class Annuaire extends DurableObject {
     return { id: id };
   }
   entreprises() {
-    return this.sql.exec("SELECT e.id, e.nom, e.cree, (SELECT count(*) FROM acces a WHERE a.entreprise = e.id AND a.actif = 1) AS comptes FROM entreprise e ORDER BY e.nom").toArray();
+    return this.sql.exec("SELECT e.id, e.nom, e.cree, e.close, (SELECT count(*) FROM acces a WHERE a.entreprise = e.id AND a.actif = 1) AS comptes FROM entreprise e ORDER BY e.nom").toArray();
+  }
+  /* CLORE UNE ENTREPRISE, À LA FIN DU CONTRAT (cahier des charges, section 8).
+     D'un seul geste : plus aucun jeton, aucune enveloppe, aucune invitation,
+     aucune clé de récupération ; la clé de l'entreprise n'existe plus nulle
+     part sur le serveur (effacement cryptographique, immédiat). Les comptes
+     qui n'ouvraient que cette entreprise sont effacés. Les données, elles,
+     sont effacées par chaque espace dans la minute (effacerTout). */
+  async clore(id, nom) {
+    const e = this.un("SELECT * FROM entreprise WHERE id = ?", id);
+    if (!e) return { erreur: "inconnue" };
+    if (e.close) return { erreur: "deja" };
+    if (String(nom || "").trim() !== e.nom) return { erreur: "nom" };
+    const emails = this.sql.exec("SELECT email FROM acces WHERE entreprise = ?", id).toArray().map(function (x) { return x.email; });
+    let effaces = 0;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE entreprise SET actif = 0, close = ?, rotation = NULL WHERE id = ?", Date.now(), id);
+      this.sql.exec("DELETE FROM jeton WHERE entreprise = ?", id);
+      this.sql.exec("DELETE FROM acces WHERE entreprise = ?", id);
+      this.sql.exec("DELETE FROM invitation WHERE entreprise = ?", id);
+      this.sql.exec("DELETE FROM recuperation WHERE entreprise = ?", id);
+      for (const m of emails) {
+        const reste = this.un("SELECT 1 FROM acces WHERE email = ? UNION SELECT 1 FROM invitation WHERE email = ?", m, m);
+        if (!reste) {
+          this.sql.exec("DELETE FROM compte WHERE email = ?", m);
+          this.sql.exec("DELETE FROM seance WHERE email = ?", m);
+          this.sql.exec("DELETE FROM essai WHERE email = ?", m);
+          effaces++;
+        }
+      }
+    });
+    await this.noter(id, "administration", "entreprise close, fin du contrat", "clés et accès effacés ; " + effaces + " compte(s) effacé(s) ; données effacées dans la minute");
+    return { ok: true, epoque: e.epoque, comptes: effaces };
   }
   /* Ce qu'un jeton permet. « actif » : l'époque en cours, en lecture, et en
      écriture sauf pendant un renouvellement (« gele »). « attente » : le
@@ -383,7 +508,7 @@ export class Annuaire extends DurableObject {
   }
   /* Accepter : le compte se crée (ou, s'il existe, la preuve est vérifiée),
      l'accès s'ajoute, l'invitation disparaît. */
-  accepter(id, o) {
+  async accepter(id, o) {
     const iv = this.un("SELECT * FROM invitation WHERE id = ? AND expire > ?", id, Date.now());
     if (!iv) return { erreur: "invitation" };
     const c = this.un("SELECT * FROM compte WHERE email = ?", iv.email);
@@ -399,6 +524,7 @@ export class Annuaire extends DurableObject {
       this.sql.exec("DELETE FROM invitation WHERE id = ?", id);
     });
     this.essaiReussi(iv.email);
+    await this.noter(iv.entreprise, iv.email, "invitation acceptée", iv.role);
     return { ok: true };
   }
   /* Le sel d'un compte. Pour une adresse inconnue, un sel tiré de l'adresse,
@@ -431,18 +557,23 @@ export class Annuaire extends DurableObject {
   async connexion(email, verifH, code) {
     const c = this.un("SELECT * FROM compte WHERE email = ?", email);
     if (!this.essaiPermis(email)) return { erreur: "trop" };
-    if (!c || !egal(c.verif, verifH)) { this.essaiRate(email); return { erreur: "mot" }; }
+    if (!c || !egal(c.verif, verifH)) {
+      this.essaiRate(email);
+      if (c) await this.noterPourCompte(email, "connexion refusée", "mot de passe incorrect");
+      return { erreur: "mot" };
+    }
     const A = this.acces(email);
     if (c.double) {
       if (!code) return { erreur: "double" };
       const ok = await this.verifierCode(c, code);
-      if (!ok) { this.essaiRate(email); return { erreur: "code" }; }
+      if (!ok) { this.essaiRate(email); await this.noterPourCompte(email, "connexion refusée", "code incorrect"); return { erreur: "code" }; }
     } else if (A.some(function (a) { return ROLES_DOUBLE[a.role]; })) {
       this.essaiReussi(email);
       return { configurer: true, nom: c.nom };
     }
     this.essaiReussi(email);
-    return { nom: c.nom, acces: A, pub: c.pub || null, priv: c.priv || null, double: !!c.double };
+    await this.noterPourCompte(email, "connexion", /^[0-9]{6}$/.test(String(code || "")) ? "avec code" : (code ? "avec un code de secours" : ""));
+    return { nom: c.nom, acces: A, pub: c.pub || null, priv: c.priv || null, double: !!c.double, seance: await this.ouvrirSeancePersonne(email) };
   }
   /* Un code de l'application, ou un code de secours (consommé). */
   async verifierCode(c, code) {
@@ -476,7 +607,9 @@ export class Annuaire extends DurableObject {
     this.sql.exec("UPDATE compte SET double = ?, double_pas = ?, secours = ? WHERE email = ?",
       await scellerServeur(this.env, "double", secret), pas, JSON.stringify(H), email);
     this.essaiReussi(email);
-    return { secours: codes, nom: c.nom, acces: this.acces(email), pub: c.pub || null, priv: c.priv || null, double: true };
+    await this.noterPourCompte(email, "double authentification activée", "");
+    await this.noterPourCompte(email, "connexion", "avec code");
+    return { secours: codes, nom: c.nom, acces: this.acces(email), pub: c.pub || null, priv: c.priv || null, double: true, seance: await this.ouvrirSeancePersonne(email) };
   }
   /* Changer de mot de passe : la preuve ancienne, puis le nouveau sel, la
      nouvelle preuve et les enveloppes refaites par l'appareil. */
@@ -509,11 +642,15 @@ export class Annuaire extends DurableObject {
       this.sql.exec("UPDATE compte SET sel = ?, verif = ?, ticket = NULL WHERE email = ?", o.sel, o.verifH, email);
       /* La clé privée du compte, enveloppée de nouveau par l'appareil. */
       if (o.priv) this.sql.exec("UPDATE compte SET priv = ? WHERE email = ?", o.priv, email);
+      /* Les séances ouvertes avec l'ancien mot de passe se ferment. */
+      this.sql.exec("DELETE FROM seance WHERE email = ?", email);
       (o.enveloppes || []).forEach((x) => {
         this.sql.exec("UPDATE acces SET enveloppe = ? WHERE email = ? AND entreprise = ?", x.enveloppe, email, x.entreprise);
       });
     });
-    return { ok: true };
+    await this.noterPourCompte(email, "mot de passe changé", "les autres séances sont fermées");
+    /* Les autres séances sont fermées ; celle de cet appareil repart. */
+    return { ok: true, seance: await this.ouvrirSeancePersonne(email) };
   }
   equipe(entreprise) {
     const C = this.sql.exec("SELECT a.email, c.nom, a.role, a.cree, a.actif, (c.pub IS NOT NULL) AS cle FROM acces a JOIN compte c ON c.email = a.email WHERE a.entreprise = ? ORDER BY c.nom", entreprise).toArray();
@@ -558,7 +695,7 @@ export class Annuaire extends DurableObject {
      accès à d'autres entreprises, fermés par l'ancien mot de passe, sont
      suspendus (on l'y invitera de nouveau). La clé de récupération est
      remplacée par la nouvelle, fournie dans la même requête. */
-  recuperer(rid, preuveH, email, o) {
+  async recuperer(rid, preuveH, email, o) {
     const r = this.un("SELECT * FROM recuperation WHERE rid = ?", rid);
     if (!this.essaiPermis("recup:" + rid)) return { erreur: "trop" };
     if (!r || !egal(r.preuve, preuveH)) { this.essaiRate("recup:" + rid); return { erreur: "preuve" }; }
@@ -575,7 +712,9 @@ export class Annuaire extends DurableObject {
       this.sql.exec("INSERT OR REPLACE INTO recuperation (entreprise, rid, preuve, pub, priv, enveloppe, cree) VALUES (?, ?, ?, ?, ?, ?, ?)",
         r.entreprise, o.nouvelle.rid, o.nouvelle.preuveH, o.nouvelle.pub, o.nouvelle.priv, o.nouvelle.enveloppe, Date.now());
       this.sql.exec("DELETE FROM essai WHERE email IN (?, ?)", email, "recup:" + rid);
+      this.sql.exec("DELETE FROM seance WHERE email = ?", email);
     });
+    await this.noter(r.entreprise, email, "mot de passe réinitialisé", "avec la clé de récupération, remplacée aussitôt");
     return { ok: true, suspendus: suspendus };
   }
 
@@ -760,7 +899,12 @@ async function quiEstCe(request, env) {
    GET  /compte/recuperation/RID  la clé de récupération (enveloppes fermées)
    POST /compte/recuperation/RID  mot de passe oublié, avec la clé de récupération
    GET  /compte/recuperation      jeton commun : existe-t-elle ?
-   PUT  /compte/recuperation      jeton commun : en poser une nouvelle         */
+   PUT  /compte/recuperation      jeton commun : en poser une nouvelle
+   GET  /compte/journal           jeton commun : le journal (300 lignes, ?avant=N)
+   POST /compte/journal           jeton commun : { quoi, detail } une action notée
+   POST /compte/sortie            fermer la séance de la personne
+   Toutes les adresses à jeton demandent aussi « x-personne » : la séance d'un
+   gérant ou du cabinet de l'entreprise.                                      */
 async function comptes(request, env, chemin, url) {
   const A = annuaire(env), m = request.method;
   if (chemin === "sel" && m === "GET") {
@@ -851,6 +995,7 @@ async function comptes(request, env, chemin, url) {
     if (r.erreur) return refus(403, "mot", "mot de passe actuel incorrect");
     return repondre(r);
   }
+  if (chemin === "sortie" && m === "POST") return repondre(await A.fermerSeancePersonne(request.headers.get("x-personne") || ""));
   if (chemin === "cle" && m === "POST") {
     const o = await corpsJSON(request);
     const email = emailNet(o && o.email);
@@ -867,6 +1012,13 @@ async function comptes(request, env, chemin, url) {
   const q = await quiEstCe(request, env);
   if (q && q.perime) return refus(403, "cle-changee", "la clé de l'entreprise a changé : reconnectez-vous");
   if (!q || q.espace !== "commun") return refus(403, "jeton", "accès refusé");
+  /* QUI AGIT (17 décembre 2026). La clé de l'entreprise ne suffit plus pour
+     gérer l'équipe : il faut aussi la séance d'une personne qui est gérant ou
+     cabinet de cette entreprise. Une clé copiée, sans compte, ne permet ni
+     d'inviter, ni de retirer, ni de lire le journal. */
+  const qui = await A.personne(request.headers.get("x-personne") || "");
+  const role = qui ? await A.role(qui, q.entreprise) : null;
+  if (!qui || !ROLES_DOUBLE[role]) return refus(403, "personne", "reconnectez-vous : votre séance a expiré");
   /* Le renouvellement de la clé : voir l'annuaire, « la révocation ». */
   if (chemin === "rotation/fin" && m === "POST") {
     if (!q.attente) return refus(403, "jeton", "accès refusé");
@@ -882,11 +1034,16 @@ async function comptes(request, env, chemin, url) {
     });
     if (r.erreur === "incomplet") return refus(409, "incomplet", "il manque l'enveloppe de " + r.email);
     if (r.erreur) return refus(409, "expire", "le renouvellement a expiré : recommencez");
+    await A.noter(q.entreprise, qui, "clé de l'entreprise renouvelée",
+      (o.retirer.length ? "retiré : " + o.retirer.join(", ") : "sans retrait") + (o.sansCle.length ? " ; sans clé personnelle, accès suspendu : " + o.sansCle.join(", ") : ""));
     /* L'espace ancien : gardé trente et un jours, puis effacé. */
     await espaceDe(env, nsDe(q.entreprise, r.ancienne)).perimer(nsDe(q.entreprise, r.ancienne));
     return repondre({ ok: true });
   }
-  if (chemin === "rotation/annuler" && m === "POST") return repondre(await A.rotationAnnuler(q.entreprise));
+  if (chemin === "rotation/annuler" && m === "POST") {
+    await A.noter(q.entreprise, qui, "renouvellement de la clé annulé", "rien n'a changé");
+    return repondre(await A.rotationAnnuler(q.entreprise));
+  }
   if (q.attente) return refus(403, "jeton", "accès refusé");
   if (chemin === "rotation/debut" && m === "POST") {
     const o = await corpsJSON(request);
@@ -894,21 +1051,40 @@ async function comptes(request, env, chemin, url) {
     const r = await A.rotationDebut(q.entreprise, q.epoque, { commun: o.commun, parc: o.parc }, String(o.par || "").slice(0, 120));
     if (r.erreur === "en-cours") return refus(409, "en-cours", "un renouvellement de la clé est déjà en cours");
     if (r.erreur) return refus(409, r.erreur, "renouvellement impossible");
+    await A.noter(q.entreprise, qui, "renouvellement de la clé commencé", "");
     return repondre(r);
   }
   if (chemin === "equipe" && m === "GET") return repondre(await A.equipe(q.entreprise));
   if (chemin === "recuperation" && m === "GET") return repondre(await A.etatRecuperation(q.entreprise));
+  if (chemin === "journal" && m === "GET") {
+    const n = Number(url.searchParams.get("avant") || 0);
+    return repondre(await A.lireJournal(q.entreprise, n > 0 ? n : 0));
+  }
+  /* Une action faite dans l'application (la validation d'une fiche), notée
+     au nom de la personne de la séance. Le détail est un identifiant, jamais
+     un contenu. */
+  if (chemin === "journal" && m === "POST") {
+    const o = await corpsJSON(request);
+    const QUOI = { validation: "fiche de salarié validée", export: "export complet des données" };
+    if (!o || !QUOI[o.quoi] || (o.detail !== undefined && !/^[A-Za-z0-9 :._-]{0,80}$/.test(String(o.detail)))) return refus(400, "requete", "requête invalide");
+    await A.noter(q.entreprise, qui, QUOI[o.quoi], String(o.detail || ""));
+    return new Response(null, { status: 204 });
+  }
   if (q.gele) return refus(423, "rotation", "changement de clé en cours : réessayez dans quelques minutes");
   if (chemin === "recuperation" && m === "PUT") {
     const o = await corpsJSON(request);
     if (!o || !hex64(o.rid) || !hex64(o.preuve) || !pubOk(o.pub) || !b64ok(o.priv) || !enveloppeOk(o.enveloppe)) return refus(400, "requete", "requête invalide");
-    return repondre(await A.poserRecuperation(q.entreprise, { rid: o.rid, preuveH: await empreinte(o.preuve), pub: o.pub, priv: o.priv, enveloppe: o.enveloppe }));
+    const r = await A.poserRecuperation(q.entreprise, { rid: o.rid, preuveH: await empreinte(o.preuve), pub: o.pub, priv: o.priv, enveloppe: o.enveloppe });
+    await A.noter(q.entreprise, qui, "clé de récupération créée", "la précédente ne sert plus");
+    return repondre(r);
   }
   if (chemin === "inviter" && m === "POST") {
     const o = await corpsJSON(request);
     const email = emailNet(o && o.email);
     if (!o || !hex64(o.id) || !emailOk(email) || !nomOk(o.nom) || !ROLES[o.role] || !b64ok(o.enveloppe)) return refus(400, "requete", "requête invalide");
-    return repondre(await A.inviter(q.entreprise, { id: o.id, email: email, nom: o.nom.trim(), role: o.role, enveloppe: o.enveloppe }, String(o.par || "").slice(0, 120)));
+    const r = await A.inviter(q.entreprise, { id: o.id, email: email, nom: o.nom.trim(), role: o.role, enveloppe: o.enveloppe }, qui);
+    await A.noter(q.entreprise, qui, "invitation", email + " (" + o.role + ")");
+    return repondre(r);
   }
   if (chemin === "retirer" && m === "POST") {
     const o = await corpsJSON(request);
@@ -916,6 +1092,7 @@ async function comptes(request, env, chemin, url) {
     if (!emailOk(email)) return refus(400, "requete", "requête invalide");
     const r = await A.retirerAcces(q.entreprise, email);
     if (r.erreur) return refus(409, "rotation", "retirer une personne demande de renouveler la clé de l'entreprise");
+    await A.noter(q.entreprise, qui, "invitation annulée", email);
     return repondre(r);
   }
   return refus(404, "chemin", "adresse inconnue");
@@ -934,6 +1111,16 @@ async function admin(request, env, chemin) {
     return refus(403, "admin", "code d'administration incorrect");
   }
   if (chemin === "entreprises" && request.method === "GET") return repondre(await A.entreprises());
+  if (chemin === "clore" && request.method === "POST") {
+    const o = await corpsJSON(request);
+    if (!o || !/^[0-9a-f-]{36}$/.test(String(o.id || "")) || typeof o.nom !== "string") return refus(400, "requete", "requête invalide");
+    const r = await A.clore(o.id, o.nom);
+    if (r.erreur === "nom") return refus(409, "nom", "le nom tapé n'est pas exactement celui de l'entreprise");
+    if (r.erreur === "deja") return refus(409, "deja", "cette entreprise est déjà close");
+    if (r.erreur) return refus(404, "inconnue", "entreprise inconnue");
+    for (let e = 0; e <= r.epoque; e++) await espaceDe(env, nsDe(o.id, e)).effacerTout(nsDe(o.id, e));
+    return repondre({ ok: true, comptes: r.comptes });
+  }
   if (chemin === "entreprise" && request.method === "POST") {
     const o = await corpsJSON(request);
     if (!o || !nomOk(o.nom) || !hex64(o.commun) || !hex64(o.parc) || !Array.isArray(o.invitations) || o.invitations.length > 5) return refus(400, "requete", "requête invalide");
@@ -944,6 +1131,7 @@ async function admin(request, env, chemin) {
     }
     const r = await A.creerEntreprise({ nom: o.nom.trim(), commun: o.commun, parc: o.parc, invitations: o.invitations });
     if (r.erreur) return refus(409, "deja", "cette clé est déjà enregistrée");
+    await A.noter(r.id, "administration", "entreprise créée", o.invitations.map(function (iv) { return iv.email + " (" + iv.role + ")"; }).join(", "));
     return repondre(r);
   }
   return refus(404, "chemin", "adresse inconnue");
@@ -1084,7 +1272,7 @@ async function synchro(request, env, chemin) {
 async function fiches(request, env, chemin, url) {
   const m = request.method;
   const mr = /^resigne\/([0-9a-f]{24})$/.exec(chemin);
-  const publique = (chemin === "cle" && m === "GET") || (chemin === "depot" && m === "POST") || (mr && m === "GET");
+  const publique = (chemin === "cle" && m === "GET") || (chemin === "depot" && m === "POST") || (mr && m === "GET") || (chemin === "employeur" && m === "GET");
   let entreprise = null;
   /* Une adresse publique appelée depuis l'application, sans « ?e= » : le
      jeton dit l'entreprise (la page des fiches reçues relit la clé ainsi). */
@@ -1106,6 +1294,22 @@ async function fiches(request, env, chemin, url) {
   if (chemin === "cle" && m === "GET") {
     const pub = await E.lire("fiches:pub");
     return pub ? new Response(pub, { headers: JSONH }) : refus(404, "pas-de-cle", "le lien n'a pas encore été activé par l'entreprise");
+  }
+  /* CE QUE LA FICHE DIT DE L'EMPLOYEUR (17 décembre 2026). La page publique
+     des salariés montre le nom, l'adresse et le contact de leur employeur,
+     pour l'information sur leurs données personnelles. Ces quelques lignes
+     sont publiques par nature : elles sont gardées en clair. */
+  if (chemin === "employeur" && m === "GET") {
+    const v = await E.lire("fiches:employeur");
+    return v ? new Response(v, { headers: JSONH }) : refus(404, "employeur", "l'employeur n'a pas encore rempli ces lignes");
+  }
+  if (chemin === "employeur" && m === "PUT") {
+    const o = await corpsJSON(request, 4096);
+    const champ = function (v) { return typeof v === "string" && v.length <= 200; };
+    if (!o || !nomOk(o.nom, 160) || !champ(o.adresse || "") || !champ(o.representant || "") || !champ(o.contact || "")) return refus(400, "requete", "requête invalide");
+    const net = { nom: o.nom.trim(), adresse: String(o.adresse || "").trim(), representant: String(o.representant || "").trim(), contact: String(o.contact || "").trim() };
+    await E.ecrire("fiches:employeur", new TextEncoder().encode(JSON.stringify(net)).buffer, null);
+    return new Response(null, { status: 204 });
   }
   if (chemin === "depot" && m === "POST") {
     const code = request.headers.get("x-fiche-code") || "";

@@ -52,7 +52,7 @@
           return C.appel("POST", "/compte/cle", { email: CX.email, verif: CX.verif, pub: p.pub, priv: p.priv });
         }).catch(function () { /* reprise à la connexion suivante */ });
     return paire.then(function () {
-      var personne = { nom: r.nom, email: CX.email };
+      var personne = { nom: r.nom, email: CX.email, seance: r.seance };
       var A = r.acces || [];
       if (!A.length) { var e = new Error(); e.code = "aucune"; throw e; }
       if (A.length === 1) return entrer(A[0], CX.cleEnv, personne, cleprivee);

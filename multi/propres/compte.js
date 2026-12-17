@@ -282,6 +282,8 @@
 
   function appel(methode, chemin, corps, entetes) {
     var o = { method: methode, headers: entetes || {}, cache: "no-store" };
+    /* La séance de la personne (voir worker.js, « qui agit »). */
+    try { var sp = window.sessionStorage.getItem("seance-jeton"); if (sp && !o.headers["x-personne"]) o.headers["x-personne"] = sp; } catch (e) {}
     if (corps !== undefined) { o.body = JSON.stringify(corps); o.headers["content-type"] = "application/json"; }
     return window.fetch(chemin, o).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
@@ -332,6 +334,7 @@
            validations (voir flotte.js, « le nom de celui qui valide »). */
         ss.setItem("seance-nom", personne.nom || ""); ls.setItem("seance-nom", personne.nom || "");
         ss.setItem("seance-email", personne.email || "");
+        if (personne.seance) ss.setItem("seance-jeton", personne.seance);
         ls.setItem("multi-entreprise-nom", acces.entrepriseNom || "");
       } catch (e) {}
       /* Les documents de l'appareil fermés par une clé passée. Une panne ici
@@ -346,6 +349,11 @@
      « effacer », les données de l'entreprise quittent aussi l'appareil :
      stockage local et base des documents. */
   function sortir(effacer) {
+    var sp = null;
+    try { sp = window.sessionStorage.getItem("seance-jeton"); } catch (e) {}
+    /* La séance se ferme aussi sur le serveur ; sans réponse, elle finira
+       d'elle-même au bout de douze heures. */
+    if (sp) { try { window.fetch("/compte/sortie", { method: "POST", headers: { "x-personne": sp }, keepalive: true }); } catch (e) {} }
     try { window.sessionStorage.clear(); } catch (e) {}
     try { window.localStorage.removeItem("seance-role"); window.localStorage.removeItem("seance-battement"); window.localStorage.removeItem("seance-nom"); } catch (e) {}
     var fin = function () { window.location.replace("entrer.html"); };

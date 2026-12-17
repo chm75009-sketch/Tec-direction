@@ -14,7 +14,7 @@ const B = O.B;
   const csp = [], erreurs = [];
   p.on('console', m => { const t = m.text(); if (/Content Security Policy|Refused to/i.test(t)) csp.push(page + ' : ' + t.slice(0, 220)); });
   p.on('pageerror', e => erreurs.push(page + ' : ' + e.message.slice(0, 200)));
-  console.log('connexion ->', await O.login(p, 'g@essai.fr', 'motdepasse-gerant', 'ESSAI'));
+  { const rc = await O.login(p, 'g@essai.fr', 'motdepasse-gerant', 'ESSAI'); console.log('connexion ->', rc); if (rc !== 'entré') throw new Error('connexion impossible : ' + rc); }
   const r = await p.goto(B + '/index.html');
   const h = r.headers();
   console.log('en-têtes ->', ['content-security-policy', 'x-frame-options', 'x-content-type-options', 'referrer-policy', 'strict-transport-security', 'permissions-policy'].map(k => k + (h[k] ? ' oui' : ' NON')).join(', '));

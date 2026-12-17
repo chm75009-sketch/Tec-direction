@@ -6,7 +6,7 @@ const O = require('./outils');
 (async () => {
   const b = await chromium.launch(); const c = await b.newContext(); const p = await c.newPage(); p.setDefaultTimeout(120000);
   const csp = []; p.on('console', m => { if (/Content Security Policy|Refused to/i.test(m.text())) csp.push(m.text().slice(0, 200)); });
-  console.log('connexion ->', await O.login(p, 'g@essai.fr', 'motdepasse-gerant', 'ESSAI'));
+  { const rc = await O.login(p, 'g@essai.fr', 'motdepasse-gerant', 'ESSAI'); console.log('connexion ->', rc); if (rc !== 'entré') throw new Error('connexion impossible : ' + rc); }
   await p.goto(O.B + '/audit.html'); await p.waitForTimeout(1500);
   const pdf = [...fs.readFileSync(process.env.LECTURE_PDF)], img = [...fs.readFileSync(process.env.LECTURE_IMAGE)];
   const r = await p.evaluate(async ([pdf, img]) => {
