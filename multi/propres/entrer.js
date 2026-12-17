@@ -27,8 +27,8 @@
     if (e && e.statut) return "Le serveur a refusé : " + (e.message || e.statut) + ".";
     return "Pas de connexion internet, ou le serveur ne répond pas. Réessayez.";
   }
-  function entrer(acces, cleEnv, personne) {
-    return C.ouvrirEnveloppe(cleEnv, acces.enveloppe).then(function (brut) {
+  function entrer(acces, cleEnv, personne, cleprivee) {
+    return C.ouvrirAcces(acces.enveloppe, cleEnv, cleprivee).then(function (brut) {
       return C.ouvrirSeance(acces, brut, personne);
     }).then(function () { window.location.replace(destination(acces.role)); });
   }
@@ -41,15 +41,24 @@
     dire("c-dit", "");
     $("c-ok").disabled = true;
     montrer("e-patiente");
-    var cleEnv = null;
+    var cleEnv = null, verif = "", cleprivee = null;
     C.sel(email).then(function (sel) { return C.deriver(mot, sel); }).then(function (d) {
-      cleEnv = d.cle;
+      cleEnv = d.cle; verif = d.verif;
       return C.appel("POST", "/compte/connexion", { email: email, verif: d.verif });
+    }).then(function (r) {
+      /* La paire de clés du compte : ouverte, ou créée si le compte n'en a
+         pas encore (comptes d'avant le 17 décembre 2026). */
+      var paire = r.priv ? C.ouvrirPrive(cleEnv, r.priv).then(function (k) { cleprivee = k; })
+        : C.genererPaire(cleEnv).then(function (p) {
+            cleprivee = p.cle;
+            return C.appel("POST", "/compte/cle", { email: email, verif: verif, pub: p.pub, priv: p.priv });
+          }).catch(function () { /* reprise à la connexion suivante */ });
+      return paire.then(function () { return r; });
     }).then(function (r) {
       var personne = { nom: r.nom, email: email };
       var A = r.acces || [];
       if (!A.length) { var e = new Error(); e.code = "aucune"; throw e; }
-      if (A.length === 1) return entrer(A[0], cleEnv, personne);
+      if (A.length === 1) return entrer(A[0], cleEnv, personne, cleprivee);
       montrer("e-choix");
       $("choix-liste").innerHTML = "";
       A.forEach(function (a) {
@@ -57,7 +66,7 @@
         b.type = "button"; b.className = "ent";
         b.textContent = a.entrepriseNom;
         var s = document.createElement("small"); s.textContent = ROLES[a.role] || a.role; b.appendChild(s);
-        b.addEventListener("click", function () { montrer("e-patiente"); entrer(a, cleEnv, personne).catch(function () { montrer("e-choix"); }); });
+        b.addEventListener("click", function () { montrer("e-patiente"); entrer(a, cleEnv, personne, cleprivee).catch(function () { montrer("e-choix"); }); });
         $("choix-liste").appendChild(b);
       });
     }).catch(function (e) {
@@ -70,7 +79,14 @@
 
   /* L'INVITATION */
   var m = /(?:^#|&)invit=([A-Za-z0-9_-]{20,})/.exec(window.location.hash);
-  if (!m) { montrer("e-connexion"); return; }
+  if (!m) {
+    montrer("e-connexion");
+    /* Renvoyé ici par le partage : la clé de l'entreprise a changé. */
+    if (/[?&]cle=changee(&|$)/.test(window.location.search)) {
+      dire("c-dit", "La clé de l'entreprise vient de changer. Reconnectez-vous : ce que vous aviez fait sur cet appareil repartira ensuite.");
+    }
+    return;
+  }
   var code = m[1], INV = null, IV = null;
   montrer("e-patiente");
   C.invitationDepuis(code).then(function (iv) {
@@ -109,7 +125,11 @@
     }).then(function (sel) {
       return C.deriver(mot, sel).then(function (x) { d = x; d.sel = sel; return C.envelopper(d.cle, brut); });
     }).then(function (env) {
-      return C.appel("POST", "/compte/invitation/" + IV.id, { sel: d.sel, verif: d.verif, enveloppe: env });
+      /* La paire de clés du compte. Pour un compte qui en a déjà une, le
+         serveur garde la sienne et ignore celle-ci. */
+      return C.genererPaire(d.cle).then(function (p) {
+        return C.appel("POST", "/compte/invitation/" + IV.id, { sel: d.sel, verif: d.verif, enveloppe: env, pub: p.pub, priv: p.priv });
+      });
     }).then(function () {
       /* Le code ne reste pas dans l'adresse ni dans l'historique. */
       try { window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}

@@ -23,14 +23,12 @@
     return appel("GET", "/compte/equipe").then(function (r) {
       var box = $("liste"); box.innerHTML = "";
       var moi = ""; try { moi = window.sessionStorage.getItem("seance-email") || ""; } catch (e) {}
-      r.comptes.filter(function (c) { return c.actif; }).forEach(function (c) {
+      var actifs = r.comptes.filter(function (c) { return c.actif; });
+      actifs.forEach(function (c) {
         var bt = null;
         if (c.email !== moi) {
           bt = document.createElement("button"); bt.type = "button"; bt.textContent = "Retirer";
-          bt.addEventListener("click", function () {
-            if (!window.confirm("Retirer l'accès de " + c.nom + " ? Cette personne ne pourra plus entrer dans l'entreprise.")) return;
-            appel("POST", "/compte/retirer", { email: c.email }).then(charger);
-          });
+          bt.addEventListener("click", function () { retirer(c, actifs, r.invitations.length); });
         }
         box.appendChild(ligne(c.nom, (ROLES[c.role] || c.role) + " · " + c.email + (c.email === moi ? " · vous" : ""), bt));
       });
@@ -46,6 +44,35 @@
     });
   }
 
+  /* RETIRER UNE PERSONNE (17 décembre 2026) : la clé de l'entreprise change,
+     voir rotation.js. On prévient avant, on montre l'avancement, et la page
+     se recharge à la fin pour repartir avec la nouvelle clé. */
+  function retirer(c, actifs, nbInvit) {
+    var sans = actifs.filter(function (x) { return x.email !== c.email && !x.cle; });
+    var txt = "Retirer l'accès de " + c.nom + " ?\n\nLa clé de l'entreprise va changer : tout ce qui est gardé en ligne sera rechiffré. " +
+      "Gardez cette page ouverte jusqu'au bout (quelques minutes). Pendant ce temps, les modifications des autres attendent et partiront ensuite." +
+      (nbInvit ? "\n\nLes invitations en attente seront annulées : il faudra les refaire." : "") +
+      (sans.length ? "\n\nAttention : " + sans.map(function (x) { return x.nom; }).join(", ") +
+        " ne s'est pas encore connecté depuis la mise en place des clés personnelles, et perdra aussi l'accès (il faudra l'inviter de nouveau)." : "");
+    if (!window.confirm(txt)) return;
+    $("liste").querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+    dire("r-dit", "Démarrage…");
+    window.Rotation.renouveler([c.email], function (m) { dire("r-dit", m); }).then(function (res) {
+      var msg = c.nom + " n'a plus accès. La clé de l'entreprise a changé." +
+        (res.sansCle.length ? " Sans accès aussi, faute de clé personnelle : " + res.sansCle.join(", ") + "." : "") +
+        (res.invitations ? " Les invitations en attente ont été annulées." : "");
+      try { window.sessionStorage.setItem("acces-message", msg); } catch (e) {}
+      window.location.reload();
+    }).catch(function (e) {
+      dire("r-dit", "Rien n'a changé : " + ((e && e.message) || "pas de réponse du serveur") + ". Réessayez.", true);
+      $("liste").querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+    });
+  }
+
+  try {
+    var msg = window.sessionStorage.getItem("acces-message");
+    if (msg) { window.sessionStorage.removeItem("acces-message"); dire("r-dit", msg); }
+  } catch (e) {}
   var b64 = null;
   try { b64 = window.sessionStorage.getItem("synchro-cle"); } catch (e) {}
   try { $("ent-nom").textContent = window.localStorage.getItem("multi-entreprise-nom") || ""; } catch (e) {}

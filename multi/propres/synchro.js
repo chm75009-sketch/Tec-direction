@@ -1092,6 +1092,15 @@
         ". Vos modifications restent sur cet appareil et repartiront plus tard. Prévenez le cabinet.", "erreur");
     } else if (e && e.code === "trop-gros") {
       bandeau(e.message, "erreur");
+    } else if (e && e.code === "rotation") {
+      /* La clé de l'entreprise est en train de changer (multi-clients,
+         17 décembre 2026) : les modifications restent ici et repartent. */
+      window.setTimeout(function () { synchroniser(false); }, 60000);
+    } else if (e && e.code === "cle-changee") {
+      /* La clé a changé : on se reconnecte pour recevoir la nouvelle. Les
+         modifications faites ici restent marquées et repartiront. */
+      var ici = String(window.location.pathname.split("/").pop() || "index.html") + window.location.search;
+      window.location.replace("entrer.html?cle=changee&vers=" + encodeURIComponent(ici));
     } else if (e && e.statut === 403) {
       bandeau("Le partage refuse cet appareil. Prévenez le cabinet.", "erreur");
     }

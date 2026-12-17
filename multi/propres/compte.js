@@ -72,6 +72,172 @@
     });
   }
   function jetonCommun(brut) { return sha(concat(octets("synchro-tec|"), brut)).then(hex); }
+  function jetonParc(brutParc) { return sha(concat(octets("synchro-parc|"), brutParc)).then(hex); }
+
+  /* LA PAIRE DE CLÉS DU COMPTE (17 décembre 2026, la révocation).
+
+     Chaque compte a une paire ECDH P-256. La clé publique est sur le
+     serveur ; la clé privée y est aussi, mais dans une enveloppe fermée par
+     le mot de passe. Quand la clé de l'entreprise change (une personne
+     retirée), l'appareil qui la change ferme la nouvelle clé pour la clé
+     publique de chaque personne restante, sans connaître leur mot de passe :
+     enveloppe « ecdh: » = clé publique éphémère (65 octets), vecteur (12),
+     puis la clé chiffrée par AES-GCM sous une clé tirée par HKDF-SHA256 du
+     secret partagé. */
+  var ECDH = { name: "ECDH", namedCurve: "P-256" };
+  var INFO_ENV = "enveloppe-entreprise|2026-12-17";
+  function genererPaire(cleMot) {
+    var paire;
+    return S.generateKey(ECDH, true, ["deriveBits"]).then(function (p) {
+      paire = p;
+      return Promise.all([S.exportKey("raw", p.publicKey), S.exportKey("pkcs8", p.privateKey)]);
+    }).then(function (x) {
+      return envelopper(cleMot, new Uint8Array(x[1])).then(function (priv) {
+        return { pub: enB64(x[0]), priv: priv, cle: paire.privateKey };
+      });
+    });
+  }
+  function ouvrirPrive(cleMot, privEnv) {
+    return ouvrirEnveloppe(cleMot, privEnv).then(function (pk) {
+      return S.importKey("pkcs8", pk, ECDH, false, ["deriveBits"]);
+    });
+  }
+  function cleDuSecret(bits, ephRaw) {
+    return S.importKey("raw", bits, { name: "HKDF" }, false, ["deriveKey"]).then(function (b) {
+      return S.deriveKey({ name: "HKDF", hash: "SHA-256", salt: ephRaw, info: octets(INFO_ENV) }, b, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    });
+  }
+  function envelopperPour(pubB64, brut) {
+    var eph, ephRaw;
+    return Promise.all([S.generateKey(ECDH, true, ["deriveBits"]), S.importKey("raw", deB64(pubB64), ECDH, false, [])]).then(function (r) {
+      eph = r[0];
+      return Promise.all([S.exportKey("raw", eph.publicKey), S.deriveBits({ name: "ECDH", public: r[1] }, eph.privateKey, 256)]);
+    }).then(function (r) {
+      ephRaw = new Uint8Array(r[0]);
+      return cleDuSecret(r[1], ephRaw);
+    }).then(function (k) {
+      var iv = hasard(12);
+      return S.encrypt({ name: "AES-GCM", iv: iv }, k, brut).then(function (c) {
+        return "ecdh:" + enB64(concat(concat(ephRaw, iv), new Uint8Array(c)));
+      });
+    });
+  }
+  function ouvrirPour(cleprivee, env) {
+    var t = deB64(String(env).slice(5)), ephRaw = t.slice(0, 65), iv = t.slice(65, 77);
+    return S.importKey("raw", ephRaw, ECDH, false, []).then(function (pub) {
+      return S.deriveBits({ name: "ECDH", public: pub }, cleprivee, 256);
+    }).then(function (bits) { return cleDuSecret(bits, ephRaw); }).then(function (k) {
+      return S.decrypt({ name: "AES-GCM", iv: iv }, k, t.slice(77));
+    }).then(function (b) { return new Uint8Array(b); });
+  }
+  /* L'enveloppe d'un accès, quelle que soit sa sorte. */
+  function ouvrirAcces(enveloppe, cleMot, cleprivee) {
+    if (String(enveloppe).indexOf("ecdh:") === 0) {
+      if (!cleprivee) return Promise.reject(new Error("clé du compte absente"));
+      return ouvrirPour(cleprivee, enveloppe);
+    }
+    return ouvrirEnveloppe(cleMot, enveloppe);
+  }
+
+  /* LES DOCUMENTS GARDÉS SUR L'APPAREIL, APRÈS UN CHANGEMENT DE CLÉ.
+
+     La base des documents (base-documents.js) chiffre chaque contenu avec une
+     clé tirée de celle de la séance. Quand la clé de l'entreprise change,
+     les documents déjà sur l'appareil restent fermés par l'ancienne. Le
+     trousseau (les clés des époques passées, gardé sur le serveur, chiffré
+     avec la clé en cours) permet de les rouvrir : chaque document est
+     déchiffré avec l'ancienne clé, rechiffré avec la nouvelle, vérifié, puis
+     réécrit à sa place. Rien n'est retiré ; un document qu'aucune clé
+     n'ouvre reste tel quel. Mêmes sel, information et format que
+     base-documents.js. */
+  var BASE = "jurisprudence-documents", MAGASIN = "documents";
+  function cleReposDe(brut) {
+    return S.importKey("raw", brut, { name: "HKDF" }, false, ["deriveKey"]).then(function (b) {
+      return S.deriveKey({ name: "HKDF", hash: "SHA-256", salt: octets("jurisprudence-documents|au-repos|2026-12-04"), info: octets("documents-au-repos") },
+        b, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    });
+  }
+  function ouvrirBase() {
+    return new Promise(function (ok) {
+      var neuve = false, r;
+      try { r = window.indexedDB.open(BASE); } catch (e) { ok(null); return; }
+      /* Une base qui n'existe pas encore n'est pas créée ici. */
+      r.onupgradeneeded = function () { neuve = true; try { r.transaction.abort(); } catch (e) {} };
+      r.onsuccess = function () { if (neuve) { r.result.close(); ok(null); } else ok(r.result); };
+      r.onerror = function () { ok(null); };
+    });
+  }
+  function enOctets(b) {
+    return b && b.arrayBuffer ? b.arrayBuffer().then(function (a) { return new Uint8Array(a); }) : Promise.resolve(null);
+  }
+  function rechiffrerLocal(brutActuel, anciens) {
+    if (!anciens || !anciens.length) return Promise.resolve(0);
+    var db, kNeuve, kAnciennes, faits = 0;
+    return ouvrirBase().then(function (d) {
+      db = d;
+      if (!db || !db.objectStoreNames.contains(MAGASIN)) return [];
+      return Promise.all([cleReposDe(brutActuel), Promise.all(anciens.map(cleReposDe))]).then(function (r) {
+        kNeuve = r[0]; kAnciennes = r[1];
+        return new Promise(function (ok) {
+          var g = db.transaction(MAGASIN, "readonly").objectStore(MAGASIN).getAll();
+          g.onsuccess = function () { ok(g.result || []); }; g.onerror = function () { ok([]); };
+        });
+      });
+    }).then(function (L) {
+      return L.filter(function (l) { return l && l.chiffre; }).reduce(function (avant, l) {
+        return avant.then(function () {
+          return enOctets(l.contenu).then(function (t) {
+            if (!t || t.length < 13) return;
+            var iv = t.slice(0, 12), c = t.slice(12);
+            return S.decrypt({ name: "AES-GCM", iv: iv }, kNeuve, c).then(function () { return null; }, function () {
+              return kAnciennes.reduce(function (p, k) {
+                return p.then(function (trouve) { return trouve || S.decrypt({ name: "AES-GCM", iv: iv }, k, c).then(function (x) { return new Uint8Array(x); }, function () { return null; }); });
+              }, Promise.resolve(null));
+            }).then(function (clair) {
+              if (!clair) return;
+              var iv2 = hasard(12);
+              return S.encrypt({ name: "AES-GCM", iv: iv2 }, kNeuve, clair).then(function (c2) {
+                return S.decrypt({ name: "AES-GCM", iv: iv2 }, kNeuve, c2).then(function (v) {
+                  var a = new Uint8Array(v);
+                  if (a.length !== clair.length) throw new Error("vérification");
+                  for (var i = 0; i < a.length; i++) if (a[i] !== clair[i]) throw new Error("vérification");
+                  var tout = new Uint8Array(12 + c2.byteLength); tout.set(iv2); tout.set(new Uint8Array(c2), 12);
+                  return new Promise(function (ok) {
+                    var tx = db.transaction(MAGASIN, "readwrite"), m = tx.objectStore(MAGASIN), g = m.get(l.id);
+                    g.onsuccess = function () {
+                      var r = g.result;
+                      /* Remplacée entre-temps : on n'y touche pas. */
+                      if (!r || r.date !== l.date || r.taille !== l.taille) { ok(); return; }
+                      r.contenu = new Blob([tout], { type: "application/octet-stream" });
+                      var p = m.put(r); p.onsuccess = function () { faits++; ok(); }; p.onerror = function () { ok(); };
+                    };
+                    g.onerror = function () { ok(); };
+                  });
+                });
+              });
+            });
+          }).catch(function () { /* laissé tel quel */ });
+        });
+      }, Promise.resolve());
+    }).then(function () { if (db) db.close(); return faits; }, function () { if (db) db.close(); return faits; });
+  }
+  /* Le trousseau d'un espace : la liste des clés passées, chiffrée avec la
+     clé en cours (même format que le partage : vecteur, puis chiffré). */
+  function lireTrousseau(brut, parc) {
+    return (parc ? jetonParc(brut) : jetonCommun(brut)).then(function (j) {
+      return window.fetch("/synchro/" + (parc ? "parc/" : "") + "trousseau", { headers: { "x-synchro-jeton": j }, cache: "no-store" });
+    }).then(function (r) {
+      if (r.status === 404) return [];
+      if (!r.ok) throw new Error("trousseau " + r.status);
+      return r.arrayBuffer().then(function (a) {
+        var u = new Uint8Array(a);
+        return cleAES(brut).then(function (k) { return S.decrypt({ name: "AES-GCM", iv: u.slice(0, 12) }, k, u.slice(12)); });
+      }).then(function (clair) {
+        var o = JSON.parse(new TextDecoder().decode(clair));
+        return (o && Array.isArray(o.cles) ? o.cles : []).map(deB64);
+      });
+    });
+  }
 
   function appel(methode, chemin, corps, entetes) {
     var o = { method: methode, headers: entetes || {}, cache: "no-store" };
@@ -126,13 +292,20 @@
         ss.setItem("seance-email", personne.email || "");
         ls.setItem("multi-entreprise-nom", acces.entrepriseNom || "");
       } catch (e) {}
+      /* Les documents de l'appareil fermés par une clé passée. Une panne ici
+         n'empêche pas d'entrer : ils seront repris à la connexion suivante. */
+      return lireTrousseau(brut, acces.role === "parc").then(function (anciens) {
+        return rechiffrerLocal(brut, anciens);
+      }).catch(function () { return 0; });
     });
   }
 
   window.Compte = {
     hex: hex, enB64: enB64, deB64: deB64, hasard: hasard, deriver: deriver, envelopper: envelopper,
     ouvrirEnveloppe: ouvrirEnveloppe, invitationDepuis: invitationDepuis, nouvelleInvitation: nouvelleInvitation,
-    cleParc: cleParc, empreintesJetons: empreintesJetons, jetonCommun: jetonCommun, appel: appel, ouvrirSeance: ouvrirSeance,
+    cleParc: cleParc, empreintesJetons: empreintesJetons, jetonCommun: jetonCommun, jetonParc: jetonParc, appel: appel, ouvrirSeance: ouvrirSeance,
+    genererPaire: genererPaire, ouvrirPrive: ouvrirPrive, envelopperPour: envelopperPour, ouvrirPour: ouvrirPour, ouvrirAcces: ouvrirAcces,
+    rechiffrerLocal: rechiffrerLocal, lireTrousseau: lireTrousseau, cleAES: cleAES,
     sel: function (email) { return appel("GET", "/compte/sel?email=" + encodeURIComponent(email)).then(function (j) { return j.sel; }); },
   };
 })(window);

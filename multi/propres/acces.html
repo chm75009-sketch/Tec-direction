@@ -11,7 +11,8 @@
   Le gérant et le cabinet invitent une personne (gérant, cabinet, chef de
   parc) ou lui retirent l'accès. L'invitation enferme la clé de l'entreprise
   (la clé du parc seulement, pour un chef de parc) dans une enveloppe fermée
-  par le code du lien.
+  par le code du lien. Retirer une personne change la clé de l'entreprise
+  (rotation.js).
 -->
 <link rel="stylesheet" href="style.css">
 <style>
@@ -48,6 +49,7 @@
   <div class="carte">
     <h2>Les personnes</h2>
     <div id="liste"><p class="dit">Chargement…</p></div>
+    <p class="dit" id="r-dit" hidden aria-live="polite"></p>
   </div>
 
   <form class="carte" id="f-inv">
@@ -70,6 +72,7 @@
   </form>
 </main>
 <script src="compte.js"></script>
+<script src="rotation.js"></script>
 <script src="acces.js"></script>
 </body>
 </html>
