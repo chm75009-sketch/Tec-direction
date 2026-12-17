@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revenir à une date passée</title>
+<meta name="robots" content="noindex, nofollow">
+<!--
+  REVENIR À UNE DATE PASSÉE (version multi-clients, 17 décembre 2026).
+
+  Le serveur garde une copie de l'état commun par jour (trente et un jours)
+  et par heure (deux jours). Cette page en ouvre une et remet ce qui manque
+  aujourd'hui : des salariés, des fiches, des véhicules, des lignes. Elle
+  n'enlève rien et ne remplace rien de ce qui existe, sauf une donnée d'un
+  seul bloc que l'on coche expressément. Les documents retirés se reprennent
+  dans la corbeille du serveur. L'état d'avant la remise est lui-même gardé
+  par le serveur : la remise peut se défaire.
+-->
+<link rel="stylesheet" href="style.css">
+<style>
+  body{background:#f7f8fa}
+  main.acc{max-width:720px;margin:0 auto;padding:16px 16px 48px}
+  .haut{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+  .haut a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid #d6dce5;border-radius:12px;background:#fff;color:#1F3864;text-decoration:none;font:600 20px system-ui}
+  .haut h1{margin:0;font:600 24px/1.2 Georgia,'Times New Roman',serif;color:#1F3864}
+  .carte{background:#fff;border:1px solid #e3e7ee;border-radius:16px;padding:18px;margin:0 0 16px}
+  .carte h2{margin:0 0 12px;font:700 16px system-ui;color:var(--texte)}
+  .carte select{width:100%;font-size:16px;min-height:46px;padding:9px 12px;border:1px solid #d6dce5;border-radius:10px;background:#fff}
+  .ligne{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #eef1f5;font:400 14px/1.4 system-ui}
+  .ligne:first-child{border-top:0}
+  .ligne input{width:22px;height:22px;margin:0;flex:none}
+  .ligne b{display:block;font:700 15px system-ui;color:var(--texte)}
+  .carte button{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:10px;background:#1F3864;color:#fff;font:600 15px system-ui;cursor:pointer}
+  .carte button:disabled{opacity:.6}
+  .dit{margin:10px 0 0;font:500 14px/1.45 system-ui;color:var(--texte-2)}
+  .dit.mal{color:#b42318;font-weight:600}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="acc">
+  <div class="haut"><a href="acces.html" aria-label="Retour">&larr;</a><h1>Revenir à une date passée</h1></div>
+  <div class="carte">
+    <h2>1. La copie</h2>
+    <select id="copies"><option>Chargement…</option></select>
+    <p class="dit">Rien n'est enlevé : seul ce qui manque aujourd'hui revient.</p>
+  </div>
+  <div class="carte">
+    <h2>2. Ce qui reviendrait</h2>
+    <div id="liste"><p class="dit">Choisissez une copie.</p></div>
+    <button type="button" id="remettre" hidden>Remettre ce qui est coché</button>
+    <p class="dit" id="dit" hidden aria-live="polite"></p>
+  </div>
+</main>
+<script src="compte.js"></script>
+<script src="base-documents.js"></script>
+<script src="restaurer.js"></script>
+</body>
+</html>

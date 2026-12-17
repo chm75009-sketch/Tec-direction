@@ -77,22 +77,29 @@ authentification comprise.
     npx wrangler@4 dev --port 8788 --ip 127.0.0.1
     SECRETS_ESSAI=/tmp/secrets.json node essais/parcours-complet.js   (puis les autres, dans l'ordre ci-dessus)
 
+## Fait aussi le 17 décembre 2026
+
+- Durées de conservation (référentiel CNIL du 2 avril 2026, mis à jour le
+  20 mai 2026, articles relus à la source) : `conservation.html` montre les
+  durées et ce qui les a dépassées (salariés partis depuis plus de cinq ans,
+  heures de plus d'un an, forfait en jours de plus de trois ans, tachygraphe
+  de plus d'un an, contraventions de plus de douze mois) et l'efface sur
+  confirmation, noté au journal.
+- Revenir à une date passée (`restaurer.html`) : d'après une copie du serveur,
+  ce qui manque aujourd'hui revient, rien n'est enlevé ; une donnée d'un seul
+  bloc ne se remplace que cochée ; les documents se reprennent dans la
+  corbeille.
+- Le contrôle URSSAF de T.E.C, son adresse réelle donnée en exemple et son nom
+  dans un modèle de lettre ne partent plus chez les autres entreprises
+  (`assembler.py`, « ce qui n'appartient qu'à T.E.C »).
+- Fin de séance après quinze minutes sans geste (choix de l'utilisatrice).
+
 ## Reste à faire
 
-1. Durées de conservation par catégorie de données : à décider avec
-   l'utilisatrice (catégories, durées, exceptions) avant d'écrire quoi que ce
-   soit qui efface.
-2. Restaurer l'état entier depuis une sauvegarde datée : l'outil n'existe pas
-   (seuls les documents se retrouvent depuis la corbeille). À décider.
-3. Le code commun de l'application contient encore des éléments propres à
-   T.E.C (le module du contrôle URSSAF avec son SIREN et sa référence, des
-   adresses à Argenteuil dans des modèles, des noms de salariés dans des
-   commentaires). Ils partiraient chez tous les clients : à nettoyer à la
-   source avant toute mise en service.
-4. Projet Cloudflare de test (l'utilisatrice le crée sur son compte :
+1. Projet Cloudflare de test (l'utilisatrice le crée sur son compte :
    répertoire racine `multi`, construction `python3 assembler.py`, secrets
    POIVRE et ADMIN_CODE, compartiment R2 « multi-clients-documents » en zone
    UE), puis audit extérieur, puis bascule de T.E.C en parallèle.
-5. Points juridiques du cahier des charges, section 8 (qualification,
+2. Points juridiques du cahier des charges, section 8 (qualification,
    contrat de sous-traitance, registre, analyse d'impact) : à faire valider
    par un juriste.

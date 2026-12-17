@@ -1445,7 +1445,55 @@
     });
   }
 
+  /* REMETTRE UNE DONNÉE D'APRÈS UNE COPIE DU SERVEUR (multi-clients,
+     17 décembre 2026). Pour une donnée faite d'entrées (registre, fiches,
+     flotte...), seules les entrées absentes aujourd'hui sont ajoutées :
+     rien de ce qui existe n'est retiré ni remplacé. Renvoie le nombre
+     d'entrées ajoutées (ou qui le seraient, avec « essai »), ou null pour une
+     donnée d'un seul bloc, que la page traite à part. */
+  function ajouterManquants(k, copie, essai) {
+    if (!FUSION[k] || !partageable(k)) return null;
+    var actuel = analyser(ls.getItem(k));
+    var A = entreesDe(k, actuel === undefined ? null : actuel), C = entreesDe(k, copie);
+    if (!A || !C) return null;
+    var ajout = C.ordre.filter(function (id) { return !(id in A.m) && id.indexOf("c:") !== 0; });
+    if (essai || !ajout.length) return ajout.length;
+    var m = {}, ordre = A.ordre.slice();
+    Object.keys(A.m).forEach(function (id) { m[id] = A.m[id]; });
+    /* Les rubriques du registre absentes ici viennent de la copie. */
+    C.ordre.forEach(function (id) { if (id.indexOf("c:") === 0 && !(id in m)) { ordre.unshift(id); m[id] = C.m[id]; } });
+    ajout.forEach(function (id) { ordre.push(id); m[id] = C.m[id]; });
+    var g = FUSION[k], v;
+    if (g === "liste" || g === "rangee") v = ordre.map(function (id) { return m[id]; });
+    else if (g === "registre") v = registreDe(ordre, m);
+    else { v = {}; ordre.forEach(function (id) { v[id] = m[id]; }); }
+    ls.setItem(k, JSON.stringify(v));
+    return ajout.length;
+  }
+  function copiesDeLEtat() {
+    return preparer().then(function (pret) {
+      var E = pret && ESPACES.filter(function (x) { return x.nom === "commun"; })[0];
+      if (!E) throw new Error("le partage n'est pas ouvert sur cet appareil");
+      return appel(E, "GET", "sauvegardes").then(function (buf) {
+        return (lireJSON(buf) || []).filter(function (x) { return /^sauvegarde:etat:/.test(x.nom); })
+          .map(function (x) { return x.nom; }).sort().reverse();
+      });
+    });
+  }
+  function lireCopie(nom) {
+    return preparer().then(function (pret) {
+      var E = pret && ESPACES.filter(function (x) { return x.nom === "commun"; })[0];
+      if (!E) throw new Error("le partage n'est pas ouvert sur cet appareil");
+      return appel(E, "GET", nom).then(function (b) {
+        if (!b) throw new Error("copie introuvable");
+        return dechiffrer(E, b).then(function (c) { var e = lireJSON(c) || {}; e.cles = e.cles || {}; e.docs = e.docs || {}; return e; });
+      });
+    });
+  }
+
   window.Synchro = {
+    ajouterManquants: ajouterManquants, copiesDeLEtat: copiesDeLEtat, lireCopie: lireCopie,
+    partageable: function (k) { return partageable(k); },
     maintenant: function () { return synchroniser(false); },
     retrouverDocs: retrouverDocs,
     photosSansNom: photosSansNom,

@@ -1065,7 +1065,7 @@ async function comptes(request, env, chemin, url) {
      un contenu. */
   if (chemin === "journal" && m === "POST") {
     const o = await corpsJSON(request);
-    const QUOI = { validation: "fiche de salarié validée", export: "export complet des données", conservation: "données effacées en fin de durée de conservation" };
+    const QUOI = { validation: "fiche de salarié validée", export: "export complet des données", conservation: "données effacées en fin de durée de conservation", restauration: "données remises d'après une copie du serveur" };
     if (!o || !QUOI[o.quoi] || (o.detail !== undefined && !/^[A-Za-z0-9 :._-]{0,80}$/.test(String(o.detail)))) return refus(400, "requete", "requête invalide");
     await A.noter(q.entreprise, qui, QUOI[o.quoi], String(o.detail || ""));
     return new Response(null, { status: 204 });
