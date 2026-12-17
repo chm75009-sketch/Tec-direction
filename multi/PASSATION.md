@@ -40,7 +40,7 @@ bascule qu'après validation, en parallèle, sans rien effacer.
   cabinet), remplacée après chaque usage, suivie par le renouvellement.
 - Changement de mot de passe dans l'application (`mon-compte.html`),
   déconnexion, « déconnecter et effacer cet appareil », fin de séance après
-  trente minutes sans geste.
+  quinze minutes sans geste.
 - Séance de personne : gérer l'équipe demande la clé ET la séance d'un
   gérant ou du cabinet ; une clé copiée seule ne gère rien.
 - Politique de sécurité du contenu par empreintes (un script injecté ne

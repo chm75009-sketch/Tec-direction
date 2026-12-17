@@ -57,9 +57,9 @@ const B = O.B;
   console.log('mot d\'avant la récupération ->', await O.login(Z.p, 'g@essai.fr', 'nouveau-mot-1234', 'ESSAI'));
 
   // 5. Fin de séance après inactivité.
-  await Y.p.evaluate(() => localStorage.setItem('seance-geste', String(Date.now() - 31 * 60 * 1000)));
+  await Y.p.evaluate(() => localStorage.setItem('seance-geste', String(Date.now() - 16 * 60 * 1000)));
   await Y.p.goto(B + '/registre.html'); await Y.p.waitForTimeout(2000);
-  console.log('après 31 minutes sans geste ->', Y.p.url().replace(B, ''), '|', await Y.p.textContent('#c-dit').catch(() => ''));
+  console.log('après 16 minutes sans geste ->', Y.p.url().replace(B, ''), '|', await Y.p.textContent('#c-dit').catch(() => ''));
   console.log('clé encore dans la séance ?', await Y.p.evaluate(() => !!sessionStorage.getItem('synchro-cle')));
 
   // 6. Se déconnecter, puis se déconnecter en effaçant.

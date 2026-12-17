@@ -163,7 +163,7 @@
      encore parti en ligne repartira après la reconnexion. Le dernier geste
      est noté dans localStorage, pour qu'un onglet actif garde les autres
      ouverts. */
-  var DELAI = 30 * 60 * 1000;
+  var DELAI = 15 * 60 * 1000;   /* 15 minutes, choisi par l'utilisatrice le 17 décembre 2026 */
   var CLE_GESTE = "seance-geste";
   var dernierEcrit = 0;
   function geste() {
