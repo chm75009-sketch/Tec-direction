@@ -202,6 +202,51 @@ def demarquer():
     print("pages démarquées :", n, "| manifestes :", len(MARQUE["manifestes"]))
 
 
+# CE QUI N'APPARTIENT QU'À T.E.C DANS LE CODE COMMUN (17 décembre 2026).
+# Le contrôle URSSAF de T.E.C (son SIREN, sa référence, sa visite) est une
+# page de T.E.C : elle ne part pas, et les liens qui y mènent sont retirés.
+# L'adresse réelle de T.E.C, donnée en exemple, et le nom de T.E.C dans un
+# modèle de lettre sont remplacés. Chaque remplacement doit trouver son
+# texte une fois exactement.
+PAGES_TEC = {"controle-urssaf.html", "controle-urssaf.js"}
+RETOUCHES_TEC = [
+    ("gerer.html",
+     '      <a class="carte-urssaf" href="controle-urssaf.html" data-pour="types">\n'
+     '        <b>Contrôle URSSAF</b>\n'
+     '        <span>Se préparer, répondre, limiter les redressements. Visite le 17 novembre 2026.</span>\n'
+     '      </a>\n', ""),
+    ("barre.js", '    { page: "controle-urssaf.html", nom: "Contrôle URSSAF" },\n', ""),
+    ("recherche-rapide.js",
+     '    { nom: "Contrôle URSSAF", ou: "Contrôle URSSAF", page: "controle-urssaf.html",\n'
+     '      mots: "urssaf controle cotisations redressement inspecteur avis contradictoire charte deduction forfaitaire specifique dfs frais deplacement grand deplacement lettre observations recours commission amiable prescription mandataire exoneration reduction generale cotisation redresser inspection recouvrement controleur mise demeure" },\n', ""),
+    ("courriers-modeles-4.js", "au nom de SARL TEC.", "au nom de [DÉNOMINATION]."),
+    ("gerer.html", 'ph: "au siège de la société, 23 avenue du Château" }', 'ph: "au siège de la société, 1 rue de l\'Exemple" }'),
+    ("gerer.html", 'lieu: "quai de chargement, 23 avenue du Château, 95100 Argenteuil",', 'lieu: "quai de chargement, 1 rue de l\'Exemple, 69007 Lyon",'),
+    ("controler-duerp.js", "« Fait à 23 avenue du Château, 95100 Argenteuil »", "« Fait à 1 rue de l'Exemple, 69007 Lyon »"),
+    ("documents-produits.js", "« 23 avenue du Château, 95100 Argenteuil » donne « Argenteuil »", "« 1 rue de l'Exemple, 69007 Lyon » donne « Lyon »"),
+]
+
+
+def tec():
+    for nom in PAGES_TEC:
+        f = site / nom
+        if f.exists():
+            f.unlink()
+    for nom, avant, apres in RETOUCHES_TEC:
+        f = site / nom
+        t = f.read_text(encoding="utf-8")
+        if t.count(avant) != 1:
+            print("RETOUCHE IMPOSSIBLE dans", nom, ":", avant.strip()[:60])
+            sys.exit(1)
+        f.write_text(t.replace(avant, apres), encoding="utf-8")
+    reste = [f.name for f in site.glob("*.html") if 'href="controle-urssaf.html"' in f.read_text(encoding="utf-8")]
+    reste += [f.name for f in site.glob("*.js") if 'page: "controle-urssaf.html"' in f.read_text(encoding="utf-8")]
+    if reste:
+        print("LIEN VERS LE CONTRÔLE URSSAF DE T.E.C RESTÉ :", reste)
+        sys.exit(1)
+    print("propre à T.E.C : pages retirées", len(PAGES_TEC), "| retouches", len(RETOUCHES_TEC))
+
+
 def fiches():
     """Les fiches publiques : l'identité de T.E.C retirée, celle de
     l'employeur posée par fiche-employeur.js. Tout doit s'appliquer, et plus
@@ -323,6 +368,7 @@ def politique():
 
 copier()
 demarquer()
+tec()
 fiches()
 retoucher()
 poser()
