@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connexion</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1F3864">
+<!--
+  LA PORTE DE LA VERSION MULTI-CLIENTS (16 décembre 2026).
+
+  Chaque personne entre avec son adresse e-mail et son mot de passe. Le mot
+  de passe ne quitte pas l'appareil : voir compte.js. Une invitation arrive
+  par un lien qui porte, après le « # », le code de l'invitation ; le « # »
+  ne part jamais vers le serveur.
+-->
+<link rel="stylesheet" href="style.css">
+<style>
+  :root{--encre-p:#1F3864;--papier-p:#f7f8fa;--or:#8a6d3b;--or-clair:#f3ede1}
+  body{background:var(--papier-p)}
+  main.porte{max-width:440px;margin:0 auto;padding:40px 20px 48px}
+  .porte h1{font:600 30px/1.15 Georgia,'Times New Roman',serif;color:var(--encre-p);margin:0 0 6px}
+  .porte .sous{margin:0 0 24px;font:400 15px/1.5 system-ui;color:var(--texte-2)}
+  .carte{background:#fff;border:1px solid #e3e7ee;border-radius:16px;padding:20px}
+  .carte label{display:flex;flex-direction:column;gap:6px;margin:0 0 14px;font:600 13px/1.2 system-ui;color:var(--texte)}
+  .carte input,.carte select{font-size:16px;min-height:48px;padding:10px 12px;border:1px solid #d6dce5;border-radius:10px;background:#fff;color:var(--texte)}
+  .carte button{display:block;width:100%;min-height:50px;border:0;border-radius:10px;background:var(--encre-p);color:#fff;font:600 16px system-ui;cursor:pointer}
+  .carte button:disabled{opacity:.6}
+  .carte button.second{background:#fff;color:var(--encre-p);border:1px solid #d6dce5;margin-top:10px}
+  .dit{margin:12px 0 0;font:500 14px/1.45 system-ui;color:var(--texte-2)}
+  .dit.mal{color:#b42318;font-weight:600}
+  .ent{display:block;width:100%;text-align:left;margin:0 0 10px;padding:14px 16px;border:1px solid #d6dce5;border-radius:12px;background:#fff;font:600 16px system-ui;color:var(--encre-p);cursor:pointer}
+  .ent small{display:block;font:400 13px system-ui;color:var(--texte-2);margin-top:3px}
+  .note{margin:18px 0 0;font:400 13px/1.5 system-ui;color:var(--texte-3)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="porte">
+
+  <section id="e-connexion">
+    <h1>Connexion</h1>
+    <p class="sous">Entrez avec votre adresse e-mail et votre mot de passe.</p>
+    <form class="carte" id="f-connexion" autocomplete="on">
+      <label>Adresse e-mail<input id="c-email" type="email" autocomplete="username" required></label>
+      <label>Mot de passe<input id="c-mot" type="password" autocomplete="current-password" required></label>
+      <button type="submit" id="c-ok">Se connecter</button>
+      <p class="dit" id="c-dit" hidden></p>
+    </form>
+    <p class="note">Pas encore de compte ? Il s'ouvre par l'invitation reçue de votre entreprise.</p>
+  </section>
+
+  <section id="e-choix" hidden>
+    <h1>Quelle entreprise ?</h1>
+    <p class="sous" id="choix-sous">Votre compte ouvre plusieurs entreprises.</p>
+    <div id="choix-liste"></div>
+  </section>
+
+  <section id="e-invitation" hidden>
+    <h1>Invitation</h1>
+    <p class="sous" id="i-sous"></p>
+    <form class="carte" id="f-invitation">
+      <label>Adresse e-mail<input id="i-email" type="email" autocomplete="username" readonly></label>
+      <label id="i-l-mot">Choisissez votre mot de passe<input id="i-mot" type="password" autocomplete="new-password" minlength="10" required></label>
+      <label id="i-l-mot2">Retapez-le<input id="i-mot2" type="password" autocomplete="new-password" minlength="10" required></label>
+      <button type="submit" id="i-ok">Accepter l'invitation</button>
+      <p class="dit" id="i-dit" hidden></p>
+    </form>
+  </section>
+
+  <section id="e-patiente" hidden>
+    <h1>Ouverture…</h1>
+    <p class="sous">Quelques secondes : le mot de passe fabrique la clé sur cet appareil.</p>
+  </section>
+
+</main>
+<script src="compte.js"></script>
+<script src="entrer.js"></script>
+</body>
+</html>

@@ -1,0 +1,543 @@
+{
+ "source": "JURISPRUDENCE docs 13.118",
+ "pages": {
+  "agenda.html": {
+   "titres": [
+    "Agenda social"
+   ],
+   "marques": [
+    "Agenda social"
+   ],
+   "icones": [
+    "icons/icon-180.png"
+   ]
+  },
+  "audit-bdese.html": {
+   "titres": [
+    "Base de données"
+   ],
+   "marques": [
+    "Base de données"
+   ],
+   "icones": [
+    "icons/icon-bdese-180.png",
+    "icons/icon-bdese-180.png"
+   ]
+  },
+  "audit-cse.html": {
+   "titres": [
+    "Comité social"
+   ],
+   "marques": [],
+   "icones": [
+    "icons/icon-cse-180.png",
+    "icons/icon-cse-180.png"
+   ]
+  },
+  "audit-discipline.html": {
+   "titres": [
+    "Discipline"
+   ],
+   "marques": [
+    "Discipline"
+   ],
+   "icones": [
+    "icons/icon-discipline-180.png",
+    "icons/icon-discipline-180.png"
+   ]
+  },
+  "audit-nao.html": {
+   "titres": [
+    "Négociation annuelle"
+   ],
+   "marques": [
+    "Négociation annuelle"
+   ],
+   "icones": [
+    "icons/icon-nao-180.png",
+    "icons/icon-nao-180.png"
+   ]
+  },
+  "audit-pse.html": {
+   "titres": [
+    "Plan de sauvegarde"
+   ],
+   "marques": [],
+   "icones": [
+    "icons/icon-pse-180.png",
+    "icons/icon-pse-180.png"
+   ]
+  },
+  "audit-social.html": {
+   "titres": [
+    "Audit social"
+   ],
+   "marques": [
+    "Audit social"
+   ],
+   "icones": [
+    "icons/icon-social-180.png",
+    "icons/icon-social-180.png"
+   ]
+  },
+  "audit-sst.html": {
+   "titres": [
+    "Santé et sécurité"
+   ],
+   "marques": [
+    "Santé et sécurité"
+   ],
+   "icones": [
+    "icons/icon-sst-180.png",
+    "icons/icon-sst-180.png"
+   ]
+  },
+  "audit.html": {
+   "titres": [
+    "Motif économique"
+   ],
+   "marques": [],
+   "icones": [
+    "icons/icon-audit-180.png",
+    "icons/icon-audit-180.png"
+   ]
+  },
+  "auditer.html": {
+   "titres": [
+    "Audit - Jurisprudence"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "bdese.html": {
+   "titres": [
+    "Ma base de données"
+   ],
+   "marques": [
+    "Ma base de données"
+   ],
+   "icones": [
+    "icons/icon-bdese-180.png",
+    "icons/icon-bdese-180.png"
+   ]
+  },
+  "conformite-transport.html": {
+   "titres": [
+    "Suivi tachygraphe"
+   ],
+   "marques": [],
+   "icones": [
+    "icons/icon-discipline-180.png"
+   ]
+  },
+  "contrats-transport.html": {
+   "titres": [
+    "Contrats du transport"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "contraventions.html": {
+   "titres": [
+    "Avis de contravention"
+   ],
+   "marques": [
+    "Avis de contravention"
+   ],
+   "icones": []
+  },
+  "controle-urssaf.html": {
+   "titres": [
+    "Contrôle URSSAF"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "controler-affichages.html": {
+   "titres": [
+    "Affichages obligatoires"
+   ],
+   "marques": [
+    "Affichages obligatoires"
+   ],
+   "icones": []
+  },
+  "controler-bdese.html": {
+   "titres": [
+    "Contrôle de la base de données"
+   ],
+   "marques": [
+    "Contrôle de la base"
+   ],
+   "icones": []
+  },
+  "controler-cse.html": {
+   "titres": [
+    "Contrôle du comité"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "controler-discipline.html": {
+   "titres": [
+    "Contrôle discipline"
+   ],
+   "marques": [
+    "Contrôle discipline"
+   ],
+   "icones": [
+    "icons/icon-discipline-180.png",
+    "icons/icon-discipline-180.png"
+   ]
+  },
+  "controler-duerp.html": {
+   "titres": [
+    "Contrôle du document unique"
+   ],
+   "marques": [
+    "Contrôle"
+   ],
+   "icones": []
+  },
+  "controler-egalite.html": {
+   "titres": [
+    "Accord d'égalité"
+   ],
+   "marques": [
+    "Accord d'égalité"
+   ],
+   "icones": []
+  },
+  "controler-mutuelle.html": {
+   "titres": [
+    "Contrôle de la complémentaire santé"
+   ],
+   "marques": [
+    "Complémentaire santé"
+   ],
+   "icones": []
+  },
+  "controler-nao.html": {
+   "titres": [
+    "Procès-verbal NAO"
+   ],
+   "marques": [
+    "Procès-verbal NAO"
+   ],
+   "icones": []
+  },
+  "controler-ri.html": {
+   "titres": [
+    "Règlement intérieur"
+   ],
+   "marques": [
+    "Règlement intérieur"
+   ],
+   "icones": []
+  },
+  "controler.html": {
+   "titres": [
+    "Contrôler un document"
+   ],
+   "marques": [
+    "Contrôler un document"
+   ],
+   "icones": [
+    "icons/icon-180.png"
+   ]
+  },
+  "courrier-echeance.html": {
+   "titres": [
+    "Courrier d'échéance"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "courriers.html": {
+   "titres": [
+    "Courriers et e-mails"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "direction.html": {
+   "titres": [
+    "La direction"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "documents.html": {
+   "titres": [
+    "Modèles de documents"
+   ],
+   "marques": [
+    "Modèles de documents"
+   ],
+   "icones": [
+    "icons/icon-180.png"
+   ]
+  },
+  "duerp.html": {
+   "titres": [
+    "Document unique"
+   ],
+   "marques": [
+    "Document unique"
+   ],
+   "icones": []
+  },
+  "egalite.html": {
+   "titres": [
+    "Égalité professionnelle"
+   ],
+   "marques": [
+    "Égalité professionnelle"
+   ],
+   "icones": []
+  },
+  "equipe.html": {
+   "titres": [
+    "Équipe"
+   ],
+   "marques": [
+    "Équipe"
+   ],
+   "icones": [
+    "icons/icon-180.png",
+    "icons/icon-180.png"
+   ]
+  },
+  "flotte.html": {
+   "titres": [
+    "Flotte et conducteurs"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "forfait.html": {
+   "titres": [
+    "Forfait en jours"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "gerer.html": {
+   "titres": [
+    "Gérer - Jurisprudence"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "heures.html": {
+   "titres": [
+    "Décompte des heures"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "index.html": {
+   "titres": [
+    "Jurisprudence"
+   ],
+   "marques": [
+    "Jurisprudence <span>relations collectives</span>"
+   ],
+   "icones": []
+  },
+  "lettres.html": {
+   "titres": [
+    "Courriers"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "mes-documents.html": {
+   "titres": [
+    "Mes documents"
+   ],
+   "marques": [],
+   "icones": [
+    "icons/icon-180.png"
+   ]
+  },
+  "minima.html": {
+   "titres": [
+    "Minima conventionnels"
+   ],
+   "marques": [
+    "Minima conventionnels"
+   ],
+   "icones": []
+  },
+  "notes-service.html": {
+   "titres": [
+    "Notes de service"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-carburant.html": {
+   "titres": [
+    "Carburant"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-conformite.html": {
+   "titres": [
+    "Conformité du parc"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-controle.html": {
+   "titres": [
+    "Contrôle technique"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-depenses.html": {
+   "titres": [
+    "Coûts du parc"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-inspection.html": {
+   "titres": [
+    "Inspection d'un véhicule"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-maintenance.html": {
+   "titres": [
+    "Maintenance du parc"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-parametres.html": {
+   "titres": [
+    "Paramètres du parc"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-rapports.html": {
+   "titres": [
+    "Rapports du parc"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-sinistres.html": {
+   "titres": [
+    "Sinistres du parc"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parc-tableau.html": {
+   "titres": [
+    "Tableau de bord du parc"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "parcours.html": {
+   "titres": [
+    "Parcours guidés"
+   ],
+   "marques": [
+    "Parcours guidés"
+   ],
+   "icones": [
+    "icons/icon-180.png"
+   ]
+  },
+  "procedures.html": {
+   "titres": [
+    "Procédures disciplinaires"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "questions.html": {
+   "titres": [
+    "Mes 5 questions à poser"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "recherche.html": {
+   "titres": [
+    "Jurisprudence et textes",
+    "'+echap(o.titre)+\"",
+    "'+echap(titre)+\"",
+    "'+echap(titre)+\""
+   ],
+   "marques": [
+    "Jurisprudence et textes"
+   ],
+   "icones": [
+    "icons/icon-192.png",
+    "icons/icon-180.png"
+   ]
+  },
+  "registre.html": {
+   "titres": [
+    "Registre du personnel"
+   ],
+   "marques": [
+    "Registre du personnel"
+   ],
+   "icones": []
+  },
+  "remises.html": {
+   "titres": [
+    "Documents remis au personnel"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "salaries.html": {
+   "titres": [
+    "Salariés"
+   ],
+   "marques": [],
+   "icones": []
+  },
+  "sanctions.html": {
+   "titres": [
+    "Registre des sanctions"
+   ],
+   "marques": [
+    "Registre des sanctions"
+   ],
+   "icones": []
+  },
+  "visites.html": {
+   "titres": [
+    "Visites médicales"
+   ],
+   "marques": [
+    "Visites médicales"
+   ],
+   "icones": []
+  }
+ },
+ "manifestes": {
+  "manifest-audit-bdese.json": "{\n  \"name\": \"Audit : base de données (BDESE)\",\n  \"short_name\": \"Audit BDESE\",\n  \"description\": \"Établit le régime applicable à la base de données économiques, sociales et environnementales, puis en audite le contenu, la mise à disposition et les délais de consultation. Tout se calcule sur l'appareil.\",\n  \"lang\": \"fr\",\n  \"start_url\": \"audit-bdese.html\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f6f7f9\",\n  \"theme_color\": \"#3C4557\",\n  \"icons\": [\n    {\n      \"src\": \"icons/icon-bdese-192.png\",\n      \"sizes\": \"192x192\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    },\n    {\n      \"src\": \"icons/icon-bdese-512.png\",\n      \"sizes\": \"512x512\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    }\n  ]\n}",
+  "manifest-audit-cse.json": "{\n  \"name\": \"Audit : comité social et économique\",\n  \"short_name\": \"Audit CSE\",\n  \"description\": \"Vérifie le fonctionnement d'un comité social et économique point par point, contre les 368 articles du livre III et les arrêts publiés de la Cour de cassation. Tout se calcule sur l'appareil : rien n'est envoyé.\",\n  \"lang\": \"fr\",\n  \"start_url\": \"audit-cse.html\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f6f7f9\",\n  \"theme_color\": \"#1C5E36\",\n  \"icons\": [\n    { \"src\": \"icons/icon-cse-192.png\", \"sizes\": \"192x192\", \"type\": \"image/png\", \"purpose\": \"any\" },\n    { \"src\": \"icons/icon-cse-512.png\", \"sizes\": \"512x512\", \"type\": \"image/png\", \"purpose\": \"any\" }\n  ]\n}\n",
+  "manifest-audit-discipline.json": "{\n  \"name\": \"Audit : discipline et règlement intérieur\",\n  \"short_name\": \"Audit discipline\",\n  \"description\": \"Vérifie le règlement intérieur (contenu, contenu interdit, échelle des sanctions, formalités) et une sanction envisagée ou prononcée : prescription, convocation, entretien, délais, notification motivée, garanties de fond conventionnelles. Tout se calcule sur l'appareil : rien n'est envoyé.\",\n  \"lang\": \"fr\",\n  \"start_url\": \"audit-discipline.html\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f6f7f9\",\n  \"theme_color\": \"#14524F\",\n  \"icons\": [\n    {\n      \"src\": \"icons/icon-discipline-192.png\",\n      \"sizes\": \"192x192\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    },\n    {\n      \"src\": \"icons/icon-discipline-512.png\",\n      \"sizes\": \"512x512\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    }\n  ]\n}\n",
+  "manifest-audit-nao.json": "{\n  \"name\": \"Audit : négociation obligatoire (NAO)\",\n  \"short_name\": \"Audit NAO\",\n  \"description\": \"Vérifie les négociations obligatoires de l'entreprise : thèmes dus, périodicités, loyauté, issues et dépôts, exposition aux pénalités. Tout se calcule sur l'appareil : rien n'est envoyé.\",\n  \"lang\": \"fr\",\n  \"start_url\": \"audit-nao.html\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f6f7f9\",\n  \"theme_color\": \"#1F5E5A\",\n  \"icons\": [\n    {\n      \"src\": \"icons/icon-nao-192.png\",\n      \"sizes\": \"192x192\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    },\n    {\n      \"src\": \"icons/icon-nao-512.png\",\n      \"sizes\": \"512x512\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    }\n  ]\n}",
+  "manifest-audit-pse.json": "{\n  \"name\": \"Audit : plan de sauvegarde de l'emploi\",\n  \"short_name\": \"Audit PSE\",\n  \"description\": \"Vérifie un plan de sauvegarde de l'emploi point par point : contenu, chiffrage, accompagnement, voie et délais d'instruction. Tout se calcule sur l'appareil : rien n'est envoyé.\",\n  \"lang\": \"fr\",\n  \"start_url\": \"audit-pse.html\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f6f7f9\",\n  \"theme_color\": \"#8C3A12\",\n  \"icons\": [\n    {\n      \"src\": \"icons/icon-pse-192.png\",\n      \"sizes\": \"192x192\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    },\n    {\n      \"src\": \"icons/icon-pse-512.png\",\n      \"sizes\": \"512x512\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    }\n  ]\n}",
+  "manifest-audit-social.json": "{\n  \"name\": \"Audit social : obligations de l'employeur\",\n  \"short_name\": \"Audit social\",\n  \"description\": \"Le point complet des obligations sociales de l'employeur : la liste s'ouvre selon l'effectif et le secteur, le manquant reçoit un plan d'action avec modèles pré-remplis, l'existant est contrôlé point par point. Tout se calcule sur l'appareil : rien n'est envoyé.\",\n  \"lang\": \"fr\",\n  \"start_url\": \"audit-social.html\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f6f7f9\",\n  \"theme_color\": \"#5C2A54\",\n  \"icons\": [\n    {\n      \"src\": \"icons/icon-social-192.png\",\n      \"sizes\": \"192x192\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    },\n    {\n      \"src\": \"icons/icon-social-512.png\",\n      \"sizes\": \"512x512\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    }\n  ]\n}\n",
+  "manifest-audit-sst.json": "{\n  \"name\": \"Audit : santé, sécurité et conditions de travail (SST)\",\n  \"short_name\": \"Audit SST\",\n  \"description\": \"Vérifie les obligations de santé et de sécurité de l'employeur : document unique et ses suites, commission santé-sécurité, prévention du harcèlement, exposition aux sanctions. Tout se calcule sur l'appareil : rien n'est envoyé.\",\n  \"lang\": \"fr\",\n  \"start_url\": \"audit-sst.html\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f6f7f9\",\n  \"theme_color\": \"#4A2C6B\",\n  \"icons\": [\n    {\n      \"src\": \"icons/icon-sst-192.png\",\n      \"sizes\": \"192x192\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    },\n    {\n      \"src\": \"icons/icon-sst-512.png\",\n      \"sizes\": \"512x512\",\n      \"type\": \"image/png\",\n      \"purpose\": \"any\"\n    }\n  ]\n}\n",
+  "manifest-audit.json": "{\n  \"name\": \"Audit : licenciement économique\",\n  \"short_name\": \"Audit ÉCO\",\n  \"description\": \"Vérifie un dossier de licenciement pour motif économique point par point, contre le code du travail et les arrêts publiés de la Cour de cassation. Tout se calcule sur l'appareil : rien n'est envoyé.\",\n  \"lang\": \"fr\",\n  \"start_url\": \"audit.html\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f6f7f9\",\n  \"theme_color\": \"#1F3864\",\n  \"icons\": [\n    { \"src\": \"icons/icon-audit-192.png\", \"sizes\": \"192x192\", \"type\": \"image/png\", \"purpose\": \"any\" },\n    { \"src\": \"icons/icon-audit-512.png\", \"sizes\": \"512x512\", \"type\": \"image/png\", \"purpose\": \"any\" }\n  ]\n}\n",
+  "manifest.json": "{\n  \"name\": \"Jurisprudence, recherche Judilibre\",\n  \"short_name\": \"Jurisprudence\",\n  \"description\": \"Recherche jurisprudentielle en texte intégral dans la base ouverte Judilibre (Cour de cassation, cours d'appel, tribunaux judiciaires).\",\n  \"lang\": \"fr\",\n  \"version\": \"13.118\",\n  \"start_url\": \".\",\n  \"scope\": \".\",\n  \"display\": \"standalone\",\n  \"background_color\": \"#f4f6f9\",\n  \"theme_color\": \"#8b1e2d\",\n  \"icons\": [\n    { \"src\": \"icons/icon-192.png\", \"sizes\": \"192x192\", \"type\": \"image/png\" },\n    { \"src\": \"icons/icon-512.png\", \"sizes\": \"512x512\", \"type\": \"image/png\" }\n  ]\n}\n"
+ }
+}

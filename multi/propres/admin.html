@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administration</title>
+<meta name="robots" content="noindex, nofollow">
+<!--
+  CRÉER UNE ENTREPRISE CLIENTE (version multi-clients, 16 décembre 2026).
+
+  Avec le code d'administration (variable secrète ADMIN_CODE de Cloudflare).
+  La clé de la nouvelle entreprise naît ici, sur cet appareil ; elle part
+  seulement dans les enveloppes des invitations, fermées par leur code. Le
+  serveur ne la voit jamais.
+-->
+<link rel="stylesheet" href="style.css">
+<style>
+  body{background:#f7f8fa}
+  main.adm{max-width:560px;margin:0 auto;padding:16px 16px 48px}
+  .haut{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+  .haut a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid #d6dce5;border-radius:12px;background:#fff;color:#1F3864;text-decoration:none;font:600 20px system-ui}
+  .haut h1{margin:0;font:600 24px/1.2 Georgia,'Times New Roman',serif;color:#1F3864}
+  .carte{background:#fff;border:1px solid #e3e7ee;border-radius:16px;padding:18px;margin:0 0 16px}
+  .carte h2{margin:0 0 12px;font:700 16px system-ui;color:var(--texte)}
+  .carte label{display:flex;flex-direction:column;gap:6px;margin:0 0 12px;font:600 13px/1.2 system-ui;color:var(--texte)}
+  .carte input{font-size:16px;min-height:46px;padding:9px 12px;border:1px solid #d6dce5;border-radius:10px;background:#fff}
+  .carte button{min-height:48px;padding:8px 16px;border:0;border-radius:10px;background:#1F3864;color:#fff;font:600 15px system-ui;cursor:pointer}
+  .carte button:disabled{opacity:.6}
+  .gr{display:grid;grid-template-columns:1fr;gap:0 12px}
+  @media (min-width:520px){.gr{grid-template-columns:1fr 1fr}}
+  .dit{margin:10px 0 0;font:500 14px/1.45 system-ui;color:var(--texte-2)}
+  .dit.mal{color:#b42318;font-weight:600}
+  .lien{margin:0 0 14px;padding:12px;border:1px solid #c9d8ee;border-radius:12px;background:#f1f6fd}
+  .lien b{display:block;font:700 14px system-ui;margin:0 0 6px}
+  .lien input{width:100%;font:13px ui-monospace,monospace}
+  .lien button{margin-top:8px;min-height:40px}
+  .alerte{padding:12px 14px;border-radius:12px;background:#fdecea;color:#8a1c12;font:600 14px/1.45 system-ui;margin:0 0 14px}
+  .ent-l{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #eef1f5;font:500 15px system-ui}
+  .ent-l:first-child{border-top:0}
+  .ent-l small{color:var(--texte-2)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="adm">
+  <div class="haut"><a href="index.html" aria-label="Retour">&larr;</a><h1>Administration</h1></div>
+
+  <form class="carte" id="f-code">
+    <h2>Code d'administration</h2>
+    <label>Code<input id="a-code" type="password" autocomplete="off" required></label>
+    <button type="submit">Ouvrir</button>
+    <p class="dit" id="code-dit" hidden></p>
+  </form>
+
+  <div id="zone" hidden>
+    <form class="carte" id="f-ent">
+      <h2>Nouvelle entreprise cliente</h2>
+      <label>Nom de l'entreprise<input id="n-nom" type="text" required maxlength="120"></label>
+      <div class="gr">
+        <label>Gérant : prénom et nom<input id="g-nom" type="text" required maxlength="120"></label>
+        <label>Gérant : e-mail<input id="g-email" type="email" required></label>
+      </div>
+      <div class="gr">
+        <label>Cabinet : prénom et nom<input id="k-nom" type="text" maxlength="120"></label>
+        <label>Cabinet : e-mail<input id="k-email" type="email"></label>
+      </div>
+      <button type="submit" id="n-ok">Créer l'entreprise</button>
+      <p class="dit" id="n-dit" hidden></p>
+    </form>
+
+    <div class="carte" id="liens" hidden>
+      <h2>Les invitations</h2>
+      <p class="alerte">Copiez ces liens maintenant : ils ne s'afficheront plus. Chacun vaut 14 jours. Envoyez à chaque personne le sien.</p>
+      <div id="liens-liste"></div>
+    </div>
+
+    <div class="carte">
+      <h2>Les entreprises</h2>
+      <div id="ents"><p class="dit">Chargement…</p></div>
+    </div>
+  </div>
+</main>
+<script src="compte.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

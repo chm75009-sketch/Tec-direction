@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accès de l'équipe</title>
+<meta name="robots" content="noindex, nofollow">
+<!--
+  LES ACCÈS DE L'ÉQUIPE (version multi-clients, 16 décembre 2026).
+
+  Le gérant et le cabinet invitent une personne (gérant, cabinet, chef de
+  parc) ou lui retirent l'accès. L'invitation enferme la clé de l'entreprise
+  (la clé du parc seulement, pour un chef de parc) dans une enveloppe fermée
+  par le code du lien.
+-->
+<link rel="stylesheet" href="style.css">
+<style>
+  body{background:#f7f8fa}
+  main.acc{max-width:560px;margin:0 auto;padding:16px 16px 48px}
+  .haut{display:flex;align-items:center;gap:12px;margin:0 0 4px}
+  .haut a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid #d6dce5;border-radius:12px;background:#fff;color:#1F3864;text-decoration:none;font:600 20px system-ui}
+  .haut h1{margin:0;font:600 24px/1.2 Georgia,'Times New Roman',serif;color:#1F3864}
+  .ent{margin:0 0 18px 56px;font:500 13px system-ui;color:var(--texte-3)}
+  .carte{background:#fff;border:1px solid #e3e7ee;border-radius:16px;padding:18px;margin:0 0 16px}
+  .carte h2{margin:0 0 12px;font:700 16px system-ui;color:var(--texte)}
+  .carte label{display:flex;flex-direction:column;gap:6px;margin:0 0 12px;font:600 13px/1.2 system-ui;color:var(--texte)}
+  .carte input,.carte select{font-size:16px;min-height:46px;padding:9px 12px;border:1px solid #d6dce5;border-radius:10px;background:#fff}
+  .carte button{min-height:46px;padding:8px 16px;border:0;border-radius:10px;background:#1F3864;color:#fff;font:600 15px system-ui;cursor:pointer}
+  .p-l{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:12px 0;border-top:1px solid #eef1f5}
+  .p-l:first-child{border-top:0}
+  .p-l b{font:700 15px system-ui;color:var(--texte)}
+  .p-l small{display:block;font:400 13px/1.4 system-ui;color:var(--texte-2)}
+  .p-l button{min-height:40px;padding:6px 12px;background:#fff;color:#b42318;border:1px solid #f0c4be;font-size:14px}
+  .dit{margin:10px 0 0;font:500 14px/1.45 system-ui;color:var(--texte-2)}
+  .dit.mal{color:#b42318;font-weight:600}
+  .lien{margin:12px 0 0;padding:12px;border:1px solid #c9d8ee;border-radius:12px;background:#f1f6fd}
+  .lien b{display:block;font:700 14px system-ui;margin:0 0 6px}
+  .lien input{width:100%;font:13px ui-monospace,monospace}
+  .lien button{margin-top:8px;min-height:40px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="acc">
+  <div class="haut"><a href="index.html" aria-label="Retour">&larr;</a><h1>Accès de l'équipe</h1></div>
+  <p class="ent" id="ent-nom"></p>
+
+  <div class="carte">
+    <h2>Les personnes</h2>
+    <div id="liste"><p class="dit">Chargement…</p></div>
+  </div>
+
+  <form class="carte" id="f-inv">
+    <h2>Inviter une personne</h2>
+    <label>Prénom et nom<input id="v-nom" type="text" required maxlength="120"></label>
+    <label>E-mail<input id="v-email" type="email" required></label>
+    <label>Rôle<select id="v-role">
+      <option value="gerant">Gérant</option>
+      <option value="cabinet">Cabinet</option>
+      <option value="parc">Chef de parc (le parc seulement)</option>
+    </select></label>
+    <button type="submit" id="v-ok">Créer l'invitation</button>
+    <p class="dit" id="v-dit" hidden></p>
+    <div class="lien" id="v-lien" hidden>
+      <b id="v-lien-t"></b>
+      <input id="v-lien-i" readonly>
+      <button type="button" id="v-copier">Copier le lien</button>
+      <p class="dit">Ce lien ne s'affichera plus. Il vaut 14 jours.</p>
+    </div>
+  </form>
+</main>
+<script src="compte.js"></script>
+<script src="acces.js"></script>
+</body>
+</html>

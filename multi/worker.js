@@ -1,0 +1,652 @@
+/* LA VERSION MULTI-CLIENTS DE L'APPLICATION (16 décembre 2026).
+
+   Demande : une seule application en ligne pour tous les clients, où chaque
+   personne a son compte et son rôle, au lieu d'une copie par client avec des
+   mots de passe partagés.
+
+   CE QUI NE CHANGE PAS
+
+   Le partage reste celui du site de T.E.C (synchro.js, repris tel quel) : tout
+   est chiffré sur l'appareil avec la clé de l'entreprise, et ce serveur ne
+   garde que des blocs illisibles. Les 60 écrans ne bougent pas.
+
+   CE QUI CHANGE
+
+   - Chaque entreprise a son propre coffre (un Durable Object en Europe), au
+     lieu d'un seul coffre « tec ».
+   - Le serveur reconnaît l'entreprise au jeton que le partage envoie déjà :
+     le jeton se tire de la clé de l'entreprise, et l'annuaire garde son
+     empreinte. Le partage n'a donc rien à savoir de plus.
+   - Les personnes ont un compte : e-mail et mot de passe. Le mot de passe ne
+     quitte jamais l'appareil. Il en tire deux choses : une preuve, que le
+     serveur vérifie, et une clé qui ouvre l'enveloppe où dort la clé de
+     l'entreprise. Le serveur garde l'enveloppe, sans pouvoir l'ouvrir.
+   - On entre dans une entreprise par invitation : un lien, qui porte un code.
+     Le code ouvre une enveloppe provisoire ; à l'acceptation, la personne
+     choisit son mot de passe, et la clé passe dans sa propre enveloppe.
+   - Une entreprise se crée depuis admin.html, avec le code d'administration
+     (variable secrète ADMIN_CODE, posée dans Cloudflare, jamais dans ce dépôt).
+
+   LES RÔLES
+
+   gerant et cabinet reçoivent la clé de l'entreprise ; parc reçoit seulement
+   la clé du parc, tirée de celle de l'entreprise, comme sur le site de T.E.C.
+   Le rôle est écrit dans la séance (seance-role) : « tec » pour le gérant,
+   « lea » pour le cabinet, « parc » pour le chef de parc, les valeurs que
+   l'application connaît déjà.                                               */
+
+import { DurableObject } from "cloudflare:workers";
+
+const JSONH = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const BINH = { "content-type": "application/octet-stream", "cache-control": "no-store" };
+const JOUR = 24 * 3600 * 1000;
+const MORCEAU = 1000000;
+
+function repondre(o, statut) { return new Response(JSON.stringify(o), { status: statut || 200, headers: JSONH }); }
+function refus(statut, code, message) { return repondre({ erreur: code, message: message }, statut); }
+function egal(a, b) {
+  a = String(a || ""); b = String(b || "");
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function empreinte(texte) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(texte)));
+  return Array.from(new Uint8Array(h)).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+}
+/* LA PREUVE, REPASSÉE CÔTÉ SERVEUR (17 décembre 2026). Relecture
+   extérieure : si l'annuaire était volé, une empreinte rapide de la preuve
+   permettait d'essayer des mots de passe hors ligne. La preuve est donc
+   repassée dans PBKDF2 (100 000 tours, le maximum que Cloudflare permet),
+   avec le sel du compte et un secret propre au serveur, POIVRE, variable
+   secrète de Cloudflare qui ne s'écrit jamais dans ce dépôt. Sans POIVRE,
+   personne ne se connecte : on ne retombe jamais sur une protection faible. */
+async function preuveServeur(env, verifHex, selB64) {
+  if (!env.POIVRE || String(env.POIVRE).length < 32) throw new Error("POIVRE absent ou trop court");
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.POIVRE + "|" + verifHex), { name: "PBKDF2" }, false, ["deriveBits"]);
+  const sel = Uint8Array.from(atob(selB64), function (c) { return c.charCodeAt(0); });
+  const b = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: sel, iterations: 100000, hash: "SHA-256" }, k, 256);
+  return Array.from(new Uint8Array(b)).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+}
+function hex64(v) { return /^[0-9a-f]{64}$/.test(String(v || "")); }
+function b64ok(v, max) { return typeof v === "string" && v.length > 0 && v.length <= (max || 4096) && /^[A-Za-z0-9+/=]+$/.test(v); }
+function nomOk(v, max) { return typeof v === "string" && v.trim().length > 0 && v.length <= (max || 120); }
+function emailNet(v) { return String(v || "").trim().toLowerCase(); }
+function emailOk(v) { return /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(v); }
+const ROLES = { gerant: 1, cabinet: 1, parc: 1 };
+
+/* LE COFFRE D'UNE ENTREPRISE. Le même stockage que la réserve du site de
+   T.E.C : une fiche par clé, la valeur découpée en morceaux d'un million
+   d'octets. Un coffre par entreprise, en Europe. */
+export class Espace extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS fiche (cle TEXT PRIMARY KEY, md TEXT, fin INTEGER, efface INTEGER NOT NULL DEFAULT 0)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS morceau (cle TEXT NOT NULL, n INTEGER NOT NULL, b BLOB, PRIMARY KEY (cle, n))");
+    ctx.blockConcurrencyWhile(async () => {
+      if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + JOUR);
+    });
+  }
+  ecrire(cle, valeur, md, fin) {
+    const u = new Uint8Array(valeur);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle = ?", cle);
+      for (let i = 0, n = 0; i < u.length || n === 0; i += MORCEAU, n++) {
+        this.sql.exec("INSERT INTO morceau (cle, n, b) VALUES (?, ?, ?)", cle, n, u.slice(i, i + MORCEAU).buffer);
+      }
+      this.sql.exec("INSERT OR REPLACE INTO fiche (cle, md, fin, efface) VALUES (?, ?, ?, 0)", cle, JSON.stringify(md || null), fin || null);
+    });
+    return true;
+  }
+  lire(cle) {
+    const L = this.sql.exec("SELECT efface FROM fiche WHERE cle = ? AND (fin IS NULL OR fin > ?)", cle, Date.now()).toArray();
+    if (!L.length || L[0].efface) return null;
+    const M = this.sql.exec("SELECT b FROM morceau WHERE cle = ? ORDER BY n", cle).toArray();
+    let total = 0; M.forEach(function (x) { total += x.b ? x.b.byteLength : 0; });
+    const out = new Uint8Array(total); let o = 0;
+    M.forEach(function (x) { if (x.b) { out.set(new Uint8Array(x.b), o); o += x.b.byteLength; } });
+    return out.buffer;
+  }
+  existe(cle) {
+    return this.sql.exec("SELECT 1 FROM fiche WHERE cle = ? AND efface = 0 AND (fin IS NULL OR fin > ?)", cle, Date.now()).toArray().length > 0;
+  }
+  /* Retirer laisse une marque, pour qu'une vieille copie ne revienne pas. */
+  retirer(cle) {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle = ?", cle);
+      this.sql.exec("INSERT OR REPLACE INTO fiche (cle, md, fin, efface) VALUES (?, NULL, ?, 1)", cle, Date.now() + 31 * JOUR);
+    });
+    return true;
+  }
+  /* Avant de retirer : la valeur passe à la corbeille, trente jours. */
+  aLaCorbeille(cle, vers) {
+    const v = this.lire(cle);
+    if (v) this.ecrire(vers, v, { taille: v.byteLength, retire: new Date().toISOString() }, Date.now() + 30 * JOUR);
+    this.retirer(cle);
+    return true;
+  }
+  lister(prefixe) {
+    return this.sql.exec("SELECT cle, md FROM fiche WHERE cle >= ? AND cle < ? AND efface = 0 AND (fin IS NULL OR fin > ?) ORDER BY cle",
+      prefixe, prefixe + "\uffff", Date.now()).toArray().map(function (x) {
+      let md = null; try { md = JSON.parse(x.md); } catch (e) {}
+      return { name: x.cle, metadata: md };
+    });
+  }
+  /* LES SAUVEGARDES. Avant d'être remplacé, l'état commun est copié : une
+     copie par jour gardée trente et un jours, une par heure gardée deux jours.
+     Repris du site de T.E.C, après la perte du 4 décembre 2026. */
+  sauverEtat(prefixe, cle, heure) {
+    const cj = prefixe + "sauvegarde:etat:" + heure.slice(0, 10), ch = prefixe + "sauvegarde:etat:" + heure;
+    const dejaJ = this.existe(cj), dejaH = this.existe(ch);
+    if (dejaJ && dejaH) return false;
+    const avant = this.lire(cle);
+    if (!avant) return false;
+    const md = { taille: avant.byteLength, quand: new Date().toISOString() };
+    if (!dejaJ) this.ecrire(cj, avant, md, Date.now() + 31 * JOUR);
+    if (!dejaH) this.ecrire(ch, avant, md, Date.now() + 2 * JOUR);
+    return true;
+  }
+  /* L'entreprise de ce coffre, notée à la première écriture, pour que le
+     nettoyage du lendemain sache quelle corbeille regarder. */
+  noterEnt(ent) {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reglage (k TEXT PRIMARY KEY, v TEXT)");
+    this.sql.exec("INSERT OR REPLACE INTO reglage (k, v) VALUES ('entreprise', ?)", ent);
+    return true;
+  }
+  reglageEnt() {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reglage (k TEXT PRIMARY KEY, v TEXT)");
+    const L = this.sql.exec("SELECT v FROM reglage WHERE k = 'entreprise'").toArray();
+    return L.length ? L[0].v : null;
+  }
+  sante() {
+    const n = this.sql.exec("SELECT count(*) AS n FROM fiche WHERE efface = 0").one();
+    const t = this.sql.exec("SELECT coalesce(sum(length(b)), 0) AS t FROM morceau").one();
+    return { entrees: n.n, octets: t.t };
+  }
+  async alarm() {
+    const t = Date.now();
+    /* La corbeille des documents, dans R2 : trente jours, puis effacée. */
+    try {
+      const ent = this.reglageEnt();
+      if (ent && this.env.DOCS) {
+        let curseur;
+        do {
+          const L = await this.env.DOCS.list({ prefix: "corbeille/" + ent + "/", cursor: curseur, include: ["customMetadata"] });
+          const vieux = L.objects.filter(function (o) { return o.uploaded && t - o.uploaded.getTime() > 30 * JOUR; }).map(function (o) { return o.key; });
+          if (vieux.length) await this.env.DOCS.delete(vieux);
+          curseur = L.truncated ? L.cursor : undefined;
+        } while (curseur);
+      }
+    } catch (e) { /* on réessaiera demain */ }
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle IN (SELECT cle FROM fiche WHERE fin IS NOT NULL AND fin <= ?)", t);
+      this.sql.exec("DELETE FROM fiche WHERE fin IS NOT NULL AND fin <= ?", t);
+    });
+    await this.ctx.storage.setAlarm(Date.now() + JOUR);
+  }
+}
+
+/* L'ANNUAIRE. Un seul, en Europe : les entreprises, les comptes, les accès
+   de chaque compte aux entreprises, et les invitations en attente. Il ne
+   garde aucune clé lisible : des empreintes et des enveloppes fermées. */
+export class Annuaire extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    const s = this.sql = ctx.storage.sql;
+    s.exec("CREATE TABLE IF NOT EXISTS entreprise (id TEXT PRIMARY KEY, nom TEXT NOT NULL, cree INTEGER NOT NULL, actif INTEGER NOT NULL DEFAULT 1)");
+    s.exec("CREATE TABLE IF NOT EXISTS jeton (empreinte TEXT PRIMARY KEY, entreprise TEXT NOT NULL, espace TEXT NOT NULL)");
+    s.exec("CREATE TABLE IF NOT EXISTS compte (email TEXT PRIMARY KEY, nom TEXT NOT NULL, sel TEXT NOT NULL, verif TEXT NOT NULL, cree INTEGER NOT NULL)");
+    s.exec("CREATE TABLE IF NOT EXISTS acces (email TEXT NOT NULL, entreprise TEXT NOT NULL, role TEXT NOT NULL, enveloppe TEXT NOT NULL, cree INTEGER NOT NULL, actif INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (email, entreprise))");
+    s.exec("CREATE TABLE IF NOT EXISTS invitation (id TEXT PRIMARY KEY, entreprise TEXT NOT NULL, email TEXT NOT NULL, nom TEXT NOT NULL, role TEXT NOT NULL, enveloppe TEXT NOT NULL, expire INTEGER NOT NULL, par TEXT)");
+    s.exec("CREATE TABLE IF NOT EXISTS essai (email TEXT PRIMARY KEY, n INTEGER NOT NULL, depuis INTEGER NOT NULL)");
+  }
+  un(sql, ...a) { const L = this.sql.exec(sql, ...a).toArray(); return L.length ? L[0] : null; }
+
+  creerEntreprise(o) {
+    if (this.un("SELECT 1 FROM jeton WHERE empreinte IN (?, ?)", o.commun, o.parc)) return { erreur: "deja" };
+    const id = crypto.randomUUID();
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("INSERT INTO entreprise (id, nom, cree) VALUES (?, ?, ?)", id, o.nom, Date.now());
+      this.sql.exec("INSERT INTO jeton (empreinte, entreprise, espace) VALUES (?, ?, 'commun')", o.commun, id);
+      this.sql.exec("INSERT INTO jeton (empreinte, entreprise, espace) VALUES (?, ?, 'parc')", o.parc, id);
+      (o.invitations || []).forEach((iv) => {
+        this.sql.exec("INSERT INTO invitation (id, entreprise, email, nom, role, enveloppe, expire, par) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          iv.id, id, iv.email, iv.nom, iv.role, iv.enveloppe, Date.now() + 14 * JOUR, "admin");
+      });
+    });
+    return { id: id };
+  }
+  entreprises() {
+    return this.sql.exec("SELECT e.id, e.nom, e.cree, (SELECT count(*) FROM acces a WHERE a.entreprise = e.id AND a.actif = 1) AS comptes FROM entreprise e ORDER BY e.nom").toArray();
+  }
+  duJeton(emp) {
+    const j = this.un("SELECT j.entreprise, j.espace, e.actif FROM jeton j JOIN entreprise e ON e.id = j.entreprise WHERE j.empreinte = ?", emp);
+    return j && j.actif ? { entreprise: j.entreprise, espace: j.espace } : null;
+  }
+  inviter(entreprise, iv, par) {
+    this.sql.exec("INSERT OR REPLACE INTO invitation (id, entreprise, email, nom, role, enveloppe, expire, par) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      iv.id, entreprise, iv.email, iv.nom, iv.role, iv.enveloppe, Date.now() + 14 * JOUR, par || "");
+    return { ok: true };
+  }
+  invitation(id) {
+    const iv = this.un("SELECT i.*, e.nom AS entrepriseNom FROM invitation i JOIN entreprise e ON e.id = i.entreprise WHERE i.id = ? AND i.expire > ?", id, Date.now());
+    if (!iv) return null;
+    return { email: iv.email, nom: iv.nom, role: iv.role, enveloppe: iv.enveloppe, entreprise: iv.entreprise,
+      entrepriseNom: iv.entrepriseNom, compteExiste: !!this.un("SELECT 1 FROM compte WHERE email = ?", iv.email) };
+  }
+  /* Accepter : le compte se crée (ou, s'il existe, la preuve est vérifiée),
+     l'accès s'ajoute, l'invitation disparaît. */
+  accepter(id, o) {
+    const iv = this.un("SELECT * FROM invitation WHERE id = ? AND expire > ?", id, Date.now());
+    if (!iv) return { erreur: "invitation" };
+    const c = this.un("SELECT * FROM compte WHERE email = ?", iv.email);
+    if (c) {
+      if (!this.essaiPermis(iv.email)) return { erreur: "trop" };
+      if (!egal(c.verif, o.verifH)) { this.essaiRate(iv.email); return { erreur: "mot" }; }
+    }
+    this.ctx.storage.transactionSync(() => {
+      if (!c) this.sql.exec("INSERT INTO compte (email, nom, sel, verif, cree) VALUES (?, ?, ?, ?, ?)", iv.email, iv.nom, o.sel, o.verifH, Date.now());
+      this.sql.exec("INSERT OR REPLACE INTO acces (email, entreprise, role, enveloppe, cree, actif) VALUES (?, ?, ?, ?, ?, 1)",
+        iv.email, iv.entreprise, iv.role, o.enveloppe, Date.now());
+      this.sql.exec("DELETE FROM invitation WHERE id = ?", id);
+    });
+    this.essaiReussi(iv.email);
+    return { ok: true };
+  }
+  /* Le sel d'un compte. Pour une adresse inconnue, un sel tiré de l'adresse,
+     toujours le même : la réponse ne dit pas si le compte existe. */
+  async sel(email) {
+    const c = this.un("SELECT sel FROM compte WHERE email = ?", email);
+    if (c) return c.sel;
+    const h = await empreinte("sel-factice|" + email);
+    return btoa(String.fromCharCode.apply(null, h.slice(0, 32).match(/../g).map(function (x) { return parseInt(x, 16); })));
+  }
+  /* Dix essais manqués, et le compte attend un quart d'heure. */
+  essaiPermis(email) {
+    const e = this.un("SELECT n, depuis FROM essai WHERE email = ?", email);
+    return !e || e.n < 10 || Date.now() - e.depuis > 15 * 60 * 1000;
+  }
+  essaiRate(email) {
+    const e = this.un("SELECT n, depuis FROM essai WHERE email = ?", email);
+    if (!e || Date.now() - e.depuis > 15 * 60 * 1000) this.sql.exec("INSERT OR REPLACE INTO essai (email, n, depuis) VALUES (?, 1, ?)", email, Date.now());
+    else this.sql.exec("UPDATE essai SET n = n + 1 WHERE email = ?", email);
+  }
+  essaiReussi(email) { this.sql.exec("DELETE FROM essai WHERE email = ?", email); }
+  connexion(email, verifH) {
+    const c = this.un("SELECT * FROM compte WHERE email = ?", email);
+    if (!this.essaiPermis(email)) return { erreur: "trop" };
+    if (!c || !egal(c.verif, verifH)) { this.essaiRate(email); return { erreur: "mot" }; }
+    this.essaiReussi(email);
+    const A = this.sql.exec("SELECT a.entreprise, a.role, a.enveloppe, e.nom AS entrepriseNom FROM acces a JOIN entreprise e ON e.id = a.entreprise " +
+      "WHERE a.email = ? AND a.actif = 1 AND e.actif = 1 ORDER BY e.nom", email).toArray();
+    return { nom: c.nom, acces: A };
+  }
+  /* Changer de mot de passe : la preuve ancienne, puis le nouveau sel, la
+     nouvelle preuve et les enveloppes refaites par l'appareil. */
+  changerMot(email, ancienH, o) {
+    const c = this.un("SELECT * FROM compte WHERE email = ?", email);
+    if (!this.essaiPermis(email)) return { erreur: "trop" };
+    if (!c || !egal(c.verif, ancienH)) { this.essaiRate(email); return { erreur: "mot" }; }
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE compte SET sel = ?, verif = ? WHERE email = ?", o.sel, o.verifH, email);
+      (o.enveloppes || []).forEach((x) => {
+        this.sql.exec("UPDATE acces SET enveloppe = ? WHERE email = ? AND entreprise = ?", x.enveloppe, email, x.entreprise);
+      });
+    });
+    return { ok: true };
+  }
+  equipe(entreprise) {
+    const C = this.sql.exec("SELECT a.email, c.nom, a.role, a.cree, a.actif FROM acces a JOIN compte c ON c.email = a.email WHERE a.entreprise = ? ORDER BY c.nom", entreprise).toArray();
+    const I = this.sql.exec("SELECT id, email, nom, role, expire FROM invitation WHERE entreprise = ? AND expire > ? ORDER BY nom", entreprise, Date.now()).toArray()
+      .map(function (x) { return { email: x.email, nom: x.nom, role: x.role, expire: x.expire }; });
+    return { comptes: C, invitations: I };
+  }
+  /* Retirer l'accès d'une personne à une entreprise. Son enveloppe est
+     effacée : elle ne peut plus ouvrir la clé depuis ce serveur. */
+  retirerAcces(entreprise, email) {
+    this.sql.exec("UPDATE acces SET actif = 0, enveloppe = '' WHERE entreprise = ? AND email = ?", entreprise, email);
+    this.sql.exec("DELETE FROM invitation WHERE entreprise = ? AND email = ?", entreprise, email);
+    return { ok: true };
+  }
+}
+
+function zoneEU(ns) {
+  try { return ns.jurisdiction("eu"); }
+  catch (e) {
+    /* Seul le simulateur de Cloudflare, sur ordinateur, ignore les zones. */
+    if (!/not implemented|jurisdiction/i.test(String((e && e.message) || e))) throw e;
+    return ns;
+  }
+}
+function annuaire(env) { const ns = zoneEU(env.ANNUAIRE); return ns.get(ns.idFromName("annuaire")); }
+function espaceDe(env, entreprise) { const ns = zoneEU(env.ESPACE); return ns.get(ns.idFromName("ent:" + entreprise)); }
+
+/* LES DOCUMENTS ET LES PHOTOS, DANS R2 (16 décembre 2026). Demande : plus
+   de place, pour moins cher. Ce qui pèse (pièces de « Mes documents »,
+   fiches des salariés avec leurs photos) va dans le stockage R2 de
+   Cloudflare, en Europe, toujours chiffré par l'appareil. Le reste (l'état
+   de l'application, les sauvegardes) reste dans le coffre de l'entreprise.
+   Sans la liaison DOCS, tout reste dans le coffre : l'application marche
+   pareil, en plus cher. */
+function cleR2(ent, cle) { return "ent/" + ent + "/" + cle; }
+async function docLire(env, ent, cle) {
+  if (!env.DOCS) return espaceDe(env, ent).lire(cle);
+  const o = await env.DOCS.get(cleR2(ent, cle));
+  return o ? o.arrayBuffer() : null;
+}
+async function docEcrire(env, ent, cle, buf, md) {
+  if (!env.DOCS) return espaceDe(env, ent).ecrire(cle, buf, md);
+  const cm = {}; Object.keys(md || {}).forEach(function (k) { cm[k] = String(md[k]); });
+  await env.DOCS.put(cleR2(ent, cle), buf, { customMetadata: cm });
+  await espaceDe(env, ent).noterEnt(ent);
+  return true;
+}
+async function docCorbeille(env, ent, cle, vers) {
+  if (!env.DOCS) return espaceDe(env, ent).aLaCorbeille(cle, vers);
+  const o = await env.DOCS.get(cleR2(ent, cle));
+  if (o) {
+    await env.DOCS.put("corbeille/" + ent + "/" + vers, await o.arrayBuffer(),
+      { customMetadata: { taille: String(o.size), retire: new Date().toISOString() } });
+    await env.DOCS.delete(cleR2(ent, cle));
+  }
+  return true;
+}
+async function docCorbeilleLire(env, ent, vers) {
+  if (!env.DOCS) return espaceDe(env, ent).lire(vers);
+  const o = await env.DOCS.get("corbeille/" + ent + "/" + vers);
+  return o ? o.arrayBuffer() : null;
+}
+async function docLister(env, ent, prefixe, corbeille) {
+  if (!env.DOCS) return espaceDe(env, ent).lister(prefixe);
+  const base = (corbeille ? "corbeille/" : "ent/") + ent + "/";
+  const out = []; let curseur;
+  do {
+    const L = await env.DOCS.list({ prefix: base + prefixe, cursor: curseur, include: ["customMetadata"] });
+    L.objects.forEach(function (o) {
+      const md = Object.assign({}, o.customMetadata || {});
+      if (md.taille) md.taille = Number(md.taille);
+      out.push({ name: o.key.slice(base.length), metadata: md });
+    });
+    curseur = L.truncated ? L.cursor : undefined;
+  } while (curseur);
+  return out;
+}
+
+async function corpsJSON(request, max) {
+  const t = await request.text();
+  if (t.length > (max || 65536)) return null;
+  try { return JSON.parse(t); } catch (e) { return null; }
+}
+function memeOrigine(request) {
+  const o = request.headers.get("Origin") || "";
+  if (!o) return true;
+  try { return new URL(o).host === new URL(request.url).host; } catch (e) { return false; }
+}
+
+/* Le jeton du partage dit l'entreprise et l'espace (commun ou parc). */
+async function quiEstCe(request, env) {
+  const jeton = request.headers.get("x-synchro-jeton") || "";
+  if (!hex64(jeton)) return null;
+  return annuaire(env).duJeton(await empreinte(jeton));
+}
+
+/* LES COMPTES.
+   GET  /compte/sel?email=        le sel du compte (ou un sel factice)
+   POST /compte/connexion         { email, verif } -> nom, accès et enveloppes
+   GET  /compte/invitation/ID     l'invitation (enveloppe provisoire)
+   POST /compte/invitation/ID     { sel, verif, enveloppe } accepter
+   POST /compte/mot               { email, ancien, sel, verif, enveloppes }
+   POST /compte/inviter           jeton commun : { id, email, nom, role, enveloppe }
+   GET  /compte/equipe            jeton commun : les comptes et invitations
+   POST /compte/retirer           jeton commun : { email }                    */
+async function comptes(request, env, chemin, url) {
+  const A = annuaire(env), m = request.method;
+  if (chemin === "sel" && m === "GET") {
+    const email = emailNet(url.searchParams.get("email"));
+    if (!emailOk(email)) return refus(400, "email", "adresse e-mail invalide");
+    return repondre({ sel: await A.sel(email) });
+  }
+  if (chemin === "connexion" && m === "POST") {
+    const o = await corpsJSON(request);
+    const email = emailNet(o && o.email);
+    if (!o || !emailOk(email) || !hex64(o.verif)) return refus(400, "requete", "requête invalide");
+    const r = await A.connexion(email, await preuveServeur(env, o.verif, await A.sel(email)));
+    if (r.erreur === "trop") return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+    if (r.erreur) return refus(403, "mot", "adresse ou mot de passe incorrect");
+    return repondre(r);
+  }
+  const mi = /^invitation\/([0-9a-f]{64})$/.exec(chemin);
+  if (mi && m === "GET") {
+    const iv = await A.invitation(mi[1]);
+    return iv ? repondre(iv) : refus(404, "invitation", "invitation inconnue ou expirée");
+  }
+  if (mi && m === "POST") {
+    const o = await corpsJSON(request);
+    if (!o || !hex64(o.verif) || !b64ok(o.sel, 64) || !b64ok(o.enveloppe)) return refus(400, "requete", "requête invalide");
+    const r = await A.accepter(mi[1], { sel: o.sel, enveloppe: o.enveloppe, verifH: await preuveServeur(env, o.verif, o.sel) });
+    if (r.erreur === "invitation") return refus(404, "invitation", "invitation inconnue ou expirée");
+    if (r.erreur === "trop") return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+    if (r.erreur) return refus(403, "mot", "mot de passe incorrect");
+    return repondre(r);
+  }
+  if (chemin === "mot" && m === "POST") {
+    const o = await corpsJSON(request);
+    const email = emailNet(o && o.email);
+    if (!o || !emailOk(email) || !hex64(o.ancien) || !hex64(o.verif) || !b64ok(o.sel, 64) || !Array.isArray(o.enveloppes)) return refus(400, "requete", "requête invalide");
+    const r = await A.changerMot(email, await preuveServeur(env, o.ancien, await A.sel(email)), { sel: o.sel, enveloppes: o.enveloppes, verifH: await preuveServeur(env, o.verif, o.sel) });
+    if (r.erreur === "trop") return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+    if (r.erreur) return refus(403, "mot", "mot de passe actuel incorrect");
+    return repondre(r);
+  }
+  /* La suite demande le jeton commun : seuls le gérant et le cabinet, qui ont
+     la clé de l'entreprise, gèrent l'équipe. Le chef de parc n'a que le jeton
+     du parc. */
+  const q = await quiEstCe(request, env);
+  if (!q || q.espace !== "commun") return refus(403, "jeton", "accès refusé");
+  if (chemin === "inviter" && m === "POST") {
+    const o = await corpsJSON(request);
+    const email = emailNet(o && o.email);
+    if (!o || !hex64(o.id) || !emailOk(email) || !nomOk(o.nom) || !ROLES[o.role] || !b64ok(o.enveloppe)) return refus(400, "requete", "requête invalide");
+    return repondre(await A.inviter(q.entreprise, { id: o.id, email: email, nom: o.nom.trim(), role: o.role, enveloppe: o.enveloppe }, String(o.par || "").slice(0, 120)));
+  }
+  if (chemin === "equipe" && m === "GET") return repondre(await A.equipe(q.entreprise));
+  if (chemin === "retirer" && m === "POST") {
+    const o = await corpsJSON(request);
+    const email = emailNet(o && o.email);
+    if (!emailOk(email)) return refus(400, "requete", "requête invalide");
+    return repondre(await A.retirerAcces(q.entreprise, email));
+  }
+  return refus(404, "chemin", "adresse inconnue");
+}
+
+/* L'ADMINISTRATION : créer une entreprise cliente, voir la liste. Le code
+   d'administration est la variable secrète ADMIN_CODE ; sans elle, rien. */
+async function admin(request, env, chemin) {
+  const code = request.headers.get("x-admin") || "";
+  if (!env.ADMIN_CODE || !code || !egal(await empreinte(code), await empreinte(env.ADMIN_CODE))) return refus(403, "admin", "code d'administration incorrect");
+  const A = annuaire(env);
+  if (chemin === "entreprises" && request.method === "GET") return repondre(await A.entreprises());
+  if (chemin === "entreprise" && request.method === "POST") {
+    const o = await corpsJSON(request);
+    if (!o || !nomOk(o.nom) || !hex64(o.commun) || !hex64(o.parc) || !Array.isArray(o.invitations) || o.invitations.length > 5) return refus(400, "requete", "requête invalide");
+    for (const iv of o.invitations) {
+      iv.email = emailNet(iv.email);
+      if (!hex64(iv.id) || !emailOk(iv.email) || !nomOk(iv.nom) || !ROLES[iv.role] || !b64ok(iv.enveloppe)) return refus(400, "requete", "invitation invalide");
+      iv.nom = iv.nom.trim();
+    }
+    const r = await A.creerEntreprise({ nom: o.nom.trim(), commun: o.commun, parc: o.parc, invitations: o.invitations });
+    if (r.erreur) return refus(409, "deja", "cette clé est déjà enregistrée");
+    return repondre(r);
+  }
+  return refus(404, "chemin", "adresse inconnue");
+}
+
+function heureParis(d) {
+  const f = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+  const p = {}; f.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+  return p.year + "-" + p.month + "-" + p.day + "T" + p.hour;
+}
+
+/* LE PARTAGE, même protocole que sur le site de T.E.C : /synchro/etat,
+   /synchro/doc/ID, /synchro/sauvegardes, et les mêmes sous /synchro/parc/. */
+async function synchro(request, env, chemin) {
+  let parc = false;
+  if (chemin.indexOf("parc/") === 0) { chemin = chemin.slice(5); parc = true; }
+  const q = await quiEstCe(request, env);
+  if (!q || (q.espace === "parc") !== parc) return refus(403, "jeton", "accès refusé");
+  const E = espaceDe(env, q.entreprise), prefixe = parc ? "synchro:parc:" : "synchro:";
+  const m = request.method;
+  if (chemin === "sauvegardes" && m === "GET") {
+    const S = await E.lister(prefixe + "sauvegarde:"), C = await docLister(env, q.entreprise, prefixe + "corbeille:", true);
+    return repondre(S.concat(C).map(function (k) { return { nom: k.name.slice(prefixe.length), info: k.metadata || {} }; }));
+  }
+  const ms = /^(sauvegarde:etat:[0-9T:-]+|corbeille:doc:[0-9a-f]{32})$/.exec(chemin);
+  if (ms && m === "GET") {
+    const v = ms[1].indexOf("corbeille:") === 0 ? await docCorbeilleLire(env, q.entreprise, prefixe + ms[1]) : await E.lire(prefixe + ms[1]);
+    return v ? new Response(v, { headers: BINH }) : new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  let cle;
+  if (chemin === "etat") cle = prefixe + "etat";
+  else {
+    const md = /^doc\/([0-9a-f]{32})$/.exec(chemin);
+    if (!md) return refus(404, "chemin", "adresse inconnue");
+    cle = prefixe + "doc:" + md[1];
+  }
+  const estEtat = /etat$/.test(cle);
+  if (m === "GET") {
+    const v = estEtat ? await E.lire(cle) : await docLire(env, q.entreprise, cle);
+    return v ? new Response(v, { headers: BINH }) : new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  if (m === "PUT") {
+    const corps = await request.arrayBuffer();
+    if (corps.byteLength > 25 * 1024 * 1024) return refus(413, "plein", "fichier trop lourd pour l'espace de partage (25 Mo au plus)");
+    const md = { taille: corps.byteLength, quand: new Date().toISOString() };
+    if (estEtat) { await E.sauverEtat(prefixe, cle, heureParis(new Date())); await E.ecrire(cle, corps, md); }
+    else await docEcrire(env, q.entreprise, cle, corps, md);
+    return new Response(null, { status: 204 });
+  }
+  if (m === "DELETE" && !estEtat) {
+    await docCorbeille(env, q.entreprise, cle, prefixe + "corbeille:" + cle.slice(prefixe.length));
+    return new Response(null, { status: 204 });
+  }
+  return refus(405, "methode", "méthode refusée");
+}
+
+/* LES FICHES DES SALARIÉS, même protocole que sur le site de T.E.C. Les
+   adresses publiques (la clé, le dépôt, la fiche à signer de nouveau)
+   portent l'entreprise dans l'adresse : ?e=IDENTIFIANT. Les autres se
+   reconnaissent au jeton commun. */
+async function fiches(request, env, chemin, url) {
+  const m = request.method;
+  const mr = /^resigne\/([0-9a-f]{24})$/.exec(chemin);
+  const publique = (chemin === "cle" && m === "GET") || (chemin === "depot" && m === "POST") || (mr && m === "GET");
+  let entreprise = null;
+  /* Une adresse publique appelée depuis l'application, sans « ?e= » : le
+     jeton dit l'entreprise (la page des fiches reçues relit la clé ainsi). */
+  if (publique && !url.searchParams.get("e")) {
+    const q = await quiEstCe(request, env);
+    if (q && q.espace === "commun") entreprise = q.entreprise;
+  }
+  if (entreprise) { /* reconnue au jeton */ }
+  else if (publique) {
+    entreprise = String(url.searchParams.get("e") || "");
+    if (!/^[0-9a-f-]{36}$/.test(entreprise)) return refus(400, "entreprise", "lien incomplet : l'entreprise manque");
+  } else {
+    const q = await quiEstCe(request, env);
+    if (!q || q.espace !== "commun") return refus(403, "jeton", "accès refusé");
+    entreprise = q.entreprise;
+  }
+  const E = espaceDe(env, entreprise);
+  if (chemin === "cle" && m === "GET") {
+    const pub = await E.lire("fiches:pub");
+    return pub ? new Response(pub, { headers: JSONH }) : refus(404, "pas-de-cle", "le lien n'a pas encore été activé par l'entreprise");
+  }
+  if (chemin === "depot" && m === "POST") {
+    const code = request.headers.get("x-fiche-code") || "";
+    const garde = await E.lire("fiches:code");
+    const g = garde ? new TextDecoder().decode(garde) : "";
+    if (!g || !code || !egal(g, await empreinte(code.trim().toUpperCase()))) return refus(403, "code", "le code n'est pas le bon");
+    const corps = await request.arrayBuffer();
+    if (corps.byteLength > 20 * 1024 * 1024) return refus(413, "plein", "fiche trop lourde (20 Mo au plus)");
+    const id = Date.now().toString(36) + "-" + Array.from(crypto.getRandomValues(new Uint8Array(6))).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+    let resume = request.headers.get("x-fiche-resume") || "";
+    if (resume.length > 900 || !/^[A-Za-z0-9+/=]*$/.test(resume)) resume = "";
+    await docEcrire(env, entreprise, "fiches:depot:" + id, corps, { quand: new Date().toISOString(), taille: corps.byteLength, resume: resume });
+    return repondre({ ok: true });
+  }
+  if (mr && m === "GET") {
+    const v = await E.lire("fiches:resigne:" + mr[1]);
+    return v ? new Response(v, { headers: BINH }) : new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  if (chemin === "cle" && m === "PUT") {
+    const o = await corpsJSON(request);
+    if (!o || !o.pub || !hex64(o.code)) return refus(400, "requete", "requête invalide");
+    if (o.remplacer !== true && (await E.existe("fiches:pub"))) return refus(409, "deja", "le lien existe déjà");
+    await E.ecrire("fiches:pub", new TextEncoder().encode(JSON.stringify({ pub: o.pub })).buffer, null);
+    await E.ecrire("fiches:code", new TextEncoder().encode(o.code).buffer, null);
+    return new Response(null, { status: 204 });
+  }
+  if (mr && m === "PUT") {
+    const corps = await request.arrayBuffer();
+    if (!corps.byteLength || corps.byteLength > 65536) return refus(413, "trop-gros", "fiche trop lourde");
+    await E.ecrire("fiches:resigne:" + mr[1], corps, null, Date.now() + 60 * JOUR);
+    return new Response(null, { status: 204 });
+  }
+  if (chemin === "liste" && m === "GET") {
+    const L = await docLister(env, entreprise, "fiches:depot:");
+    return repondre(L.map(function (k) { const md = k.metadata || {}; return { id: k.name.slice(13), quand: md.quand || "", taille: md.taille || 0, resume: md.resume || "" }; }));
+  }
+  if (chemin === "corbeille" && m === "GET") {
+    const L = await docLister(env, entreprise, "fiches:corbeille:", true);
+    return repondre(L.map(function (k) { return { id: k.name.slice(17), info: k.metadata || {} }; }));
+  }
+  const mc = /^corbeille\/([0-9a-z]+-[0-9a-f]{12})$/.exec(chemin);
+  if (mc && m === "GET") {
+    const v = await docCorbeilleLire(env, entreprise, "fiches:corbeille:" + mc[1]);
+    return v ? new Response(v, { headers: BINH }) : new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  const md = /^depot\/([0-9a-z]+-[0-9a-f]{12})$/.exec(chemin);
+  if (md && m === "GET") {
+    const v = await docLire(env, entreprise, "fiches:depot:" + md[1]);
+    return v ? new Response(v, { headers: BINH }) : new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  if (md && m === "DELETE") {
+    await docCorbeille(env, entreprise, "fiches:depot:" + md[1], "fiches:corbeille:" + md[1]);
+    return new Response(null, { status: 204 });
+  }
+  return refus(404, "chemin", "adresse inconnue");
+}
+
+/* Les pages « .html » servies sans la redirection vers l'adresse sans
+   extension (repris du site de T.E.C, 9 décembre 2026). */
+async function fichierDuSite(request, env, url) {
+  if ((request.method === "GET" || request.method === "HEAD") && /\.html$/.test(url.pathname)) {
+    const sans = new URL(url);
+    sans.pathname = /(^|\/)index\.html$/.test(url.pathname) ? url.pathname.replace(/index\.html$/, "") : url.pathname.replace(/\.html$/, "");
+    const r = await env.ASSETS.fetch(new Request(sans, request));
+    if (r.status === 200) return r;
+  }
+  return env.ASSETS.fetch(request);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url), p = url.pathname;
+    const api = p.indexOf("/synchro/") === 0 || p.indexOf("/fiches/") === 0 || p.indexOf("/compte/") === 0 || p.indexOf("/admin/") === 0;
+    if (api) {
+      if (!memeOrigine(request)) return refus(403, "origine", "origine refusée");
+      try {
+        if (p.indexOf("/synchro/") === 0) return await synchro(request, env, p.slice(9));
+        if (p.indexOf("/fiches/") === 0) return await fiches(request, env, p.slice(8), url);
+        if (p.indexOf("/compte/") === 0) return await comptes(request, env, p.slice(8), url);
+        return await admin(request, env, p.slice(7));
+      } catch (e) {
+        return refus(502, "serveur", "erreur du serveur (" + String((e && e.message) || e).slice(0, 120) + ")");
+      }
+    }
+    /* Le journal des pages du site de T.E.C n'existe pas ici. */
+    if (p === "/journal") return new Response(null, { status: 204 });
+    return fichierDuSite(request, env, url);
+  },
+};

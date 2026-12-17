@@ -1,0 +1,46 @@
+# LA VERSION MULTI-CLIENTS, publiée par Cloudflare depuis ce dossier.
+#
+# Un projet Cloudflare à part, qui ne touche pas au site de T.E.C (projet
+# « tec-direction », dépôt Tec-direction). Réglages du projet dans le tableau
+# de bord de Cloudflare :
+#   - dépôt : Tec-direction, branche multi-clients (puis main, une fois validé) ;
+#   - répertoire racine : multi ;
+#   - commande de construction : python3 assembler.py ;
+#   - commande de déploiement : npx wrangler deploy.
+# Puis, dans Paramètres > Variables et secrets, deux variables secrètes :
+# POIVRE (64 caractères au hasard, voir worker.js « la preuve, repassée ») et ADMIN_CODE :
+# le code qui permet de créer une entreprise cliente (admin.html). Il ne
+# s'écrit jamais dans ce dépôt.
+
+name = "multi-clients"
+main = "worker.js"
+compatibility_date = "2026-09-23"
+
+# Les pages de l'application, rassemblées par assembler.py dans « site ».
+[assets]
+directory = "./site"
+binding = "ASSETS"
+not_found_handling = "none"
+run_worker_first = true
+
+# L'annuaire (entreprises, comptes, invitations) et un coffre par
+# entreprise : deux Durable Objects à base SQLite, en Europe.
+[[durable_objects.bindings]]
+name = "ANNUAIRE"
+class_name = "Annuaire"
+
+[[durable_objects.bindings]]
+name = "ESPACE"
+class_name = "Espace"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Annuaire", "Espace"]
+
+# Les documents et les photos : le stockage R2, en Europe. Le compartiment
+# « multi-clients-documents » se crée une fois, dans R2 > Créer un
+# compartiment, avec la juridiction « Union européenne ».
+[[r2_buckets]]
+binding = "DOCS"
+bucket_name = "multi-clients-documents"
+jurisdiction = "eu"
