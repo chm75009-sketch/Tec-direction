@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durées de conservation</title>
+<meta name="robots" content="noindex, nofollow">
+<!--
+  LES DURÉES DE CONSERVATION (version multi-clients, 17 décembre 2026).
+
+  D'après le référentiel de la CNIL « Les durées de conservation des données
+  à caractère personnel, gestion des ressources humaines » (2 avril 2026, mis
+  à jour le 20 mai 2026) et les articles qu'il cite, relus à la source le
+  17 décembre 2026. Durées validées par l'utilisatrice le même jour.
+
+  Les données d'un salarié parti depuis plus de cinq ans (registre, fiche,
+  documents) sont montrées ici ; elles s'effacent sur décision du gérant ou
+  du cabinet, jamais seules. Après l'effacement, la corbeille et les
+  sauvegardes du serveur les gardent encore trente et un jours au plus.
+-->
+<link rel="stylesheet" href="style.css">
+<style>
+  body{background:#f7f8fa}
+  main.acc{max-width:720px;margin:0 auto;padding:16px 16px 48px}
+  .haut{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+  .haut a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid #d6dce5;border-radius:12px;background:#fff;color:#1F3864;text-decoration:none;font:600 20px system-ui}
+  .haut h1{margin:0;font:600 24px/1.2 Georgia,'Times New Roman',serif;color:#1F3864}
+  .carte{background:#fff;border:1px solid #e3e7ee;border-radius:16px;padding:18px;margin:0 0 16px}
+  .carte h2{margin:0 0 12px;font:700 16px system-ui;color:var(--texte)}
+  .duree{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 0;border-top:1px solid #eef1f5;font:400 14px/1.4 system-ui}
+  .duree:first-of-type{border-top:0}
+  .duree b{font-weight:700;color:var(--texte)}
+  .duree span{font-weight:600;color:#1F3864;text-align:right}
+  .duree small{grid-column:1/-1;color:var(--texte-3);font-size:12px}
+  .sal{padding:10px 0;border-top:1px solid #eef1f5;font:400 14px/1.4 system-ui}
+  .sal b{display:block;font:700 15px system-ui}
+  .carte button{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:10px;background:#b42318;color:#fff;font:600 15px system-ui;cursor:pointer}
+  .carte button:disabled{opacity:.6}
+  .dit{margin:10px 0 0;font:500 14px/1.45 system-ui;color:var(--texte-2)}
+  .dit.mal{color:#b42318;font-weight:600}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="acc">
+  <div class="haut"><a href="acces.html" aria-label="Retour">&larr;</a><h1>Durées de conservation</h1></div>
+
+  <div class="carte">
+    <h2>À effacer</h2>
+    <div id="dus"><p class="dit">Chargement…</p></div>
+    <button type="button" id="effacer" hidden>Effacer définitivement</button>
+    <p class="dit" id="dit" hidden aria-live="polite"></p>
+  </div>
+
+  <div class="carte" id="durees">
+    <h2>Les durées appliquées</h2>
+  </div>
+</main>
+<script src="compte.js"></script>
+<script src="base-documents.js"></script>
+<script src="conservation.js"></script>
+</body>
+</html>
