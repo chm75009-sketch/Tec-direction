@@ -140,7 +140,7 @@
   function nomConducteur(rangs) {
     for (var i = 0; i < rangs.length; i++) {
       var t = rangs[i].texte || "";
-      /* « Carte conducteur : MOHAMED EL MANAA LADHARI 10000007621900 F ... » :
+      /* « Carte conducteur : PRÉNOM NOM 10000000000000 F ... » :
          le nom est la suite de majuscules qui précède le long numéro de carte. */
       var m = t.match(/([A-ZÀ-Ö][A-ZÀ-Ö' -]{3,})\s+\d{10,}/);
       if (m) return m[1].replace(/\s+/g, " ").trim();
