@@ -1,9 +1,9 @@
 # Passation : version multi-clients
 
-Écrit le 17 décembre 2026 par la session Nomos, qui a commencé ce chantier
-par erreur : il appartient à l'application Jurisprudence. Tout est ici, sur la
-branche `multi-clients` du dépôt JURISPRUDENCE. Rien n'est en ligne. Le site
-de T.E.C (dépôt Tec-direction) et ses données n'ont pas été touchés.
+Mis à jour le 17 décembre 2026. Le chantier a quitté le dépôt JURISPRUDENCE :
+il vit maintenant ici, branche `multi-clients` du dépôt Tec-direction, dossier
+`multi/`. Rien n'est en ligne. Le site de T.E.C (branche `main`) et ses
+données n'ont pas été touchés.
 
 ## La demande de l'utilisatrice
 
@@ -14,63 +14,85 @@ bascule qu'après validation, en parallèle, sans rien effacer.
 
 ## Ce qui est fait (dossier `multi/`)
 
-- `worker.js` : le serveur. Annuaire (entreprises, comptes, accès,
-  invitations) et un coffre par entreprise, deux Durable Objects SQLite en
-  zone UE ; documents et photos dans R2 (UE) ; partage et fiches au même
-  protocole que le site de T.E.C ; l'entreprise est reconnue au jeton du
-  partage.
-- `propres/` : la porte (`entrer.html`, connexion et invitation),
-  l'administration (`admin.html`, créer une entreprise, code ADMIN_CODE),
-  les accès de l'équipe (`acces.html`), le chiffrement des comptes
-  (`compte.js`), et `synchro.js`, `verrou.js`, `sans-cache.js`, `sw-min.js`
-  repris de Tec-direction (le verrou laisse passer `admin.html`).
-- `assembler.py` : fabrique `site/` depuis `../docs` sans jamais écrire dans
-  `docs`, pose les lignes du verrou et du partage, une retouche (le nom de la
-  personne connectée signe la validation d'une fiche), et les suffixes ?v=.
-- `wrangler.toml` : projet Cloudflare « multi-clients », à créer à part.
-- `CAHIER-DES-CHARGES.md` : les exigences sécurité et RGPD, d'après deux
-  relectures extérieures. À lire en premier.
-- `essais/` : les scripts Playwright des essais locaux.
+- `assembler.py` fabrique `site/` à partir des pages de la racine de ce dépôt
+  (source unique depuis le 17 décembre 2026), sans rien y écrire et sans rien
+  emporter de T.E.C : ni son dossier chiffré, ni sa porte, ni sa marque (celle
+  de l'application, relevée dans `marque-application.json`). Toute page
+  inconnue arrête l'assemblage. Il calcule aussi les empreintes des scripts
+  de chaque page (`csp-pages.js`, que le serveur lit).
+- `worker.js` : le serveur. Annuaire et un coffre par entreprise (Durable
+  Objects, zone UE), documents dans R2 (UE).
+- `propres/` : les pages et scripts propres à cette version.
 
-## Essayé en local (wrangler dev + Playwright), avant le dernier changement
+### Les comptes et la sécurité
 
-Création d'une entreprise, invitations gérant et cabinet, lien à usage
-unique, mauvais mot de passe refusé, partage gérant vers cabinet (registre),
-isolation de deux entreprises, choix de l'entreprise pour un compte qui en a
-deux, page des accès, chef de parc confiné au parc, page fermée sans séance.
+- Mot de passe jamais envoyé (PBKDF2 600 000 tours sur l'appareil), preuve
+  repassée côté serveur avec POIVRE.
+- Double authentification (TOTP, application du téléphone) obligatoire pour
+  le gérant et le cabinet, dix codes de secours, un code ne sert qu'une fois.
+- Paire de clés ECDH par compte. Retirer une personne renouvelle la clé de
+  l'entreprise (`rotation.js`) : tout est relu, rechiffré, vérifié au nom et à
+  la taille près, dans un espace neuf (une « époque ») ; l'ancien reste intact
+  trente et un jours. Les autres appareils sont renvoyés à la porte, leurs
+  modifications non envoyées repartent ensuite, leurs documents gardés sur
+  l'appareil sont rechiffrés grâce au trousseau.
+- Clé de récupération par entreprise (mot de passe oublié du gérant ou du
+  cabinet), remplacée après chaque usage, suivie par le renouvellement.
+- Changement de mot de passe dans l'application (`mon-compte.html`),
+  déconnexion, « déconnecter et effacer cet appareil », fin de séance après
+  trente minutes sans geste.
+- Séance de personne : gérer l'équipe demande la clé ET la séance d'un
+  gérant ou du cabinet ; une clé copiée seule ne gère rien.
+- Politique de sécurité du contenu par empreintes (un script injecté ne
+  s'exécute pas), en-têtes de sécurité sur toutes les réponses, essais
+  limités sur le code d'administration.
+- Journal de l'équipe, chaîné par empreintes, vérifié sur l'appareil, gardé
+  un an, sans contenu RH (`journal-equipe.html`).
 
-## Pas encore essayé
+### Les données
 
-Le dernier changement : la preuve du mot de passe repassée côté serveur dans
-PBKDF2 (100 000 tours) avec le secret POIVRE (worker.js, « la preuve,
-repassée »). Relancer `essais/parcours-complet.js` après avoir vidé
-`.wrangler/state` (les anciens comptes de test ont l'ancien hachage), avec
-dans `.dev.vars` : `ADMIN_CODE=essai-local-123` et `POIVRE=` 64 caractères
-hexadécimaux.
+- Le partage (`propres/synchro.js`, repris de T.E.C) avec deux corrections :
+  une valeur par défaut écrite avant le premier partage ne recouvre plus la
+  vraie donnée ; le nom de la personne connectée ne voyage plus d'un
+  appareil à l'autre. La marque de retrait d'un document garde son nom, pour
+  que la restauration le retrouve.
+- Fiche des salariés et du gérant pour toutes les entreprises : le lien porte
+  l'entreprise, la page montre l'identité publiée par l'employeur
+  (`acces.html`), plus rien de T.E.C.
+- Export complet en ZIP (`export.html`) : données en JSON, documents dans leur
+  format d'origine.
+- Fin du contrat (`admin.html`, « Clore ») : clés, accès, invitations et
+  comptes devenus inutiles effacés tout de suite ; données, documents,
+  sauvegardes et corbeille effacés dans la minute. Vérifié dans le stockage.
 
-## Reste à faire, dans l'ordre
+## Les essais (`essais/`, Playwright, en local)
 
-1. Révocation : paire de clés ECDH par compte, renouvellement de la clé de
-   l'entreprise à chaque retrait (cahier, section 3).
-2. Clé de récupération, changement de mot de passe dans l'appli, double
-   authentification par application avec codes de secours.
-3. En-têtes de sécurité (CSP stricte, interdiction d'affichage dans un autre
-   site), fin de séance après inactivité, « Se déconnecter », lien « Accès de
-   l'équipe » dans le menu.
-4. Journal des actions sensibles (cahier, section 7).
-5. Fiche des salariés (fiche-chauffeur, propre à Tec-direction) : le lien doit
-   porter `?e=ENTREPRISE` ; `fiches-recues.js` appelle `/fiches/cle` sans
-   jeton (répond 400 en multi-clients).
-6. Export, effacement en fin de contrat, durées de conservation réglables.
-7. Vérifier quels documents sont rangés dans la rubrique « flotte » (lisibles
-   avec la clé du parc).
-8. Essais sur deux appareils dont l'un en retard, restauration réelle d'une
-   sauvegarde.
-9. Projet Cloudflare de test (l'utilisatrice le crée sur son compte), puis
-   audit extérieur, puis bascule de T.E.C en parallèle.
-
-## Lancer les essais en local
+parcours-complet, partage-gerant-cabinet, deux-entreprises,
+appareil-en-retard, retrait, journal, restauration, fiche, pages, lecture,
+secours, fin-contrat. Tous passent. `outils.js` fait la porte, la double
+authentification comprise.
 
     cd multi && python3 assembler.py
+    printf 'ADMIN_CODE=essai-local-123\nPOIVRE=%s\n' "$(python3 -c 'import secrets;print(secrets.token_hex(32))')" > .dev.vars
     npx wrangler@4 dev --port 8788 --ip 127.0.0.1
-    node essais/parcours-complet.js
+    SECRETS_ESSAI=/tmp/secrets.json node essais/parcours-complet.js   (puis les autres, dans l'ordre ci-dessus)
+
+## Reste à faire
+
+1. Durées de conservation par catégorie de données : à décider avec
+   l'utilisatrice (catégories, durées, exceptions) avant d'écrire quoi que ce
+   soit qui efface.
+2. Restaurer l'état entier depuis une sauvegarde datée : l'outil n'existe pas
+   (seuls les documents se retrouvent depuis la corbeille). À décider.
+3. Le code commun de l'application contient encore des éléments propres à
+   T.E.C (le module du contrôle URSSAF avec son SIREN et sa référence, des
+   adresses à Argenteuil dans des modèles, des noms de salariés dans des
+   commentaires). Ils partiraient chez tous les clients : à nettoyer à la
+   source avant toute mise en service.
+4. Projet Cloudflare de test (l'utilisatrice le crée sur son compte :
+   répertoire racine `multi`, construction `python3 assembler.py`, secrets
+   POIVRE et ADMIN_CODE, compartiment R2 « multi-clients-documents » en zone
+   UE), puis audit extérieur, puis bascule de T.E.C en parallèle.
+5. Points juridiques du cahier des charges, section 8 (qualification,
+   contrat de sous-traitance, registre, analyse d'impact) : à faire valider
+   par un juriste.

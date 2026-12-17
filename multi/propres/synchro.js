@@ -1018,7 +1018,13 @@
           /* Partagé, puis retiré ici : on le retire de l'espace commun. */
           suite = suite.then(function () {
             return appel(E, "DELETE", "doc/" + u).catch(function () {}).then(function () {
-              etat.docs[u] = { t: Date.now(), supprime: true };
+              /* Le nom et la rubrique restent avec la marque de retrait
+                 (multi-clients, 17 décembre 2026) : la restauration les y
+                 retrouve, même pour un document ajouté et retiré dans
+                 l'heure, que les copies horaires de l'état n'ont pas vu. */
+              var avant = {};
+              if (s) Object.keys(s).forEach(function (k) { if (k !== "t" && k !== "supprime" && k !== "avant") avant[k] = s[k]; });
+              etat.docs[u] = { t: Date.now(), supprime: true, avant: avant.rubrique ? avant : undefined };
               delete connus[u]; change = true;
             });
           });
@@ -1243,9 +1249,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);
   else demarrer();
 
-  /* Un partage complet tout de suite, documents compris (l'export). */
-  window.Synchro = { maintenant: function () { return synchroniser(false); } };
-
   /* LE JOURNAL DE L'ÉQUIPE (multi-clients, 17 décembre 2026) : une action
      faite dans l'application, notée au nom de la personne connectée. */
   window.JournalEquipe = function (quoi, detail) {
@@ -1288,18 +1291,21 @@
       var L = lireJSON(buf) || [];
       var corb = L.filter(function (x) { return /^corbeille:doc:[0-9a-f]{32}$/.test(x.nom); }).map(function (x) { return x.nom.slice(14); });
       var saus = L.filter(function (x) { return /^sauvegarde:etat:/.test(x.nom); }).map(function (x) { return x.nom; }).sort().reverse();
+      /* D'abord la marque de retrait de l'état en cours, qui garde le nom. */
+      saus.unshift("etat-en-cours");
       bilan.corbeille = corb.length;
       var reste = corb.slice();
       return saus.reduce(function (pr, nom, i) {
         return pr.then(function () {
           if (!reste.length) return;
           dire("Lecture des copies du serveur : " + (i + 1) + " sur " + saus.length + "...");
-          return appel(E, "GET", nom).then(function (b) {
+          return appel(E, "GET", nom === "etat-en-cours" ? "etat" : nom).then(function (b) {
             if (!b) return;
             return dechiffrer(E, b).then(function (c) {
               var D = (lireJSON(c) || {}).docs || {};
               reste = reste.filter(function (u) {
                 var s = D[u];
+                if (s && s.supprime && s.avant && s.avant.rubrique) s = s.avant;
                 if (s && !s.supprime && s.rubrique) { info[u] = s; return false; }
                 return true;
               });
