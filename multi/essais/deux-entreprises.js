@@ -11,7 +11,7 @@ const B = 'http://127.0.0.1:8788';
   const liens = await A.$$eval('#liens-liste input', L => L.map(i => i.value));
   const K = await (await b.newContext()).newPage(); K.setDefaultTimeout(60000);
   await K.goto(liens[1]); await K.waitForSelector('#e-invitation:not([hidden])');
-  await K.fill('#i-mot', 'motdepasse-cabinet'); await K.fill('#i-mot2', 'motdepasse-cabinet'); await K.click('#i-ok');
+  await K.fill('#i-mot', 'motdepasse-cabinet'); if (await K.isVisible('#i-mot2')) await K.fill('#i-mot2', 'motdepasse-cabinet'); await K.click('#i-ok');
   await K.waitForURL(u => !/entrer/.test(u.toString())); console.log('cabinet rejoint AUTRE SAS ->', K.url());
   const choix = async () => { await p.waitForSelector('#e-choix:not([hidden])'); return p.$$eval('#choix-liste button', L => L.map(x => x.textContent.trim())); };
   await p.goto(B + '/entrer.html'); await p.fill('#c-email', 'k@essai.fr'); await p.fill('#c-mot', 'motdepasse-cabinet'); await p.click('#c-ok');
@@ -20,9 +20,10 @@ const B = 'http://127.0.0.1:8788';
   console.log('ESSAI SARL, registre ->', String(await p.evaluate(() => localStorage.getItem('registre-personnel'))).slice(0, 40));
   await p.evaluate(() => { const F = JSON.parse(localStorage.getItem('flotte-conducteurs') || '{}'); F['dupont-jean'] = { recue: { id: 'mj0abc-0123456789ab', le: '2026-12-15' } }; localStorage.setItem('flotte-conducteurs', JSON.stringify(F)); });
   await p.goto(B + '/salaries.html?g=non&s=dupont-jean'); await p.waitForTimeout(2500);
-  await p.locator(':visible', { hasText: /^Sa fiche/ }).last().click(); await p.waitForTimeout(1000);
+  await p.click('details.p-fiche > summary'); await p.click('a[data-voir="fiche"]'); await p.waitForTimeout(1000);
   await p.click('.fp-valider'); await p.waitForTimeout(800);
   console.log('validation ->', await p.textContent('.fp-ok'));
+  console.log('signée par ->', await p.evaluate(() => JSON.parse(localStorage.getItem('flotte-conducteurs'))['dupont-jean'].validee.par));
   // l'autre entreprise ne voit pas ESSAI SARL
   await p.goto(B + '/entrer.html'); await p.fill('#c-email', 'k@essai.fr'); await p.fill('#c-mot', 'motdepasse-cabinet'); await p.click('#c-ok');
   { const L = await choix(); await p.click('#choix-liste button:nth-child(' + (L.findIndex(x => /AUTRE/.test(x)) + 1) + ')'); }
