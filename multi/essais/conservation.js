@@ -16,6 +16,13 @@ const B = O.B;
       { id: 'recent-lea', nom: 'RECENT', pre: 'Léa', emploi: 'Conducteur', entree: '2015-01-01', sor: (y - 4) + '-03-31' },
       { id: 'present-jo', nom: 'PRESENT', pre: 'Jo', emploi: 'Conducteur', entree: '2020-01-01' } ] }));
     localStorage.setItem('flotte-conducteurs', JSON.stringify({ 'ancien-paul': { recue: { id: 'mj1aaa-000000000001', le: '2019-01-01' } }, 'recent-lea': { recue: { id: 'mj1aaa-000000000002', le: '2021-01-01' } } }));
+    localStorage.setItem('heures-decompte', JSON.stringify({ ['present-jo|' + (y - 2) + '-05']: { jours: {} }, ['present-jo|' + y + '-01']: { jours: {} } }));
+    localStorage.setItem('forfait-jours', JSON.stringify({ accord: {}, gens: { 'present-jo': { suivi: { [(y - 4) + '-02']: { j: {} }, [(y - 1) + '-02']: { j: {} } } } } }));
+    localStorage.setItem('flotte-contraventions', JSON.stringify([{ id: 'c1', le: (y - 2) + '-01-10', designeLe: (y - 2) + '-01-20' }, { id: 'c2', le: y + '-01-10', designeLe: '' }]));
+    await window.Documents.enregistrer('suivi-tachygraphe', { nom: 'carte.ddd', contenu: 'ddd' });
+    await window.Documents.enregistrer('suivi-tachygraphe', { nom: 'vieille-carte.ddd', contenu: 'vieux ddd' });
+    // Le second fichier, antidaté de deux ans, directement dans la base.
+    await new Promise(ok => { const r = indexedDB.open('jurisprudence-documents'); r.onsuccess = () => { const m = r.result.transaction('documents', 'readwrite').objectStore('documents'); const g = m.getAll(); g.onsuccess = () => { const l = g.result.find(x => x.nom === 'vieille-carte.ddd'); l.date = (y - 2) + '-06-01T10:00:00.000Z'; m.put(l).onsuccess = () => ok(); }; }; });
     await window.Documents.enregistrer('salarie-ancien-paul', { nom: 'permis.txt', contenu: 'permis de Paul' });
     await window.Documents.enregistrer('salarie-recent-lea', { nom: 'permis.txt', contenu: 'permis de Léa' });
     await window.Synchro.maintenant();
@@ -31,7 +38,9 @@ const B = O.B;
   const etat = await p.evaluate(async () => ({
     registre: JSON.parse(localStorage.getItem('registre-personnel')).salaries.map(s => s.nom).join(','),
     fiches: Object.keys(JSON.parse(localStorage.getItem('flotte-conducteurs'))).join(','),
-    docsPaul: (await window.Documents.liste('salarie-ancien-paul')).length, docsLea: (await window.Documents.liste('salarie-recent-lea')).length }));
+    docsPaul: (await window.Documents.liste('salarie-ancien-paul')).length, docsLea: (await window.Documents.liste('salarie-recent-lea')).length,
+    heures: Object.keys(JSON.parse(localStorage.getItem('heures-decompte'))).join(','), forfait: Object.keys(JSON.parse(localStorage.getItem('forfait-jours')).gens['present-jo'].suivi).join(','),
+    amendes: JSON.parse(localStorage.getItem('flotte-contraventions')).map(a => a.id).join(','), tachy: (await window.Documents.liste('suivi-tachygraphe')).length }));
   console.log('reste ->', JSON.stringify(etat));
   console.log('après ->', (await p.textContent('#dus')).replace(/\s+/g, ' ').trim());
   // Un autre appareil reçoit l'effacement.
