@@ -36,6 +36,7 @@
    l'application connaît déjà.                                               */
 
 import { DurableObject } from "cloudflare:workers";
+import EMPREINTES_PAGES from "./csp-pages.js";
 
 const JSONH = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const BINH = { "content-type": "application/octet-stream", "cache-control": "no-store" };
@@ -1162,6 +1163,50 @@ async function fiches(request, env, chemin, url) {
   return refus(404, "chemin", "adresse inconnue");
 }
 
+/* LES EN-TÊTES DE SÉCURITÉ (17 décembre 2026), sur toutes les réponses.
+   Pour les pages, la politique de sécurité du contenu : scripts de ce site
+   seulement, et ceux écrits dans la page s'ils ont l'empreinte relevée à
+   l'assemblage (csp-pages.js) ; aucun affichage dans un autre site ; aucun
+   envoi de données ailleurs qu'ici, sauf aux trois services que
+   l'application appelle déjà (le relais Légifrance et Judilibre,
+   l'assistant, Judilibre en direct). */
+const AILLEURS = "https://jurisprudence-recherche.netlify.app https://api.anthropic.com https://api.piste.gouv.fr";
+function politiquePage(nom) {
+  const h = EMPREINTES_PAGES[nom];
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'" + (h ? " " + h : ""),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "media-src 'self' data: blob:",
+    "connect-src 'self' " + AILLEURS,
+    "worker-src 'self' blob:",
+    "frame-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "manifest-src 'self'",
+  ].join("; ");
+}
+function avecEntetes(r, url) {
+  const h = new Headers(r.headers);
+  h.set("x-content-type-options", "nosniff");
+  h.set("referrer-policy", "no-referrer");
+  h.set("strict-transport-security", "max-age=31536000; includeSubDomains");
+  h.set("cross-origin-opener-policy", "same-origin");
+  h.set("x-frame-options", "DENY");
+  h.set("permissions-policy", "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()");
+  const type = h.get("content-type") || "";
+  if (/text\/html/.test(type)) {
+    let nom = url.pathname.split("/").pop() || "index.html";
+    if (!/\.html$/.test(nom)) nom += ".html";
+    h.set("content-security-policy", politiquePage(nom));
+  }
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+
 /* Les pages « .html » servies sans la redirection vers l'adresse sans
    extension (repris du site de T.E.C, 9 décembre 2026). */
 async function fichierDuSite(request, env, url) {
@@ -1169,9 +1214,9 @@ async function fichierDuSite(request, env, url) {
     const sans = new URL(url);
     sans.pathname = /(^|\/)index\.html$/.test(url.pathname) ? url.pathname.replace(/index\.html$/, "") : url.pathname.replace(/\.html$/, "");
     const r = await env.ASSETS.fetch(new Request(sans, request));
-    if (r.status === 200) return r;
+    if (r.status === 200) return avecEntetes(r, url);
   }
-  return env.ASSETS.fetch(request);
+  return avecEntetes(await env.ASSETS.fetch(request), url);
 }
 
 export default {
@@ -1180,14 +1225,19 @@ export default {
     const api = p.indexOf("/synchro/") === 0 || p.indexOf("/fiches/") === 0 || p.indexOf("/compte/") === 0 || p.indexOf("/admin/") === 0;
     if (api) {
       if (!memeOrigine(request)) return refus(403, "origine", "origine refusée");
+      let r;
       try {
-        if (p.indexOf("/synchro/") === 0) return await synchro(request, env, p.slice(9));
-        if (p.indexOf("/fiches/") === 0) return await fiches(request, env, p.slice(8), url);
-        if (p.indexOf("/compte/") === 0) return await comptes(request, env, p.slice(8), url);
-        return await admin(request, env, p.slice(7));
+        if (p.indexOf("/synchro/") === 0) r = await synchro(request, env, p.slice(9));
+        else if (p.indexOf("/fiches/") === 0) r = await fiches(request, env, p.slice(8), url);
+        else if (p.indexOf("/compte/") === 0) r = await comptes(request, env, p.slice(8), url);
+        else r = await admin(request, env, p.slice(7));
       } catch (e) {
-        return refus(502, "serveur", "erreur du serveur (" + String((e && e.message) || e).slice(0, 120) + ")");
+        /* Le détail de l'erreur reste au serveur : il peut dire des choses
+           que le navigateur n'a pas à savoir. */
+        console.error("erreur", p, String((e && e.stack) || e));
+        r = refus(502, "serveur", "erreur du serveur");
       }
+      return avecEntetes(r, url);
     }
     /* Le journal des pages du site de T.E.C n'existe pas ici. */
     if (p === "/journal") return new Response(null, { status: 204 });

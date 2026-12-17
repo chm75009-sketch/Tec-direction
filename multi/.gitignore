@@ -1,3 +1,4 @@
 site/
 .dev.vars
 .wrangler/
+csp-pages.js

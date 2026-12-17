@@ -213,8 +213,37 @@ def versionner():
     print("versionnés :", liens, "liens")
 
 
+# LA POLITIQUE DE SÉCURITÉ DU CONTENU (17 décembre 2026). Une page ne
+# peut exécuter que les scripts de ce site et, pour ceux écrits dans la page
+# même, ceux dont l'empreinte est connue ici. Une injection de script dans
+# une page (la première cible d'un audit, voir le cahier des charges,
+# section 5) ne s'exécute donc pas. Les empreintes sont calculées à chaque
+# assemblage et écrites dans csp-pages.js, que le serveur lit.
+SCRIPT_EN_LIGNE = re.compile(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', re.S)
+ATTRIBUT_ON = re.compile(r'\son[a-z]+\s*=\s*"([^"]*)"')
+
+
+def _h(texte):
+    import base64
+    return "'sha256-" + base64.b64encode(hashlib.sha256(texte.encode("utf-8")).digest()).decode() + "'"
+
+
+def politique():
+    carte = {}
+    for f in sorted(site.glob("*.html")):
+        t = f.read_text(encoding="utf-8")
+        h = sorted(set(_h(s) for s in SCRIPT_EN_LIGNE.findall(t) if s.strip()))
+        a = sorted(set(_h(s) for s in ATTRIBUT_ON.findall(t)))
+        carte[f.name] = " ".join(h + (["'unsafe-hashes'"] + a if a else []))
+    (ici / "csp-pages.js").write_text(
+        "// Fabriqué par assembler.py : ne pas modifier à la main.\n"
+        "export default " + json.dumps(carte, ensure_ascii=False, indent=0) + ";\n", encoding="utf-8")
+    print("politique de sécurité :", len(carte), "pages,", sum(len(v.split()) for v in carte.values()), "empreintes")
+
+
 copier()
 demarquer()
 retoucher()
 poser()
 versionner()
+politique()
