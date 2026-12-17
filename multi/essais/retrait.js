@@ -2,15 +2,15 @@
 // À lancer après parcours-complet (g@essai.fr gérant, k@essai.fr cabinet,
 // p@essai.fr chef de parc, entreprise ESSAI SARL).
 const { chromium } = require('playwright');
+const O = require('./outils');
 const B = 'http://127.0.0.1:8788';
 (async () => {
   const b = await chromium.launch();
   const ctx = async () => { const c = await b.newContext(); const p = await c.newPage(); p.setDefaultTimeout(90000); p.on('dialog', d => d.accept()); return { c, p }; };
   const login = async (p, email, mot, attendu) => {
-    await p.goto(B + '/entrer.html'); await p.fill('#c-email', email); await p.fill('#c-mot', mot); await p.click('#c-ok');
-    await p.waitForFunction(() => !/entrer/.test(location.pathname) || !document.getElementById('e-choix').hidden);
-    if (/entrer/.test(p.url())) await p.locator('#choix-liste button', { hasText: 'ESSAI' }).click();
-    await p.waitForURL(attendu || /index/); await p.waitForTimeout(6000);
+    const r = await O.login(p, email, mot, 'ESSAI');
+    if (r !== 'entré') throw new Error('connexion ' + email + ' : ' + r);
+    await p.waitForURL(attendu || /:8788\/(index(\.html)?)?(\?.*)?$/, { timeout: 20000 }).catch(() => { throw new Error('après connexion de ' + email + ', page : ' + p.url()); }); await p.waitForTimeout(1000);
   };
   const lire = (p, k) => p.evaluate(k => localStorage.getItem(k), k);
   const noms = async (p) => (JSON.parse(await lire(p, 'registre-personnel') || '{"salaries":[]}').salaries || []).map(s => s.nom).sort().join(',');
@@ -33,7 +33,7 @@ const B = 'http://127.0.0.1:8788';
   await G.p.fill('#v-nom', 'Gina Second'); await G.p.fill('#v-email', 'g2@essai.fr'); await G.p.selectOption('#v-role', 'gerant'); await G.p.click('#v-ok');
   await G.p.waitForSelector('#v-lien:not([hidden])'); const lien = await G.p.inputValue('#v-lien-i');
   const G2 = await ctx(); await G2.p.goto(lien); await G2.p.waitForSelector('#e-invitation:not([hidden])');
-  await G2.p.fill('#i-mot', 'motdepasse-g2-xx'); await G2.p.fill('#i-mot2', 'motdepasse-g2-xx'); await G2.p.click('#i-ok'); await G2.p.waitForURL(/index/); await G2.p.waitForTimeout(6000);
+  await G2.p.fill('#i-mot', 'motdepasse-g2-xx'); await G2.p.fill('#i-mot2', 'motdepasse-g2-xx'); await G2.p.click('#i-ok'); await O.franchir(G2.p, 'g2@essai.fr'); await G2.p.waitForURL(/index/); await G2.p.waitForTimeout(6000);
   await G2.p.goto(B + '/mes-documents.html'); await G2.p.waitForTimeout(8000);
   console.log('second gérant, avant -> registre', await noms(G2.p), '| documents', await docs(G2.p));
 
@@ -60,6 +60,8 @@ const B = 'http://127.0.0.1:8788';
   await K.p.reload(); await K.p.waitForTimeout(5000);
   console.log('cabinet, page rechargée ->', K.p.url());
   await K.p.fill('#c-email', 'k@essai.fr'); await K.p.fill('#c-mot', 'motdepasse-cabinet'); await K.p.click('#c-ok');
+  await K.p.waitForFunction(() => !/entrer/.test(location.pathname) || !document.getElementById('c-dit').hidden || !document.getElementById('e-double').hidden);
+  if (await K.p.isVisible('#e-double')) { await K.p.fill('#d-code', await O.codeNeuf('k@essai.fr')); await K.p.click('#d-ok'); }
   await K.p.waitForFunction(() => !/entrer/.test(location.pathname) || !document.getElementById('c-dit').hidden || !document.getElementById('e-choix').hidden);
   if (/entrer/.test(K.p.url())) {
     const choix = await K.p.isVisible('#e-choix');
@@ -81,6 +83,7 @@ const B = 'http://127.0.0.1:8788';
   await G2.p.reload(); await G2.p.waitForTimeout(5000);
   console.log('second gérant, revenu ->', G2.p.url().replace(B, ''));
   await G2.p.fill('#c-email', 'g2@essai.fr'); await G2.p.fill('#c-mot', 'motdepasse-g2-xx'); await G2.p.click('#c-ok');
+  await O.franchir(G2.p, 'g2@essai.fr', 'ESSAI');
   await G2.p.waitForURL(u => !/entrer/.test(u.toString())); await G2.p.waitForTimeout(9000);
   console.log('second gérant, reconnecté -> url', G2.p.url().replace(B, ''), '| registre', await noms(G2.p), '| documents', await docs(G2.p));
   await G.p.reload(); await G.p.waitForTimeout(9000);
@@ -91,4 +94,4 @@ const B = 'http://127.0.0.1:8788';
   await N.p.goto(B + '/mes-documents.html'); await N.p.waitForTimeout(9000);
   console.log('appareil neuf -> registre', await noms(N.p), '| documents', await docs(N.p));
   await b.close();
-})().catch(e => { console.log('ECHEC', e.message.split('\n')[0]); process.exit(1); });
+})().catch(e => { console.log('ECHEC', e.message.split('\n')[0], (e.stack.split('\n').find(l => /essais\//.test(l)) || '').trim()); process.exit(1); });

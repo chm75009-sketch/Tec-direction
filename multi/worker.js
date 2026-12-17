@@ -80,6 +80,70 @@ function pubOk(v) { return b64ok(v, 120) && v.length === 88; }
    neuf, l'ancien reste intact trente et un jours, puis il est effacé. */
 function nsDe(entreprise, epoque) { return epoque ? entreprise + "~" + epoque : entreprise; }
 const ROTATION_DUREE = 2 * 3600 * 1000;
+
+/* LA DOUBLE AUTHENTIFICATION (17 décembre 2026). Un code à six chiffres tiré
+   d'une application d'authentification (TOTP, RFC 6238 : HMAC-SHA1, pas de
+   trente secondes), obligatoire pour le gérant et le cabinet. Le secret est
+   gardé chiffré avec une clé tirée de POIVRE : un annuaire volé sans ce
+   secret du serveur ne donne pas les secrets. Dix codes de secours, gardés
+   en empreintes, chacun valable une fois. Pas de SMS. */
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32Lire(s) {
+  s = String(s || "").toUpperCase().replace(/[\s=]/g, "");
+  if (!/^[A-Z2-7]+$/.test(s)) return null;
+  let bits = 0, val = 0; const out = [];
+  for (const ch of s) { val = (val << 5) | B32.indexOf(ch); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+  return new Uint8Array(out);
+}
+async function cleServeur(env, usage) {
+  const b = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(env.POIVRE)), { name: "HKDF" }, false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode("multi-clients|serveur"), info: new TextEncoder().encode(usage) },
+    b, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+function versB64(u) { return btoa(String.fromCharCode.apply(null, Array.from(u))); }
+function deB64s(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+async function scellerServeur(env, usage, octets) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, await cleServeur(env, usage), octets));
+  const out = new Uint8Array(12 + c.length); out.set(iv); out.set(c, 12); return versB64(out);
+}
+async function ouvrirServeur(env, usage, b64) {
+  const u = deB64s(b64);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(0, 12) }, await cleServeur(env, usage), u.slice(12)));
+}
+async function totpCode(secret, pas) {
+  const k = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const m = new Uint8Array(8); let x = pas;
+  for (let i = 7; i >= 0; i--) { m[i] = x & 255; x = Math.floor(x / 256); }
+  const h = new Uint8Array(await crypto.subtle.sign("HMAC", k, m));
+  const o = h[19] & 15;
+  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1000000).padStart(6, "0");
+}
+/* Le pas accepté (un pas de tolérance de chaque côté), ou -1. Un pas déjà
+   servi ne resert pas : un code vu par-dessus l'épaule ne rouvre rien. */
+async function totpPas(secret, code, dernier) {
+  if (!/^[0-9]{6}$/.test(String(code || ""))) return -1;
+  const maint = Math.floor(Date.now() / 30000);
+  for (const p of [maint - 1, maint, maint + 1]) {
+    if (p <= (dernier || 0)) continue;
+    if (egal(await totpCode(secret, p), code)) return p;
+  }
+  return -1;
+}
+async function empreinteSecours(env, code) {
+  return empreinte("secours|" + env.POIVRE + "|" + String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, ""));
+}
+function codesSecours() {
+  const L = [];
+  for (let i = 0; i < 10; i++) {
+    const u = crypto.getRandomValues(new Uint8Array(10));
+    let s = ""; for (const x of u) s += B32[x & 31];
+    L.push(s.slice(0, 5) + "-" + s.slice(5));
+  }
+  return L;
+}
+const ROLES_DOUBLE = { gerant: 1, cabinet: 1 };
 function nomOk(v, max) { return typeof v === "string" && v.trim().length > 0 && v.length <= (max || 120); }
 function emailNet(v) { return String(v || "").trim().toLowerCase(); }
 function emailOk(v) { return /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(v); }
@@ -258,6 +322,12 @@ export class Annuaire extends DurableObject {
     ajout("jeton", "epoque", "INTEGER NOT NULL DEFAULT 0");
     ajout("jeton", "etat", "TEXT NOT NULL DEFAULT 'actif'");
     ajout("jeton", "perime_le", "INTEGER");
+    ajout("compte", "double", "TEXT");
+    ajout("compte", "double_pas", "INTEGER NOT NULL DEFAULT 0");
+    ajout("compte", "secours", "TEXT");
+    ajout("compte", "ticket", "TEXT");
+    /* La clé de récupération d'une entreprise : voir « le secours ». */
+    s.exec("CREATE TABLE IF NOT EXISTS recuperation (entreprise TEXT PRIMARY KEY, rid TEXT NOT NULL UNIQUE, preuve TEXT NOT NULL, pub TEXT NOT NULL, priv TEXT NOT NULL, enveloppe TEXT NOT NULL, cree INTEGER NOT NULL)");
   }
   /* Le renouvellement en cours, s'il n'a pas expiré. */
   rotationDe(e) {
@@ -349,24 +419,93 @@ export class Annuaire extends DurableObject {
     else this.sql.exec("UPDATE essai SET n = n + 1 WHERE email = ?", email);
   }
   essaiReussi(email) { this.sql.exec("DELETE FROM essai WHERE email = ?", email); }
-  connexion(email, verifH) {
+  acces(email) {
+    return this.sql.exec("SELECT a.entreprise, a.role, a.enveloppe, e.nom AS entrepriseNom FROM acces a JOIN entreprise e ON e.id = a.entreprise " +
+      "WHERE a.email = ? AND a.actif = 1 AND e.actif = 1 ORDER BY e.nom", email).toArray();
+  }
+  /* La connexion. Le mot de passe d'abord ; puis, si le compte a la double
+     authentification, le code ; si le compte est celui d'un gérant ou d'un
+     cabinet et ne l'a pas encore, rien ne s'ouvre avant qu'il la règle
+     (« configurer »). Les enveloppes ne partent qu'au bout. */
+  async connexion(email, verifH, code) {
     const c = this.un("SELECT * FROM compte WHERE email = ?", email);
     if (!this.essaiPermis(email)) return { erreur: "trop" };
     if (!c || !egal(c.verif, verifH)) { this.essaiRate(email); return { erreur: "mot" }; }
+    const A = this.acces(email);
+    if (c.double) {
+      if (!code) return { erreur: "double" };
+      const ok = await this.verifierCode(c, code);
+      if (!ok) { this.essaiRate(email); return { erreur: "code" }; }
+    } else if (A.some(function (a) { return ROLES_DOUBLE[a.role]; })) {
+      this.essaiReussi(email);
+      return { configurer: true, nom: c.nom };
+    }
     this.essaiReussi(email);
-    const A = this.sql.exec("SELECT a.entreprise, a.role, a.enveloppe, e.nom AS entrepriseNom FROM acces a JOIN entreprise e ON e.id = a.entreprise " +
-      "WHERE a.email = ? AND a.actif = 1 AND e.actif = 1 ORDER BY e.nom", email).toArray();
-    return { nom: c.nom, acces: A, pub: c.pub || null, priv: c.priv || null };
+    return { nom: c.nom, acces: A, pub: c.pub || null, priv: c.priv || null, double: !!c.double };
+  }
+  /* Un code de l'application, ou un code de secours (consommé). */
+  async verifierCode(c, code) {
+    code = String(code || "").trim();
+    if (/^[0-9]{6}$/.test(code)) {
+      const pas = await totpPas(await ouvrirServeur(this.env, "double", c.double), code, c.double_pas);
+      if (pas < 0) return false;
+      this.sql.exec("UPDATE compte SET double_pas = ? WHERE email = ?", pas, c.email);
+      return true;
+    }
+    let L = []; try { L = JSON.parse(c.secours || "[]"); } catch (e) {}
+    const h = await empreinteSecours(this.env, code);
+    const i = L.findIndex(function (x) { return egal(x, h); });
+    if (i < 0) return false;
+    L.splice(i, 1);
+    this.sql.exec("UPDATE compte SET secours = ? WHERE email = ?", JSON.stringify(L), c.email);
+    return true;
+  }
+  /* Mettre en place la double authentification : le mot de passe, puis un
+     premier code juste tiré du secret proposé. Rend les dix codes de secours,
+     une seule fois, et ce que la connexion aurait rendu. */
+  async activerDouble(email, verifH, secret, code) {
+    const c = this.un("SELECT * FROM compte WHERE email = ?", email);
+    if (!this.essaiPermis(email)) return { erreur: "trop" };
+    if (!c || !egal(c.verif, verifH)) { this.essaiRate(email); return { erreur: "mot" }; }
+    if (c.double) return { erreur: "deja" };
+    const pas = await totpPas(secret, code, 0);
+    if (pas < 0) { this.essaiRate(email); return { erreur: "code" }; }
+    const codes = codesSecours();
+    const H = []; for (const x of codes) H.push(await empreinteSecours(this.env, x));
+    this.sql.exec("UPDATE compte SET double = ?, double_pas = ?, secours = ? WHERE email = ?",
+      await scellerServeur(this.env, "double", secret), pas, JSON.stringify(H), email);
+    this.essaiReussi(email);
+    return { secours: codes, nom: c.nom, acces: this.acces(email), pub: c.pub || null, priv: c.priv || null, double: true };
   }
   /* Changer de mot de passe : la preuve ancienne, puis le nouveau sel, la
      nouvelle preuve et les enveloppes refaites par l'appareil. */
-  changerMot(email, ancienH, o) {
+  /* Changer de mot de passe, en deux temps. Le premier (« preparer ») vérifie
+     le mot de passe actuel et, s'il y en a une, la double authentification,
+     puis rend les enveloppes à refermer et un ticket valable dix minutes. Le
+     second écrit, contre le mot de passe actuel et ce ticket : un code à six
+     chiffres ne sert qu'une fois, il ne pouvait pas servir aux deux. */
+  async preparerMot(email, ancienH, code) {
     const c = this.un("SELECT * FROM compte WHERE email = ?", email);
     if (!this.essaiPermis(email)) return { erreur: "trop" };
     if (!c || !egal(c.verif, ancienH)) { this.essaiRate(email); return { erreur: "mot" }; }
+    if (c.double) {
+      if (!code) return { erreur: "double" };
+      if (!(await this.verifierCode(c, code))) { this.essaiRate(email); return { erreur: "code" }; }
+    }
+    const ticket = Array.from(crypto.getRandomValues(new Uint8Array(32))).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+    this.sql.exec("UPDATE compte SET ticket = ? WHERE email = ?", JSON.stringify({ h: await empreinte(ticket), fin: Date.now() + 10 * 60 * 1000 }), email);
+    this.essaiReussi(email);
+    return { ticket: ticket, acces: this.acces(email), priv: c.priv || null };
+  }
+  async changerMot(email, ancienH, o) {
+    const c = this.un("SELECT * FROM compte WHERE email = ?", email);
+    if (!this.essaiPermis(email)) return { erreur: "trop" };
+    if (!c || !egal(c.verif, ancienH)) { this.essaiRate(email); return { erreur: "mot" }; }
+    let tk = null; try { tk = JSON.parse(c.ticket || "null"); } catch (e) {}
+    if (!tk || tk.fin < Date.now() || !egal(tk.h, await empreinte(String(o.ticket || "")))) { this.essaiRate(email); return { erreur: "ticket" }; }
     if (c.priv && !o.priv) return { erreur: "requete" };
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec("UPDATE compte SET sel = ?, verif = ? WHERE email = ?", o.sel, o.verifH, email);
+      this.sql.exec("UPDATE compte SET sel = ?, verif = ?, ticket = NULL WHERE email = ?", o.sel, o.verifH, email);
       /* La clé privée du compte, enveloppée de nouveau par l'appareil. */
       if (o.priv) this.sql.exec("UPDATE compte SET priv = ? WHERE email = ?", o.priv, email);
       (o.enveloppes || []).forEach((x) => {
@@ -388,6 +527,55 @@ export class Annuaire extends DurableObject {
     if (this.un("SELECT 1 FROM acces WHERE entreprise = ? AND email = ? AND actif = 1", entreprise, email)) return { erreur: "rotation" };
     this.sql.exec("DELETE FROM invitation WHERE entreprise = ? AND email = ?", entreprise, email);
     return { ok: true };
+  }
+
+  /* LE SECOURS : LA CLÉ DE RÉCUPÉRATION D'UNE ENTREPRISE (17 décembre 2026).
+
+     Un code tiré au hasard sur l'appareil du gérant ou du cabinet, montré
+     une seule fois, jamais gardé ici. Il donne trois choses : un identifiant
+     (rid), une preuve (dont l'annuaire garde l'empreinte) et une clé qui
+     ferme la clé privée d'une paire ECDH propre à la récupération. La clé de
+     l'entreprise est enveloppée pour la clé publique de cette paire : le
+     renouvellement de la clé peut donc la remettre à la récupération aussi,
+     sans connaître le code. Utilisé une fois, le code est remplacé. */
+  poserRecuperation(entreprise, o) {
+    this.sql.exec("INSERT OR REPLACE INTO recuperation (entreprise, rid, preuve, pub, priv, enveloppe, cree) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      entreprise, o.rid, o.preuveH, o.pub, o.priv, o.enveloppe, Date.now());
+    return { ok: true };
+  }
+  etatRecuperation(entreprise) {
+    const r = this.un("SELECT cree FROM recuperation WHERE entreprise = ?", entreprise);
+    return { existe: !!r, cree: r ? r.cree : null };
+  }
+  recuperation(rid) {
+    const r = this.un("SELECT r.priv, r.enveloppe, e.nom AS entrepriseNom FROM recuperation r JOIN entreprise e ON e.id = r.entreprise WHERE r.rid = ? AND e.actif = 1", rid);
+    return r || null;
+  }
+  /* Le mot de passe oublié. La personne doit être gérant ou cabinet de
+     l'entreprise de cette clé. Son compte repart à neuf : nouveau mot de
+     passe, nouvelle paire de clés, double authentification à refaire ; ses
+     accès à d'autres entreprises, fermés par l'ancien mot de passe, sont
+     suspendus (on l'y invitera de nouveau). La clé de récupération est
+     remplacée par la nouvelle, fournie dans la même requête. */
+  recuperer(rid, preuveH, email, o) {
+    const r = this.un("SELECT * FROM recuperation WHERE rid = ?", rid);
+    if (!this.essaiPermis("recup:" + rid)) return { erreur: "trop" };
+    if (!r || !egal(r.preuve, preuveH)) { this.essaiRate("recup:" + rid); return { erreur: "preuve" }; }
+    const a = this.un("SELECT role FROM acces WHERE entreprise = ? AND email = ? AND actif = 1", r.entreprise, email);
+    if (!a || !ROLES_DOUBLE[a.role]) { this.essaiRate("recup:" + rid); return { erreur: "personne" }; }
+    let suspendus = 0;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("UPDATE compte SET sel = ?, verif = ?, pub = ?, priv = ?, double = NULL, double_pas = 0, secours = NULL WHERE email = ?",
+        o.sel, o.verifH, o.pub, o.priv, email);
+      const autres = this.sql.exec("SELECT entreprise FROM acces WHERE email = ? AND entreprise != ? AND actif = 1", email, r.entreprise).toArray();
+      suspendus = autres.length;
+      this.sql.exec("UPDATE acces SET actif = 0, enveloppe = '' WHERE email = ? AND entreprise != ?", email, r.entreprise);
+      this.sql.exec("UPDATE acces SET enveloppe = ? WHERE email = ? AND entreprise = ?", o.enveloppe, email, r.entreprise);
+      this.sql.exec("INSERT OR REPLACE INTO recuperation (entreprise, rid, preuve, pub, priv, enveloppe, cree) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        r.entreprise, o.nouvelle.rid, o.nouvelle.preuveH, o.nouvelle.pub, o.nouvelle.priv, o.nouvelle.enveloppe, Date.now());
+      this.sql.exec("DELETE FROM essai WHERE email IN (?, ?)", email, "recup:" + rid);
+    });
+    return { ok: true, suspendus: suspendus };
   }
 
   /* La paire de clés d'un compte qui n'en a pas encore (comptes créés avant
@@ -430,7 +618,8 @@ export class Annuaire extends DurableObject {
     });
     const M = this.sql.exec("SELECT a.email, c.nom, a.role, c.pub FROM acces a JOIN compte c ON c.email = a.email WHERE a.entreprise = ? AND a.actif = 1 ORDER BY c.nom", entreprise).toArray();
     const I = this.un("SELECT count(*) AS n FROM invitation WHERE entreprise = ? AND expire > ?", entreprise, Date.now());
-    return { epoque: nouvelle, membres: M, invitations: I ? I.n : 0 };
+    const R = this.un("SELECT pub FROM recuperation WHERE entreprise = ?", entreprise);
+    return { epoque: nouvelle, membres: M, invitations: I ? I.n : 0, recuperation: R ? R.pub : null };
   }
   rotationFin(entreprise, epoque, o) {
     const e = this.un("SELECT * FROM entreprise WHERE id = ?", entreprise);
@@ -444,6 +633,8 @@ export class Annuaire extends DurableObject {
     for (const a of A) {
       if (!retirer[a.email] && !sansCle[a.email] && !env[a.email]) return { erreur: "incomplet", email: a.email };
     }
+    const R = this.un("SELECT 1 FROM recuperation WHERE entreprise = ?", entreprise);
+    if (R && !o.recuperation) return { erreur: "incomplet", email: "la clé de récupération" };
     const ancienne = e.epoque;
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("UPDATE jeton SET etat = 'perime', perime_le = ? WHERE entreprise = ? AND etat = 'actif'", Date.now(), entreprise);
@@ -454,6 +645,7 @@ export class Annuaire extends DurableObject {
         else this.sql.exec("UPDATE acces SET actif = 0, enveloppe = '' WHERE entreprise = ? AND email = ?", entreprise, a.email);
       }
       this.sql.exec("DELETE FROM invitation WHERE entreprise = ?", entreprise);
+      if (R) this.sql.exec("UPDATE recuperation SET enveloppe = ? WHERE entreprise = ?", o.recuperation, entreprise);
       /* Les jetons périmés depuis plus de trente et un jours ne servent plus
          à rien, pas même à dire « reconnectez-vous ». */
       this.sql.exec("DELETE FROM jeton WHERE etat = 'perime' AND perime_le < ?", Date.now() - 31 * JOUR);
@@ -554,14 +746,20 @@ async function quiEstCe(request, env) {
    POST /compte/connexion         { email, verif } -> nom, accès et enveloppes
    GET  /compte/invitation/ID     l'invitation (enveloppe provisoire)
    POST /compte/invitation/ID     { sel, verif, enveloppe } accepter
-   POST /compte/mot               { email, ancien, sel, verif, enveloppes }
+   POST /compte/mot/preparer      { email, ancien, code } -> enveloppes, ticket
+   POST /compte/mot               { email, ancien, ticket, sel, verif, priv, enveloppes }
    POST /compte/inviter           jeton commun : { id, email, nom, role, enveloppe }
    GET  /compte/equipe            jeton commun : les comptes et invitations
    POST /compte/retirer           jeton commun : { email } (invitation seulement)
    POST /compte/cle               { email, verif, pub, priv } la paire de clés
    POST /compte/rotation/debut    jeton commun : { commun, parc }
    POST /compte/rotation/fin      jeton en attente : { retirer, sansCle, enveloppes }
-   POST /compte/rotation/annuler  jeton commun                                 */
+   POST /compte/rotation/annuler  jeton commun
+   POST /compte/double/activer    { email, verif, secret, code } -> codes de secours
+   GET  /compte/recuperation/RID  la clé de récupération (enveloppes fermées)
+   POST /compte/recuperation/RID  mot de passe oublié, avec la clé de récupération
+   GET  /compte/recuperation      jeton commun : existe-t-elle ?
+   PUT  /compte/recuperation      jeton commun : en poser une nouvelle         */
 async function comptes(request, env, chemin, url) {
   const A = annuaire(env), m = request.method;
   if (chemin === "sel" && m === "GET") {
@@ -572,10 +770,44 @@ async function comptes(request, env, chemin, url) {
   if (chemin === "connexion" && m === "POST") {
     const o = await corpsJSON(request);
     const email = emailNet(o && o.email);
-    if (!o || !emailOk(email) || !hex64(o.verif)) return refus(400, "requete", "requête invalide");
-    const r = await A.connexion(email, await preuveServeur(env, o.verif, await A.sel(email)));
+    if (!o || !emailOk(email) || !hex64(o.verif) || (o.code !== undefined && (typeof o.code !== "string" || o.code.length > 20))) return refus(400, "requete", "requête invalide");
+    const r = await A.connexion(email, await preuveServeur(env, o.verif, await A.sel(email)), o.code || "");
     if (r.erreur === "trop") return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+    if (r.erreur === "double") return refus(401, "double", "code de l'application d'authentification demandé");
+    if (r.erreur === "code") return refus(403, "code", "code incorrect");
     if (r.erreur) return refus(403, "mot", "adresse ou mot de passe incorrect");
+    return repondre(r);
+  }
+  if (chemin === "double/activer" && m === "POST") {
+    const o = await corpsJSON(request);
+    const email = emailNet(o && o.email);
+    const secret = base32Lire(o && o.secret);
+    if (!o || !emailOk(email) || !hex64(o.verif) || !secret || secret.length < 20 || secret.length > 64 || typeof o.code !== "string") return refus(400, "requete", "requête invalide");
+    const r = await A.activerDouble(email, await preuveServeur(env, o.verif, await A.sel(email)), secret, o.code.trim());
+    if (r.erreur === "trop") return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+    if (r.erreur === "deja") return refus(409, "deja", "la double authentification est déjà en place");
+    if (r.erreur === "code") return refus(403, "code", "code incorrect : vérifiez l'heure du téléphone et réessayez");
+    if (r.erreur) return refus(403, "mot", "adresse ou mot de passe incorrect");
+    return repondre(r);
+  }
+  const mr = /^recuperation\/([0-9a-f]{64})$/.exec(chemin);
+  if (mr && m === "GET") {
+    const r = await A.recuperation(mr[1]);
+    return r ? repondre(r) : refus(404, "recuperation", "clé de récupération inconnue");
+  }
+  if (mr && m === "POST") {
+    const o = await corpsJSON(request);
+    const email = emailNet(o && o.email);
+    const n = o && o.nouvelle;
+    if (!o || !emailOk(email) || !hex64(o.preuve) || !hex64(o.verif) || !b64ok(o.sel, 64) || !pubOk(o.pub) || !b64ok(o.priv) || !b64ok(o.enveloppe)
+      || !n || !hex64(n.rid) || !hex64(n.preuve) || !pubOk(n.pub) || !b64ok(n.priv) || !enveloppeOk(n.enveloppe)) return refus(400, "requete", "requête invalide");
+    const r = await A.recuperer(mr[1], await empreinte(o.preuve), email, {
+      sel: o.sel, verifH: await preuveServeur(env, o.verif, o.sel), pub: o.pub, priv: o.priv, enveloppe: o.enveloppe,
+      nouvelle: { rid: n.rid, preuveH: await empreinte(n.preuve), pub: n.pub, priv: n.priv, enveloppe: n.enveloppe },
+    });
+    if (r.erreur === "trop") return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+    if (r.erreur === "personne") return refus(403, "personne", "cette adresse n'est pas celle d'un gérant ou du cabinet de l'entreprise");
+    if (r.erreur) return refus(403, "preuve", "clé de récupération incorrecte");
     return repondre(r);
   }
   const mi = /^invitation\/([0-9a-f]{64})$/.exec(chemin);
@@ -594,14 +826,27 @@ async function comptes(request, env, chemin, url) {
     if (r.erreur) return refus(403, "mot", "mot de passe incorrect");
     return repondre(r);
   }
+  if (chemin === "mot/preparer" && m === "POST") {
+    const o = await corpsJSON(request);
+    const email = emailNet(o && o.email);
+    if (!o || !emailOk(email) || !hex64(o.ancien) || (o.code !== undefined && (typeof o.code !== "string" || o.code.length > 20))) return refus(400, "requete", "requête invalide");
+    const r = await A.preparerMot(email, await preuveServeur(env, o.ancien, await A.sel(email)), o.code || "");
+    if (r.erreur === "trop") return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+    if (r.erreur === "double") return refus(401, "double", "code de l'application d'authentification demandé");
+    if (r.erreur === "code") return refus(403, "code", "code incorrect");
+    if (r.erreur) return refus(403, "mot", "mot de passe actuel incorrect");
+    return repondre(r);
+  }
   if (chemin === "mot" && m === "POST") {
     const o = await corpsJSON(request);
     const email = emailNet(o && o.email);
     if (!o || !emailOk(email) || !hex64(o.ancien) || !hex64(o.verif) || !b64ok(o.sel, 64) || !Array.isArray(o.enveloppes)) return refus(400, "requete", "requête invalide");
     if (o.priv !== undefined && !b64ok(o.priv)) return refus(400, "requete", "requête invalide");
     for (const x of o.enveloppes) if (!x || typeof x.entreprise !== "string" || !enveloppeOk(x.enveloppe)) return refus(400, "requete", "requête invalide");
-    const r = await A.changerMot(email, await preuveServeur(env, o.ancien, await A.sel(email)), { sel: o.sel, enveloppes: o.enveloppes, priv: o.priv, verifH: await preuveServeur(env, o.verif, o.sel) });
+    if (!hex64(o.ticket)) return refus(400, "requete", "requête invalide");
+    const r = await A.changerMot(email, await preuveServeur(env, o.ancien, await A.sel(email)), { sel: o.sel, enveloppes: o.enveloppes, priv: o.priv, ticket: o.ticket, verifH: await preuveServeur(env, o.verif, o.sel) });
     if (r.erreur === "trop") return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+    if (r.erreur === "ticket") return refus(403, "ticket", "délai dépassé : recommencez");
     if (r.erreur) return refus(403, "mot", "mot de passe actuel incorrect");
     return repondre(r);
   }
@@ -628,7 +873,9 @@ async function comptes(request, env, chemin, url) {
     const listeEmails = function (L) { return Array.isArray(L) && L.length <= 500 && L.every(function (x) { return emailOk(emailNet(x)); }); };
     if (!o || !listeEmails(o.retirer) || !listeEmails(o.sansCle) || !Array.isArray(o.enveloppes) || o.enveloppes.length > 500) return refus(400, "requete", "requête invalide");
     for (const x of o.enveloppes) if (!x || !emailOk(emailNet(x.email)) || !enveloppeOk(x.enveloppe)) return refus(400, "requete", "enveloppe invalide");
+    if (o.recuperation !== undefined && o.recuperation !== null && !enveloppeOk(o.recuperation)) return refus(400, "requete", "requête invalide");
     const r = await A.rotationFin(q.entreprise, q.epoque, {
+      recuperation: o.recuperation || null,
       retirer: o.retirer.map(emailNet), sansCle: o.sansCle.map(emailNet),
       enveloppes: o.enveloppes.map(function (x) { return { email: emailNet(x.email), enveloppe: x.enveloppe }; }),
     });
@@ -649,7 +896,13 @@ async function comptes(request, env, chemin, url) {
     return repondre(r);
   }
   if (chemin === "equipe" && m === "GET") return repondre(await A.equipe(q.entreprise));
+  if (chemin === "recuperation" && m === "GET") return repondre(await A.etatRecuperation(q.entreprise));
   if (q.gele) return refus(423, "rotation", "changement de clé en cours : réessayez dans quelques minutes");
+  if (chemin === "recuperation" && m === "PUT") {
+    const o = await corpsJSON(request);
+    if (!o || !hex64(o.rid) || !hex64(o.preuve) || !pubOk(o.pub) || !b64ok(o.priv) || !enveloppeOk(o.enveloppe)) return refus(400, "requete", "requête invalide");
+    return repondre(await A.poserRecuperation(q.entreprise, { rid: o.rid, preuveH: await empreinte(o.preuve), pub: o.pub, priv: o.priv, enveloppe: o.enveloppe }));
+  }
   if (chemin === "inviter" && m === "POST") {
     const o = await corpsJSON(request);
     const email = emailNet(o && o.email);
@@ -671,8 +924,14 @@ async function comptes(request, env, chemin, url) {
    d'administration est la variable secrète ADMIN_CODE ; sans elle, rien. */
 async function admin(request, env, chemin) {
   const code = request.headers.get("x-admin") || "";
-  if (!env.ADMIN_CODE || !code || !egal(await empreinte(code), await empreinte(env.ADMIN_CODE))) return refus(403, "admin", "code d'administration incorrect");
   const A = annuaire(env);
+  /* Dix essais manqués, et l'administration attend un quart d'heure : le
+     code ne se devine pas par essais répétés (17 décembre 2026). */
+  if (!(await A.essaiPermis("admin:"))) return refus(429, "trop", "trop d'essais : attendez un quart d'heure");
+  if (!env.ADMIN_CODE || !code || !egal(await empreinte(code), await empreinte(env.ADMIN_CODE))) {
+    await A.essaiRate("admin:");
+    return refus(403, "admin", "code d'administration incorrect");
+  }
   if (chemin === "entreprises" && request.method === "GET") return repondre(await A.entreprises());
   if (chemin === "entreprise" && request.method === "POST") {
     const o = await corpsJSON(request);

@@ -71,7 +71,7 @@
     /* Multi-clients (17 décembre 2026) : la personne connectée et l'entreprise
        ouverte sur CET appareil. Partagés, le nom de l'un recouvrait celui de
        l'autre, et la validation d'une fiche se signait du mauvais nom. */
-    "seance-nom", "seance-email", "multi-entreprise", "multi-entreprise-nom"];
+    "seance-nom", "seance-email", "multi-entreprise", "multi-entreprise-nom", "seance-geste"];
   function partageable(k) {
     if (!k) return false;
     k = String(k);

@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const O = require('./outils');
 const B = 'http://127.0.0.1:8788';
 (async () => {
   const b = await chromium.launch();
@@ -20,6 +21,7 @@ const B = 'http://127.0.0.1:8788';
   await G.goto(liens[0]); await G.waitForSelector('#e-invitation:not([hidden])');
   console.log('invitation ->', await G.textContent('#i-sous'));
   await G.fill('#i-mot', 'motdepasse-gerant'); await G.fill('#i-mot2', 'motdepasse-gerant'); await G.click('#i-ok');
+  console.log('gérant, double authentification mise en place ->', await O.franchir(G, 'g@essai.fr'));
   await G.waitForURL(/index/, { timeout: 60000 }); console.log('gérant entré ->', G.url());
   await G.evaluate(() => localStorage.setItem('profil-entreprise', JSON.stringify({ denomination: 'ESSAI SARL', effectif: 12, siret: '12345678900011' })));
   await G.waitForTimeout(6000); await G.reload(); await G.waitForTimeout(4000);
@@ -27,6 +29,7 @@ const B = 'http://127.0.0.1:8788';
   const K = await ctx();
   await K.goto(liens[1]); await K.waitForSelector('#e-invitation:not([hidden])');
   await K.fill('#i-mot', 'motdepasse-cabinet'); await K.fill('#i-mot2', 'motdepasse-cabinet'); await K.click('#i-ok');
+  await O.franchir(K, 'k@essai.fr');
   await K.waitForURL(/index/, { timeout: 60000 }); await K.waitForTimeout(6000);
   console.log('cabinet reçoit ->', await K.evaluate(() => localStorage.getItem('profil-entreprise')));
   // 4. réutiliser le lien
@@ -34,7 +37,11 @@ const B = 'http://127.0.0.1:8788';
   // 5. connexion
   await X.goto(B + '/entrer.html'); await X.fill('#c-email', 'g@essai.fr'); await X.fill('#c-mot', 'faux-mot-de-passe'); await X.click('#c-ok');
   await X.waitForSelector('#c-dit:not([hidden])', { timeout: 60000 }); console.log('mauvais mot ->', await X.textContent('#c-dit'));
-  await X.fill('#c-mot', 'motdepasse-gerant'); await X.click('#c-ok'); await X.waitForURL(/index/, { timeout: 60000 }); await X.waitForTimeout(6000);
+  await X.fill('#c-mot', 'motdepasse-gerant'); await X.click('#c-ok');
+  await X.waitForSelector('#e-double:not([hidden])'); console.log('code demandé ->', await X.isVisible('#d-code'));
+  await X.fill('#d-code', '000000'); await X.click('#d-ok'); await X.waitForSelector('#d-dit:not([hidden])'); console.log('code faux ->', await X.textContent('#d-dit'));
+  await O.franchir(X, 'g@essai.fr');
+  await X.waitForURL(/index/, { timeout: 60000 }); await X.waitForTimeout(6000);
   console.log('reconnexion, profil ->', await X.evaluate(() => localStorage.getItem('profil-entreprise')), '| nom', await X.evaluate(() => sessionStorage.getItem('seance-nom')));
   // 6. accès équipe : inviter un chef de parc
   await G.goto(B + '/acces.html'); await G.waitForTimeout(2500);
@@ -50,4 +57,4 @@ const B = 'http://127.0.0.1:8788';
   // 7. sans séance
   const Z = await ctx(); await Z.goto(B + '/registre.html'); await Z.waitForTimeout(2000); console.log('sans séance ->', Z.url());
   await b.close();
-})().catch(e => { console.log('ECHEC', e.message.split('\n')[0]); process.exit(1); });
+})().catch(e => { console.log('ECHEC', e.message.split('\n')[0], (e.stack.split('\n').find(l => /essais\//.test(l)) || '').trim()); process.exit(1); });

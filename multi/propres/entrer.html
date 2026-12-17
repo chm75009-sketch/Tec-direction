@@ -13,7 +13,9 @@
   Chaque personne entre avec son adresse e-mail et son mot de passe. Le mot
   de passe ne quitte pas l'appareil : voir compte.js. Une invitation arrive
   par un lien qui porte, après le « # », le code de l'invitation ; le « # »
-  ne part jamais vers le serveur.
+  ne part jamais vers le serveur. Le gérant et le cabinet ont en plus la
+  double authentification, et l'entreprise une clé de récupération pour le
+  mot de passe oublié (17 décembre 2026).
 -->
 <link rel="stylesheet" href="style.css">
 <style>
@@ -33,6 +35,10 @@
   .ent{display:block;width:100%;text-align:left;margin:0 0 10px;padding:14px 16px;border:1px solid #d6dce5;border-radius:12px;background:#fff;font:600 16px system-ui;color:var(--encre-p);cursor:pointer}
   .ent small{display:block;font:400 13px system-ui;color:var(--texte-2);margin-top:3px}
   .note{margin:18px 0 0;font:400 13px/1.5 system-ui;color:var(--texte-3)}
+  .note a,.dit a{color:var(--encre-p);font-weight:600}
+  .secret{margin:8px 0 14px;padding:12px;border:1px dashed #b9c3d3;border-radius:10px;background:#f7f9fc;font:600 17px/1.5 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;word-break:break-all;color:var(--encre-p)}
+  .codes{margin:0 0 14px;padding:0 0 0 22px;columns:2;font:600 16px/1.9 ui-monospace,Menlo,Consolas,monospace;color:var(--encre-p)}
+  @media print{body{background:#fff}.carte button,.note,.sous{display:none!important}.carte{border:0}}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -49,6 +55,66 @@
       <p class="dit" id="c-dit" hidden></p>
     </form>
     <p class="note">Pas encore de compte ? Il s'ouvre par l'invitation reçue de votre entreprise.</p>
+    <p class="note"><a href="#" id="vers-recup">Mot de passe oublié ?</a></p>
+  </section>
+
+  <section id="e-double" hidden>
+    <h1>Code de vérification</h1>
+    <p class="sous">Ouvrez votre application d'authentification et tapez le code à six chiffres. Sans le téléphone, un code de secours convient.</p>
+    <form class="carte" id="f-double">
+      <label>Code<input id="d-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="20" required></label>
+      <button type="submit" id="d-ok">Valider</button>
+      <button type="button" class="second" id="d-retour">Retour</button>
+      <p class="dit" id="d-dit" hidden></p>
+    </form>
+  </section>
+
+  <section id="e-config" hidden>
+    <h1>Protéger le compte</h1>
+    <p class="sous">Le gérant et le cabinet entrent avec un code de plus, tiré d'une application d'authentification sur leur téléphone (Google Authenticator, Microsoft Authenticator, ou celle du téléphone).</p>
+    <form class="carte" id="f-config">
+      <p class="dit"><b>1.</b> Dans l'application, ajoutez un compte avec cette clé :</p>
+      <p class="secret" id="g-secret"></p>
+      <p class="dit"><a id="g-lien" href="#">Ou touchez ici, sur le téléphone qui a l'application.</a></p>
+      <label><span><b>2.</b> Tapez le code à six chiffres qu'elle affiche</span><input id="g-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+      <button type="submit" id="g-ok">Activer</button>
+      <p class="dit" id="g-dit" hidden></p>
+    </form>
+  </section>
+
+  <section id="e-secours" hidden>
+    <h1>Vos codes de secours</h1>
+    <p class="sous">Chacun remplace une fois le code du téléphone, si vous le perdez. Notez-les ou imprimez-les maintenant et rangez-les à l'abri : ils ne s'afficheront plus.</p>
+    <div class="carte">
+      <ol class="codes" id="s-liste"></ol>
+      <button type="button" class="second" id="s-imprimer">Imprimer</button>
+      <button type="button" id="s-ok">J'ai noté mes codes, entrer</button>
+    </div>
+  </section>
+
+  <section id="e-recup" hidden>
+    <h1>Mot de passe oublié</h1>
+    <p class="sous">Avec la clé de récupération de l'entreprise, le gérant ou le cabinet choisit un nouveau mot de passe. Sans elle, personne ne peut rouvrir les données, pas même nous.</p>
+    <form class="carte" id="f-recup">
+      <label>Adresse e-mail<input id="r-email" type="email" autocomplete="username" required></label>
+      <label>Clé de récupération<input id="r-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+      <label>Nouveau mot de passe<input id="r-mot" type="password" autocomplete="new-password" minlength="10" required></label>
+      <label>Retapez-le<input id="r-mot2" type="password" autocomplete="new-password" minlength="10" required></label>
+      <button type="submit" id="r-ok">Changer le mot de passe</button>
+      <button type="button" class="second" id="r-retour">Retour</button>
+      <p class="dit" id="r-dit" hidden></p>
+    </form>
+  </section>
+
+  <section id="e-recup-fin" hidden>
+    <h1>Nouvelle clé de récupération</h1>
+    <p class="sous">L'ancienne ne sert plus. Voici la nouvelle : notez-la ou imprimez-la et rangez-la comme un titre de propriété. Elle ne s'affichera plus.</p>
+    <div class="carte">
+      <p class="secret" id="rf-code"></p>
+      <p class="dit" id="rf-dit"></p>
+      <button type="button" class="second" id="rf-imprimer">Imprimer</button>
+      <button type="button" id="rf-ok">Je l'ai rangée, me connecter</button>
+    </div>
   </section>
 
   <section id="e-choix" hidden>

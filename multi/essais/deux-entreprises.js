@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const O = require('./outils');
 const B = 'http://127.0.0.1:8788';
 (async () => {
   const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await c.newPage(); p.setDefaultTimeout(60000);
@@ -12,9 +13,10 @@ const B = 'http://127.0.0.1:8788';
   const K = await (await b.newContext()).newPage(); K.setDefaultTimeout(60000);
   await K.goto(liens[1]); await K.waitForSelector('#e-invitation:not([hidden])');
   await K.fill('#i-mot', 'motdepasse-cabinet'); if (await K.isVisible('#i-mot2')) await K.fill('#i-mot2', 'motdepasse-cabinet'); await K.click('#i-ok');
-  await K.waitForURL(u => !/entrer/.test(u.toString())); console.log('cabinet rejoint AUTRE SAS ->', K.url());
+  console.log('cabinet rejoint AUTRE SAS ->', await O.franchir(K, 'k@essai.fr', 'AUTRE'), K.url());
   const choix = async () => { await p.waitForSelector('#e-choix:not([hidden])'); return p.$$eval('#choix-liste button', L => L.map(x => x.textContent.trim())); };
   await p.goto(B + '/entrer.html'); await p.fill('#c-email', 'k@essai.fr'); await p.fill('#c-mot', 'motdepasse-cabinet'); await p.click('#c-ok');
+  await p.waitForSelector('#e-double:not([hidden])'); await p.fill('#d-code', await O.codeNeuf('k@essai.fr')); await p.click('#d-ok');
   { const L = await choix(); console.log('choix ->', L.join(' | ')); await p.click('#choix-liste button:nth-child(' + (L.findIndex(x => /ESSAI/.test(x)) + 1) + ')'); }
   await p.waitForURL(u => !/entrer/.test(u.toString())); await p.waitForTimeout(7000);
   console.log('ESSAI SARL, registre ->', String(await p.evaluate(() => localStorage.getItem('registre-personnel'))).slice(0, 40));
@@ -26,8 +28,9 @@ const B = 'http://127.0.0.1:8788';
   console.log('signée par ->', await p.evaluate(() => JSON.parse(localStorage.getItem('flotte-conducteurs'))['dupont-jean'].validee.par));
   // l'autre entreprise ne voit pas ESSAI SARL
   await p.goto(B + '/entrer.html'); await p.fill('#c-email', 'k@essai.fr'); await p.fill('#c-mot', 'motdepasse-cabinet'); await p.click('#c-ok');
+  await p.waitForSelector('#e-double:not([hidden])'); await p.fill('#d-code', await O.codeNeuf('k@essai.fr')); await p.click('#d-ok');
   { const L = await choix(); await p.click('#choix-liste button:nth-child(' + (L.findIndex(x => /AUTRE/.test(x)) + 1) + ')'); }
   await p.waitForURL(u => !/entrer/.test(u.toString())); await p.waitForTimeout(7000);
   console.log('AUTRE SAS, registre ->', await p.evaluate(() => localStorage.getItem('registre-personnel')), '| fiches ->', await p.evaluate(() => localStorage.getItem('flotte-conducteurs')));
   await b.close();
-})().catch(e => { console.log('ECHEC', e.message.split('\n')[0]); process.exit(1); });
+})().catch(e => { console.log('ECHEC', e.message.split('\n')[0], (e.stack.split('\n').find(l => /essais\//.test(l)) || '').trim()); process.exit(1); });

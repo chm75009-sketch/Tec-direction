@@ -118,7 +118,10 @@
           });
         });
       }, Promise.resolve()).then(function () {
-        return appelJ(N.commun.jeton, "POST", "/compte/rotation/fin", { retirer: retirer, sansCle: sansCle, enveloppes: env }).then(function () {
+        /* La clé de récupération reçoit aussi la nouvelle clé. */
+        return (debut.recuperation ? C.envelopperPour(debut.recuperation, N.commun.brut) : Promise.resolve(null)).then(function (rec) {
+          return appelJ(N.commun.jeton, "POST", "/compte/rotation/fin", { retirer: retirer, sansCle: sansCle, enveloppes: env, recuperation: rec });
+        }).then(function () {
           termine = true;
           return { sansCle: sansCle, invitations: debut.invitations };
         });

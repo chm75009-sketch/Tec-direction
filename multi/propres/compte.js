@@ -221,6 +221,47 @@
       }, Promise.resolve());
     }).then(function () { if (db) db.close(); return faits; }, function () { if (db) db.close(); return faits; });
   }
+  /* LA BASE 32 (codes de récupération, secret de la double authentification). */
+  var B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  function base32(u) {
+    var bits = 0, val = 0, s = "";
+    for (var i = 0; i < u.length; i++) {
+      val = (val << 8) | u[i]; bits += 8;
+      while (bits >= 5) { s += B32[(val >>> (bits - 5)) & 31]; bits -= 5; }
+    }
+    if (bits > 0) s += B32[(val << (5 - bits)) & 31];
+    return s;
+  }
+  function grouper(s) { return s.replace(/(.{5})(?=.)/g, "$1-"); }
+
+  /* LA CLÉ DE RÉCUPÉRATION (voir worker.js, « le secours »). Le code donne
+     l'identifiant, la preuve et la clé qui ferme la clé privée de la paire
+     de récupération ; la clé de l'entreprise est enveloppée pour sa clé
+     publique. */
+  function recupDepuis(code) {
+    var c = octets(String(code || "").toUpperCase().replace(/[^A-Z2-7]/g, ""));
+    return Promise.all([sha(concat(octets("recup-id|"), c)), sha(concat(octets("recup-preuve|"), c)), sha(concat(octets("recup-cle|"), c))]).then(function (r) {
+      return cleAES(new Uint8Array(r[2])).then(function (cle) { return { rid: hex(r[0]), preuve: hex(r[1]), cle: cle }; });
+    });
+  }
+  function nouvelleRecup(brutEntreprise) {
+    var code = grouper(base32(hasard(25))), R;
+    return recupDepuis(code).then(function (r) {
+      R = r;
+      return genererPaire(r.cle);
+    }).then(function (p) {
+      return envelopperPour(p.pub, brutEntreprise).then(function (env) {
+        return { code: code, rid: R.rid, preuve: R.preuve, pub: p.pub, priv: p.priv, enveloppe: env };
+      });
+    });
+  }
+  function ouvrirRecup(code, donnees) {
+    return recupDepuis(code).then(function (r) {
+      return ouvrirPrive(r.cle, donnees.priv).then(function (k) { return ouvrirPour(k, donnees.enveloppe); })
+        .then(function (brut) { return { brut: brut, rid: r.rid, preuve: r.preuve }; });
+    });
+  }
+
   /* Le trousseau d'un espace : la liste des clés passées, chiffrée avec la
      clé en cours (même format que le partage : vecteur, puis chiffré). */
   function lireTrousseau(brut, parc) {
@@ -285,6 +326,7 @@
         ss.setItem("seance-ouverte", "oui");
         ss.setItem("seance-role", r); ls.setItem("seance-role", r);
         ls.setItem("seance-battement", String(Date.now()));
+        ls.setItem("seance-geste", String(Date.now()));
         ls.setItem("journal-qui", r);
         /* Le nom de la personne connectée : c'est lui qui signe les
            validations (voir flotte.js, « le nom de celui qui valide »). */
@@ -300,12 +342,28 @@
     });
   }
 
+  /* SE DÉCONNECTER (17 décembre 2026). La clé quitte la séance. Avec
+     « effacer », les données de l'entreprise quittent aussi l'appareil :
+     stockage local et base des documents. */
+  function sortir(effacer) {
+    try { window.sessionStorage.clear(); } catch (e) {}
+    try { window.localStorage.removeItem("seance-role"); window.localStorage.removeItem("seance-battement"); window.localStorage.removeItem("seance-nom"); } catch (e) {}
+    var fin = function () { window.location.replace("entrer.html"); };
+    if (!effacer) { fin(); return; }
+    try { window.localStorage.clear(); } catch (e) {}
+    try {
+      var d = window.indexedDB.deleteDatabase(NOM_BASE);
+      d.onsuccess = d.onerror = d.onblocked = fin;
+    } catch (e) { fin(); }
+  }
+
   window.Compte = {
     hex: hex, enB64: enB64, deB64: deB64, hasard: hasard, deriver: deriver, envelopper: envelopper,
     ouvrirEnveloppe: ouvrirEnveloppe, invitationDepuis: invitationDepuis, nouvelleInvitation: nouvelleInvitation,
     cleParc: cleParc, empreintesJetons: empreintesJetons, jetonCommun: jetonCommun, jetonParc: jetonParc, appel: appel, ouvrirSeance: ouvrirSeance,
     genererPaire: genererPaire, ouvrirPrive: ouvrirPrive, envelopperPour: envelopperPour, ouvrirPour: ouvrirPour, ouvrirAcces: ouvrirAcces,
     rechiffrerLocal: rechiffrerLocal, lireTrousseau: lireTrousseau, cleAES: cleAES,
+    sortir: sortir, base32: base32, grouper: grouper, recupDepuis: recupDepuis, nouvelleRecup: nouvelleRecup, ouvrirRecup: ouvrirRecup,
     sel: function (email) { return appel("GET", "/compte/sel?email=" + encodeURIComponent(email)).then(function (j) { return j.sel; }); },
   };
 })(window);

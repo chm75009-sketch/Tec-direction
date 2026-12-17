@@ -38,6 +38,8 @@
   .lien b{display:block;font:700 14px system-ui;margin:0 0 6px}
   .lien input{width:100%;font:13px ui-monospace,monospace}
   .lien button{margin-top:8px;min-height:40px}
+  .secret{margin:8px 0;padding:12px;border:1px dashed #b9c3d3;border-radius:10px;background:#fff;font:600 17px/1.5 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;word-break:break-all;color:#1F3864}
+  @media print{body *{visibility:hidden}#rc-zone,#rc-zone *{visibility:visible}#rc-zone{position:absolute;top:0;left:0;right:0}#rc-zone button{display:none}}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -50,6 +52,18 @@
     <h2>Les personnes</h2>
     <div id="liste"><p class="dit">Chargement…</p></div>
     <p class="dit" id="r-dit" hidden aria-live="polite"></p>
+  </div>
+
+  <div class="carte" id="c-recup">
+    <h2>Clé de récupération</h2>
+    <p class="dit" id="rc-etat">…</p>
+    <button type="button" id="rc-ok">Créer une nouvelle clé de récupération</button>
+    <div class="lien" id="rc-zone" hidden>
+      <b>Notez-la ou imprimez-la, et rangez-la comme un titre de propriété :</b>
+      <p class="secret" id="rc-code"></p>
+      <button type="button" id="rc-imprimer">Imprimer</button>
+      <p class="dit">Elle ne s'affichera plus. Avec elle, le gérant ou le cabinet qui a perdu son mot de passe en choisit un nouveau ; quiconque l'obtient peut ouvrir les données de l'entreprise. La précédente ne sert plus.</p>
+    </div>
   </div>
 
   <form class="carte" id="f-inv">

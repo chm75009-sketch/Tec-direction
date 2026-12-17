@@ -79,10 +79,38 @@
   if (!b64) {
     $("liste").innerHTML = '<p class="dit mal">Seuls le gérant et le cabinet gèrent les accès.</p>';
     $("f-inv").hidden = true;
+    $("c-recup").hidden = true;
     return;
   }
   BRUT = C.deB64(b64);
-  C.jetonCommun(BRUT).then(function (j) { JETON = j; return charger(); }).catch(function () {
+  /* LA CLÉ DE RÉCUPÉRATION (voir worker.js, « le secours »). */
+  function etatRecup() {
+    return appel("GET", "/compte/recuperation").then(function (r) {
+      $("rc-etat").textContent = r.existe
+        ? "Une clé de récupération existe depuis le " + dateFr(r.cree) + ". En créer une nouvelle remplace l'ancienne."
+        : "Cette entreprise n'a pas encore de clé de récupération. Sans elle, un mot de passe oublié ne se rattrape pas.";
+      $("rc-etat").className = "dit" + (r.existe ? "" : " mal");
+    });
+  }
+  $("rc-ok").addEventListener("click", function () {
+    if (!window.confirm("Créer une nouvelle clé de récupération ? L'ancienne, s'il y en a une, ne servira plus.")) return;
+    $("rc-ok").disabled = true;
+    C.nouvelleRecup(BRUT).then(function (n) {
+      return appel("PUT", "/compte/recuperation", { rid: n.rid, preuve: n.preuve, pub: n.pub, priv: n.priv, enveloppe: n.enveloppe }).then(function () { return n; });
+    }).then(function (n) {
+      $("rc-ok").disabled = false;
+      $("rc-code").textContent = n.code;
+      $("rc-zone").hidden = false;
+      return etatRecup();
+    }).catch(function (e) {
+      $("rc-ok").disabled = false;
+      $("rc-etat").textContent = "Rien n'a changé : " + ((e && e.message) || "pas de réponse du serveur") + ".";
+      $("rc-etat").className = "dit mal";
+    });
+  });
+  $("rc-imprimer").addEventListener("click", function () { window.print(); });
+
+  C.jetonCommun(BRUT).then(function (j) { JETON = j; etatRecup().catch(function () {}); return charger(); }).catch(function () {
     $("liste").innerHTML = '<p class="dit mal">Le serveur ne répond pas. Réessayez.</p>';
   });
 

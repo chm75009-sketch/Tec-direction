@@ -2,11 +2,12 @@
 // troisième appareil neuf. Rien ne doit recouvrir une donnée plus récente.
 // À lancer après parcours-complet (le compte g@essai.fr existe).
 const { chromium } = require('playwright');
+const O = require('./outils');
 const B = 'http://127.0.0.1:8788';
 (async () => {
   const b = await chromium.launch();
   const ctx = async () => { const c = await b.newContext(); const p = await c.newPage(); p.setDefaultTimeout(60000); return { c, p }; };
-  const login = async (p) => { await p.goto(B + '/entrer.html'); await p.fill('#c-email', 'g@essai.fr'); await p.fill('#c-mot', 'motdepasse-gerant'); await p.click('#c-ok'); await p.waitForURL(/index/); await p.waitForTimeout(6000); };
+  const login = async (p) => { await O.login(p, 'g@essai.fr', 'motdepasse-gerant', 'ESSAI'); await p.waitForTimeout(1000); };
   const lire = (p, k) => p.evaluate(k => localStorage.getItem(k), k);
   const profil = async (p) => JSON.parse(await lire(p, 'profil-entreprise') || '{}').effectif;
   const noms = async (p) => (JSON.parse(await lire(p, 'registre-personnel') || '{"salaries":[]}').salaries || []).map(s => s.nom).sort().join(',');
@@ -45,4 +46,4 @@ const B = 'http://127.0.0.1:8788';
   const N = await ctx(); await login(N.p); await N.p.waitForTimeout(3000);
   console.log('appareil neuf -> effectif', await profil(N.p), '| registre', await noms(N.p));
   await b.close();
-})().catch(e => { console.log('ECHEC', e.message.split('\n')[0]); process.exit(1); });
+})().catch(e => { console.log('ECHEC', e.message.split('\n')[0], (e.stack.split('\n').find(l => /essais\//.test(l)) || '').trim()); process.exit(1); });

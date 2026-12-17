@@ -156,9 +156,50 @@
     });
   }
 
+  /* LA FIN DE SÉANCE APRÈS INACTIVITÉ (multi-clients, 17 décembre 2026).
+     Sans un geste sur aucun onglet pendant DELAI, la clé quitte la séance et
+     la porte redemande le mot de passe. Les données déjà écrites sur
+     l'appareil y restent (voir « ce qu'il ne fait pas ») ; ce qui n'est pas
+     encore parti en ligne repartira après la reconnexion. Le dernier geste
+     est noté dans localStorage, pour qu'un onglet actif garde les autres
+     ouverts. */
+  var DELAI = 30 * 60 * 1000;
+  var CLE_GESTE = "seance-geste";
+  var dernierEcrit = 0;
+  function geste() {
+    var t = Date.now();
+    if (t - dernierEcrit < 15000) return;
+    dernierEcrit = t;
+    try { window.localStorage.setItem(CLE_GESTE, String(t)); } catch (e) {}
+  }
+  function inactif() {
+    var g = 0;
+    try { g = Number(window.localStorage.getItem(CLE_GESTE)) || 0; } catch (e) {}
+    return g && Date.now() - g > DELAI;
+  }
+  function fermerSeance() {
+    try {
+      ["seance-ouverte", "synchro-cle", "synchro-cle-parc"].forEach(function (k) { window.sessionStorage.removeItem(k); });
+      window.localStorage.removeItem(CLE_BATTEMENT);
+    } catch (e) {}
+    try { document.documentElement.style.visibility = "hidden"; } catch (e) {}
+    var vers = page + window.location.search + window.location.hash;
+    window.location.replace(PORTE + "?inactif=1&vers=" + encodeURIComponent(vers));
+  }
+  function surveillerInactivite() {
+    geste();
+    ["pointerdown", "keydown", "touchstart", "scroll"].forEach(function (n) {
+      document.addEventListener(n, geste, { capture: true, passive: true });
+    });
+    var voir = function () { if (inactif()) fermerSeance(); };
+    window.setInterval(voir, 30000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) voir(); });
+  }
+
   var ouverte;
   try { ouverte = window.sessionStorage.getItem(CLE) === "oui"; }
   catch (e) { return; }
+  if (ouverte && inactif()) { fermerSeance(); return; }
   if (ouverte) {
     rapatrier();
     /* Une séance de T.E.C ou du cabinet sans clé ne lit plus rien : la porte
@@ -167,6 +208,7 @@
     if (!roleParc() && !aLaCle()) { versLaPorte(); return; }
     if (confiner()) return;
     tenirLeBattement();
+    surveillerInactivite();
     return;
   }
 
@@ -179,9 +221,11 @@
     /* Adopter la séance sans la clé, c'est ouvrir des pages qui ne lisent
        rien : on repasse par la porte. */
     if (!aLaCle()) { versLaPorte(); return; }
+    if (inactif()) { fermerSeance(); return; }
     try { window.sessionStorage.setItem(CLE, "oui"); } catch (e) {}
     if (confiner()) return;
     tenirLeBattement();
+    surveillerInactivite();
     return;
   }
 
