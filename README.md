@@ -12,10 +12,14 @@ L'application de gestion du personnel, avec le dossier de TEC chiffré.
   mot de passe, qui n'est écrit nulle part, ni ici, ni sur le serveur.
 - `verrou.js` : le verrou. Premier script de chaque page, il renvoie à la
   porte tant que la séance n'a pas été ouverte par le mot de passe.
-- `poser-verrou.py` : il remet l'appel au verrou sur toutes les pages. À
-  lancer après chaque copie de pages venues de l'application.
+- `preparer.py` : il remet sur chaque page l'appel au verrou et aux autres
+  scripts propres au site, la marque du client et les suffixes `?v=`. À lancer
+  après chaque modification, avant le commit.
 - `sans-cache.js` : il défait le service worker. Voir plus bas.
-- Le reste : l'application, identique à celle du dépôt jurisprudence.
+- Le reste : l'application. Elle venait du dépôt JURISPRUDENCE (dossier
+  `docs/`, version 13.118) ; depuis le 17 décembre 2026, ce dépôt-ci est la
+  source unique du code de T.E.C, et rien ne s'y recopie plus.
+- `CLAUDE.md` : les consignes de travail sur ce dépôt.
 
 ## Le mot de passe à chaque ouverture
 
@@ -33,10 +37,9 @@ Aux ouvertures suivantes, le mot de passe n'écrase plus rien : il ouvre la
 séance et ajoute seulement les pièces absentes. Repartir du dossier d'origine
 reste possible, par un bouton qui prévient.
 
-Attention à la copie des pages. Ce site est une copie de l'application ; une
-page recopiée depuis le dépôt d'origine perd son appel au verrou et s'ouvre de
-nouveau sans mot de passe. `python3 poser-verrou.py` le remet partout, et dit
-ce qu'il a fait.
+Attention aux pages neuves. Une page ajoutée sans son appel au verrou s'ouvre
+sans mot de passe. `python3 preparer.py` le remet partout, et dit ce qu'il a
+fait.
 
 Ce que le verrou ne fait pas : il ne chiffre pas les données déjà écrites dans
 le navigateur. Qui a la main sur l'appareil déverrouillé et sait où regarder

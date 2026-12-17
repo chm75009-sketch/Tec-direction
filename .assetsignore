@@ -1,7 +1,8 @@
 # Ce qui reste dans le dépôt mais ne se publie pas : les fichiers de travail
 # n'ont rien à faire sur le site du client.
 README.md
-synchroniser.py
+preparer.py
+CLAUDE.md
 netlify.toml
 wrangler.toml
 worker.js
