@@ -115,12 +115,14 @@ LIGNES = [
 # fois exactement, sinon l'assemblage s'arrête : une retouche qui ne
 # s'applique plus en silence serait une erreur invisible.
 RETOUCHES = [
-    # L'accueil : ce qui est dit des données était faux ici (elles sont
-    # partagées, chiffrées, avec l'équipe), et il manquait l'accès au compte
-    # et à l'équipe (17 décembre 2026).
+    # L'accueil : le pied parle de T.E.C et de son cabinet ; ici, de
+    # l'équipe de l'entreprise. Et l'accès au compte et à l'équipe
+    # (17 décembre 2026).
     ("index.html",
-     '  <footer>Les contrôles, les documents déposés et ce que vous saisissez restent\n'
-     '    dans votre navigateur. Une question posée à l\'assistant, elle, part vers son\n'
+     '  <footer>Ce que vous saisissez et les documents déposés sont chiffrés sur cet\n'
+     '    appareil avant d\'être partagés entre T.E.C, le cabinet et, pour le parc, le\n'
+     '    chef de parc : le serveur ne peut\n'
+     '    pas les lire. Une question posée à l\'assistant, elle, part vers son\n'
      '    fournisseur pour y être traitée.<br>',
      '  <p class="pied-portes"><a href="mon-compte.html">Mon compte</a> · <a href="acces.html">Accès de l\'équipe</a></p>\n'
      '  <footer>Ce que vous saisissez et les documents déposés sont chiffrés sur cet\n'
