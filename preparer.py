@@ -1,57 +1,33 @@
 #!/usr/bin/env python3
-"""SYNCHRONISER CE SITE AVEC L'APPLICATION.
+"""PRÉPARER LES PAGES DU SITE AVANT CHAQUE MISE EN LIGNE.
 
-Ce site est une copie de l'application, plus trois choses qui n'appartiennent
-qu'à lui : la porte (entrer.html, entrer.js), le dossier chiffré du client
-(dossier-tec.js) et le verrou (verrou.js). Quand on rafraîchit les pages
-depuis le dépôt de l'application, ces trois-là ne doivent pas disparaître, et
-les lignes qui appellent le verrou et sans-cache.js sautent : une page
-recopiée s'ouvre alors sans mot de passe.
+Depuis le 17 décembre 2026, ce dépôt est la source unique du code de T.E.C :
+les pages se modifient ici, et ne se recopient plus depuis le dépôt
+JURISPRUDENCE. Ce script s'appelait synchroniser.py et faisait cette copie ;
+il ne garde que ce qui sert encore, sur les pages déjà là :
 
-Ce script fait la copie, remet les lignes, puis repose le nom et le logo du
-client sur les manifestes et les pages. À lancer après chaque mise à jour de
-l'application :
+- il pose sur chaque page les lignes qui appellent le verrou, sans-cache.js,
+  fiche-tec.js, le journal et le partage (une page neuve sans elles s'ouvre
+  sans mot de passe) ;
+- il repose le nom et le logo du client sur les manifestes et les pages ;
+- il met à jour le suffixe ?v=<empreinte> de chaque script et feuille de
+  style, pour que le téléphone recharge ce qui a changé.
 
-    python3 synchroniser.py ../JURISPRUDENCE/docs
+À lancer après chaque modification, avant le commit :
 
-Sans argument, il ne copie rien et se contente de remettre les lignes et la
-marque sur les pages déjà là.
+    python3 preparer.py
 
-Ce qui n'est jamais copié : sw.js, celui de l'application, qui met les pages en
-cache. Le service worker rendait à une navigation la redirection 307 de
-l'hébergeur et la page s'ouvrait sur ERR_FAILED ; c'est sans-cache.js qui
-désinscrit celui qui traîne encore sur un appareil.
-
-Mais un sw.js est écrit à sa place, copie du worker minimal : les pages
-l'appellent toutes par ce nom, et l'hébergeur répondait 404. Un 404 dans la
-console à chaque ouverture de page n'apprend rien à personne, et il masque les
-vraies pannes. Posé le 30 septembre 2026.
+Il ne prend aucun argument : une copie depuis l'application écraserait le code
+de T.E.C, qui vit désormais ici.
 """
 
 import hashlib
 import json
 import pathlib
 import re
-import shutil
 import sys
 
 PORTE = "entrer.html"
-JAMAIS = {"sw.js"}
-PROPRES = {"entrer.html", "entrer.js", "dossier-tec.js", "verrou.js",
-           "sans-cache.js", "sw-min.js", "synchroniser.py", "README.md",
-           "netlify.toml", "wrangler.toml", "worker.js", ".assetsignore",
-           "favicon.ico", "fiche-tec.js", "journal-page.js",
-           # L'accès du chef de parc : la page qui le crée, et le fichier
-           # chiffré qu'elle produit. Tous deux propres à ce site.
-           "generer-acces-parc.html", "dossier-parc.js",
-           # Le partage entre le cabinet et T.E.C (24 novembre 2026).
-           "synchro.js",
-           # La fiche que remplissent les salariés, ouverte sans mot de passe
-           # depuis le lien des groupes WhatsApp (25 novembre 2026).
-           "fiche-chauffeur.html", "fiche-chauffeur.js",
-           # La fiche que remplit le gérant, sur le même principe (27 novembre 2026).
-           "fiche-gerant.html", "fiche-gerant.js"}
-
 # La page qui crée le code du chef de parc ne reçoit pas le verrou : elle doit
 # s'ouvrir sans séance, pour faire son travail avec le mot de passe maître.
 GENERATEUR = "generer-acces-parc.html"
@@ -141,34 +117,6 @@ LIGNES = [
 ]
 
 ici = pathlib.Path(__file__).resolve().parent
-
-
-def copier(source):
-    src = pathlib.Path(source).resolve()
-    if not src.is_dir():
-        print("source introuvable :", src)
-        sys.exit(1)
-    n = 0
-    for f in sorted(src.iterdir()):
-        if f.is_dir():
-            shutil.copytree(f, ici / f.name, dirs_exist_ok=True)
-            continue
-        if f.name in JAMAIS or f.name in PROPRES:
-            continue
-        shutil.copy2(f, ici / f.name)
-        n += 1
-    for mort in JAMAIS:
-        p = ici / mort
-        if p.exists():
-            p.unlink()
-            print("retiré :", mort)
-    # Le sw.js du site, copie du worker minimal : les pages le demandent par ce
-    # nom, et il ne met rien en cache. Sans lui, 404 à chaque page.
-    mini = ici / "sw-min.js"
-    if mini.exists():
-        shutil.copy2(mini, ici / "sw.js")
-        print("sw.js posé : copie du worker minimal")
-    print("copiés :", n, "fichiers depuis", src)
 
 
 def _motif(ligne):
@@ -292,7 +240,8 @@ def versionner():
 
 
 if len(sys.argv) > 1:
-    copier(sys.argv[1])
+    print("preparer.py ne copie plus rien : ce dépôt est la source unique (17 décembre 2026).")
+    sys.exit(1)
 poser()
 marquer()
 versionner()
