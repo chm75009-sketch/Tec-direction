@@ -183,7 +183,8 @@
     carteQualif: "Votre carte de qualification n'est plus valable depuis cette date.",
     carteCond: "Votre carte conducteur n'est plus valable depuis cette date.",
     carteCondLeger: "Votre carte conducteur n'est plus valable depuis cette date.",
-    titreFin: "Votre titre n'est plus valable depuis cette date."
+    titreFin: "Votre titre n'est plus valable depuis cette date.",
+    identiteFin: "Votre pièce d'identité n'est plus valable depuis cette date."
   };
   function signalerPasse(id) {
     var e = $(id), v = (e.value || "").trim(), lab = e.parentNode;
@@ -411,6 +412,7 @@
       if (!R.roulant) M.push("si vous êtes personnel roulant ou non roulant");
       if (roulant() && !R.profil) M.push("votre profil (poids lourd ou pas)");
       if (!val("nat")) M.push("votre nationalité");
+      if (!val("identiteFin") || !dateOk("identiteFin", true)) M.push("la date de fin de validité de votre pièce d'identité");
       if (!R.ue) M.push("si vous êtes ressortissant de l'Union européenne, de l'EEE ou de la Suisse (oui ou non)");
       if (R.ue === "non") {
         if (!val("titreType")) M.push("le type de votre titre de séjour");
@@ -590,6 +592,7 @@
       titreType: R.ue === "non" ? val("titreType") : "",
       titreNum: R.ue === "non" ? val("titreNum") : "",
       titreFin: R.ue === "non" ? val("titreFin") : "",
+      identiteFin: val("identiteFin"),
       permisOrigine: roulant() ? (R.permisOrigine || "") : "",
       /* Ce qui n'est plus demandé ne part pas (27 novembre 2026). */
       permisPays: permisEtr() ? val("permisPays") : "",
@@ -806,7 +809,7 @@
       ["points", "Points"], ["visitePermisFin", "Fin de la visite médicale du permis"], ["fimo", "FIMO"], ["fco", "FCO"],
       ["carteQualif", "Fin de la carte de qualification"], ["carteNum", "Numéro de la carte conducteur"],
       ["carteCond", "Fin de la carte conducteur"], ["titreType", "Titre de séjour"], ["titreNum", "Numéro du titre"],
-      ["titreFin", "Fin du titre"]];
+      ["titreFin", "Fin du titre"], ["identiteFin", "Fin de la pièce d'identité"]];
     var cr = RESIGNE.champs, vals = { nom: RESIGNE.nom, prenom: RESIGNE.prenom };
     var dateFr = function (v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || "")); return m ? m[3] + "/" + m[2] + "/" + m[1] : String(v || ""); };
     var lignesR = LIBR.map(function (l) {

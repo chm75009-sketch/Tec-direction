@@ -250,6 +250,11 @@
       <label class="ch"><span>Votre nationalité <em>*</em></span><small>Par exemple : française, marocaine, portugaise</small>
         <input type="text" id="nat" list="liste-nat" autocomplete="off"></label>
       <datalist id="liste-nat"></datalist>
+      <!-- LA FIN DE VALIDITÉ DE LA PIÈCE D'IDENTITÉ (18 décembre 2026).
+           Demande de ce jour : une carte d'identité périmée n'était signalée
+           nulle part. -->
+      <label class="ch"><span>Votre pièce d'identité est valable jusqu'au <em>*</em></span><small>La date de fin de validité imprimée sur votre carte d'identité ou votre passeport</small>
+        <input type="date" id="identiteFin"></label>
       <p class="q">Êtes-vous ressortissant de l'Union européenne, de l'Espace économique européen ou de la Suisse ? <em>*</em></p>
       <div class="choix" data-choix="ue">
         <button type="button" data-v="oui">Oui</button>
@@ -412,6 +417,6 @@
 <div class="pied" id="pied"><div class="in"><button type="button" id="suivant">Continuer</button></div></div>
 
 <script src="listes-valeurs.js?v=86b8eae2"></script>
-<script src="fiche-chauffeur.js?v=967129cf"></script>
+<script src="fiche-chauffeur.js?v=f83dae33"></script>
 </body>
 </html>

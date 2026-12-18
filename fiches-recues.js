@@ -583,6 +583,7 @@
     ["nir", "Numéro de sécurité sociale"], ["sansNir", "Pas encore de numéro de sécurité sociale"],
     ["roulant", "Personnel roulant"], ["profil", "Profil"], ["ue", "Ressortissant UE, EEE ou Suisse"],
     ["titreType", "Titre de séjour ou de travail"], ["titreNum", "Numéro du titre"], ["titreFin", "Titre valable jusqu'au"],
+    ["identiteFin", "Pièce d'identité valable jusqu'au"],
     ["inter", "International ou cabotage"],
     ["permisNum", "Numéro du permis"], ["permisCat", "Catégories"], ["permisFin", "Permis valable jusqu'au"],
     ["permisOrigine", "Permis délivré"], ["permisPays", "Pays du permis"], ["arrivee", "Arrivée en France le"],
@@ -619,7 +620,7 @@
   }
   function alertes(c) {
     var A = [], auj = (function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); })(new Date());
-    [["permisFin", "Le permis"], ["titreFin", "Le titre de séjour"], ["carteQualif", "La carte de qualification"],
+    [["permisFin", "Le permis"], ["titreFin", "Le titre de séjour"], ["identiteFin", "La pièce d'identité"], ["carteQualif", "La carte de qualification"],
       ["carteCond", "La carte conducteur"], ["visitePermisFin", "La visite médicale du permis"]].forEach(function (x) {
       if (c[x[0]] && c[x[0]] < auj) A.push(x[1] + " n'est plus valable depuis le " + enFrancais(c[x[0]]) + ".");
     });
@@ -672,7 +673,7 @@
      du serveur : l'autre appareil ne la rangera pas une seconde fois. Si le
      nom n'est pas au registre du personnel, elle attend dans le cadre des
      fiches reçues. */
-  var CHAMPS_FICHE = ["roulant", "adresse", "tel", "nir", "ue", "permisOrigine", "permisPays", "arrivee", "inter", "titreFin",
+  var CHAMPS_FICHE = ["roulant", "adresse", "tel", "nir", "ue", "permisOrigine", "permisPays", "arrivee", "inter", "titreFin", "identiteFin",
     "permisNum", "permisCat", "permisFin", "suspendu", "visiteTravail", "visitePermisFin", "fco",
     "carteQualif", "code95", "carteCond", "livret", "aCarte", "profil",
     /* Ajoutés le 27 novembre 2026, avec les questions du même jour. */
@@ -1059,7 +1060,7 @@
      partage, comme toute autre. */
   var MOIS_N = {};
   MOIS.forEach(function (m, i) { MOIS_N[sansAccent(m)] = i + 1; });
-  var DATES = ["nais", "arrivee", "titreFin", "permisFin", "visiteTravail", "visitePermisFin", "fimo", "fco", "carteQualif",
+  var DATES = ["nais", "arrivee", "titreFin", "identiteFin", "permisFin", "visiteTravail", "visitePermisFin", "fimo", "fco", "carteQualif",
     "carteCond", "retraitLe", "retraitFin", "materniteDebut", "materniteFin", "attDate", "carteEntFin"];
   var OUI_NON = ["roulant", "ue", "inter", "permisEchange", "suspendu", "code95", "livret", "aCarte", "sansNir",
     "gestionnaire", "carteEnt"];

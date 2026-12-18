@@ -404,6 +404,9 @@
        en France, qui fixe le délai d'un an de l'article R. 222-3 du code de la
        route (LEGIARTI000035977232, lu à la source le même jour). */
     { c: "titreFin", sal: true, lib: "Titre de séjour, valable jusqu'au", t: "date" },
+    /* La pièce d'identité (18 décembre 2026) : une carte périmée n'était
+       signalée nulle part. */
+    { c: "identiteFin", sal: true, lib: "Pièce d'identité, valable jusqu'au", t: "date" },
     { c: "permisPays", sal: true, lib: "Permis étranger, pays de délivrance", t: "text" },
     { c: "arrivee", sal: true, lib: "Arrivée en France le", t: "date" },
     { c: "suivi", lib: "Suivi médical du travail", t: "select", opts: SUIVIS, large: true },
@@ -905,6 +908,7 @@
     pose("Carte de qualification", f.carteQualif);
     pose("Visite du permis", f.visitePermisFin);
     pose("Titre de séjour", f.titreFin);
+    pose("Pièce d'identité", f.identiteFin);
     pose("Échange du permis étranger", net(f.permisPays) && f.arrivee ? plusMois(f.arrivee, 12) : "",
       "R. 222-3 du code de la route : le permis étranger n'est reconnu qu'un an après l'installation en France");
     /* Le code du travail, lui, est lu à la source : cinq ans au plus pour le
@@ -2700,7 +2704,7 @@
      nouvelle fiche signée remplace l'ancienne, qui reste dans ses documents
      avec la mention « remplacée ». */
   var CHAMPS_RESIGNE = ["roulant", "profil", "sexe", "nais", "naisLieu", "nat", "adresse", "tel", "courriel", "nir", "sansNir",
-    "ue", "titreType", "titreNum", "titreFin", "permisOrigine", "permisPays", "arrivee", "permisEchange", "inter",
+    "ue", "titreType", "titreNum", "titreFin", "identiteFin", "permisOrigine", "permisPays", "arrivee", "permisEchange", "inter",
     "permisNum", "permisCat", "permisFin", "points", "suspendu", "retraitLe", "retraitFin", "retraitMotif",
     "visiteTravail", "visitePermisFin", "fimo", "fco", "carteQualif", "code95", "carteNum", "carteCond", "livret", "aCarte",
     "rgpdLu", "materniteDebut", "materniteFin"];
@@ -3699,7 +3703,10 @@
       });
       salaries(true).forEach(function (s) {
         if (cond[s.id] || net(s.sor) || s.sorAn) return;
-        var f = fiche(s.id), fin = net(f.titreFin);
+        var f = fiche(s.id), fin = net(f.titreFin), idf = net(f.identiteFin);
+        /* La pièce d'identité de ceux qui ne conduisent pas (18 décembre 2026). */
+        if (idf) out.push({ quoi: "Pièce d'identité", qui: s.nom, date: idf, etat: etat(idf, delaiAlerte("Pièce d'identité")),
+          jours: joursAvant(idf), fond: DU_FICHIER });
         if (!fin || net((reg[s.id] || {}).titFin) === fin) return;
         out.push({ quoi: "Titre de séjour", qui: s.nom, date: fin, etat: etat(fin, delaiAlerte("Titre de séjour")),
           jours: joursAvant(fin), fond: DU_FICHIER });

@@ -202,7 +202,7 @@
      la plus récente ; les autres, celles de T.E.C, la version la plus
      récente. */
   var CHAMPS_FICHE = ["recue", "maj", "validee", "relue",
-    "roulant", "adresse", "tel", "nir", "ue", "permisOrigine", "permisPays", "arrivee", "inter", "titreFin",
+    "roulant", "adresse", "tel", "nir", "ue", "permisOrigine", "permisPays", "arrivee", "inter", "titreFin", "identiteFin",
     "permisNum", "permisCat", "permisFin", "suspendu", "visiteTravail", "visitePermisFin", "fco",
     "carteQualif", "code95", "carteCond", "livret", "aCarte", "profil",
     "sexe", "nais", "naisLieu", "nat", "courriel", "sansNir", "titreType", "titreNum", "permisEchange",
