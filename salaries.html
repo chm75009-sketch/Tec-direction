@@ -562,9 +562,50 @@
      5 décembre). La liste ne change plus : un salarié qui renvoie sa fiche y
      reste, et sa nouvelle fiche va dans « à valider ». Une fiche rétablie
      encore vide n'est dans aucune autre liste. */
-  var PERDUES_4_DECEMBRE = ["alfa-zakaria", "attigui-nouri", "benzerouk-yani", "benzitouni-hamed", "bouabdellaoui-nabil",
-    "dahouz-abdelhaq", "diag-nabil", "diarra-mamadou", "gil-antunes-nihal", "gssime-younes", "nanai-mohamed",
-    "ndedi-koum-emmanuel", "pesovic-lachgar-redwane", "servais-lyannis", "tahir-ahsan", "clouqueur-andrea", "langlois-jordan"];
+  /* Les noms ne sont plus écrits ici (19 décembre 2026) : la page se lit sans
+     mot de passe, et la liste donnait dix-sept noms de salariés à qui
+     l'ouvrait. Il ne reste que l'empreinte SHA-256 de chaque identifiant,
+     comparée à celle des salariés du registre. */
+  var PERDUES_4_DECEMBRE = [
+    "da8898d7e32e25c5b9b41ed3", "28edfa9271ac08bf2357de0b", "edbc479c94fc070d0961c749", "865dec44cc3743c13bee497e",
+    "fdba039e10672485b88d8ca5", "69770fe287dfbdf72fbad839", "797a8b875be2ea8f4afb48da", "8f01137069a1cde5b1d6a9d0",
+    "37a20ddb82f94ced4d011922", "026b8d98bfb2de8fc3ac534d", "95e756a7e1a11ffd0651097c", "beae813d55dc8ffdcfd2aca1",
+    "e0caf8e25f449cb1ccfafba3", "d6e0eba1b460dec26a797fb8", "01bc558c951fccca8804e840", "1cafa7d4b8a077c7195be4c4",
+    "b09337b60647e4f5932fce08"];
+  function sha256(s) {
+    var K = [], H = [], i, j, n = 2;
+    function frac(x) { return ((x - Math.floor(x)) * 4294967296) >>> 0; }
+    for (var c = 0; c < 64; n++) {
+      for (j = 2; j * j <= n; j++) if (n % j === 0) break;
+      if (j * j > n) { if (c < 8) H[c] = frac(Math.pow(n, 1 / 2)); K[c++] = frac(Math.pow(n, 1 / 3)); }
+    }
+    var o = unescape(encodeURIComponent(s)), b = [], l = o.length * 8;
+    for (i = 0; i < o.length; i++) b[i >> 2] |= o.charCodeAt(i) << (24 - (i % 4) * 8);
+    b[l >> 5] |= 0x80 << (24 - l % 32);
+    b[(((l + 64) >> 9) << 4) + 15] = l;
+    for (i = 0; i < b.length; i += 16) {
+      var w = [], a = H.slice(0);
+      for (j = 0; j < 64; j++) {
+        if (j < 16) w[j] = b[i + j] | 0;
+        else {
+          var x = w[j - 15], y = w[j - 2];
+          w[j] = (((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ (x >>> 3)) + w[j - 16] +
+            ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ (y >>> 10)) + w[j - 7]) | 0;
+        }
+        var e = a[4], f = a[0];
+        var t1 = a[7] + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + ((e & a[5]) ^ (~e & a[6])) + K[j] + w[j];
+        var t2 = ((f >>> 2 | f << 30) ^ (f >>> 13 | f << 19) ^ (f >>> 22 | f << 10)) + ((f & a[1]) ^ (f & a[2]) ^ (a[1] & a[2]));
+        a = [(t1 + t2) | 0].concat(a); a[4] = (a[4] + t1) | 0; a.pop();
+      }
+      for (j = 0; j < 8; j++) H[j] = (H[j] + a[j]) | 0;
+    }
+    return H.map(function (h) { return ("0000000" + (h >>> 0).toString(16)).slice(-8); }).join("");
+  }
+  var EMPR = {};
+  function perdueLe4(id) {
+    if (!(id in EMPR)) EMPR[id] = sha256("tec-perdues|" + id).slice(0, 24);
+    return PERDUES_4_DECEMBRE.indexOf(EMPR[id]) >= 0;
+  }
   /* Les volets ouverts restent ouverts au retour d'une page. */
   var ACC = {};
   try { ACC = JSON.parse(sessionStorage.getItem("salaries-volets") || "{}") || {}; } catch (e) { ACC = {}; }
@@ -614,7 +655,7 @@
        fiche est validée, en sort (demande du 8 décembre 2026). */
     var perdues = parNom(L.filter(function (p) {
       if (E.v.indexOf(p) >= 0) return false;
-      return PERDUES_4_DECEMBRE.indexOf(p.id) >= 0 || E.p.indexOf(p) >= 0;
+      return perdueLe4(p.id) || E.p.indexOf(p) >= 0;
     }));
     corps += sous(cle + "-p4", "Fiches perdues le 4 décembre", perdues.length,
       perdues.length ? perdues.map(function (p) { return ligneNom(p, ""); }).join("") : '<p class="acc-rien">Aucune.</p>',

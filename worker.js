@@ -66,8 +66,10 @@ async function deposer(request, env) {
   const ua = request.headers.get("User-Agent") || "";
   const cle = "log:" + quand + ":" + Math.random().toString(36).slice(2, 8);
   try {
+    /* Six mois, puis la ligne s'efface seule (19 décembre 2026) : l'adresse IP
+       et le navigateur sont des données personnelles, et rien ne les retirait. */
     await kvEcrire(env, cle, JSON.stringify({ qui, quand, pays, ip, ua, page }),
-      { metadata: { qui, quand, pays, page } });
+      { metadata: { qui, quand, pays, page }, expirationTtl: 183 * 24 * 3600 });
   } catch (e) {}
   return new Response("", { status: 204 });
 }
@@ -991,8 +993,31 @@ async function fichierDuSite(request, env, url) {
   return rep;
 }
 
+/* LES EN-TÊTES DE SÉCURITÉ (19 décembre 2026). Le site ne se laisse pas
+   afficher dans la page d'un autre site, le navigateur ne devine pas le type
+   d'un fichier, aucune adresse ne part vers un autre site en lien sortant, et
+   la connexion reste chiffrée. */
+const SECURITE = {
+  "strict-transport-security": "max-age=31536000",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": "geolocation=(), payment=(), usb=()",
+};
+function securiser(rep) {
+  if (!rep || rep.status === 101) return rep;
+  const h = new Headers(rep.headers);
+  Object.keys(SECURITE).forEach(function (k) { if (!h.has(k)) h.set(k, SECURITE[k]); });
+  return new Response(rep.body, { status: rep.status, statusText: rep.statusText, headers: h });
+}
+
 export default {
   async fetch(request, env) {
+    return securiser(await repondre(request, env));
+  },
+};
+async function repondre(request, env) {
+  {
     const url = new URL(request.url);
     if (url.pathname === "/journal") return journal(request, env);
     /* L'état du coffre en Europe, sans aucune donnée : la phase du
@@ -1013,5 +1038,5 @@ export default {
     if (url.pathname.indexOf("/synchro/") === 0) return synchro(request, env, url.pathname.slice(9));
     if (url.pathname.indexOf("/fiches/") === 0) return fiches(request, env, url.pathname.slice(8));
     return fichierDuSite(request, env, url);
-  },
-};
+  }
+}
