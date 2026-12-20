@@ -597,6 +597,9 @@
     /* La preuve que l'information sur les données a été lue (27 novembre 2026). */
     ["rgpdLu", "Information sur ses données lue"],
     ["materniteDebut", "Congé de maternité, début"], ["materniteFin", "Congé de maternité, fin"],
+    /* Les documents pas encore fournis, et le document ajouté après coup
+       (20 décembre 2026). */
+    ["manquants", "Documents pas encore fournis"], ["complement", "Document ajouté après la fiche"],
     /* La fiche du gérant (27 novembre 2026). */
     ["fonction", "Fonction"], ["gestionnaire", "Gestionnaire de transport"],
     ["attNum", "Attestation de capacité, numéro"], ["attDate", "Attestation délivrée le"],
@@ -625,6 +628,7 @@
       if (c[x[0]] && c[x[0]] < auj) A.push(x[1] + " n'est plus valable depuis le " + enFrancais(c[x[0]]) + ".");
     });
     if (c.suspendu === "oui") A.push("Le salarié déclare un permis suspendu ou retiré.");
+    if (c.manquants) A.push("Documents pas encore fournis : " + c.manquants + ". Le salarié les ajoutera avec le même lien.");
     if (c.permisOrigine === "etr" && c.arrivee) {
       var d = new Date(c.arrivee); d.setFullYear(d.getFullYear() + 1);
       var lim = d.toISOString().slice(0, 10);
@@ -946,8 +950,12 @@
       return pr.then(function () { ETAT.etape = "photo « " + p.titre + " »"; return blobDe(p.image); }).then(function (b) {
         return poser(qui + ", " + p.titre.charAt(0).toLowerCase() + p.titre.slice(1), ".jpg", "depose", "image/jpeg", b);
       });
-    }, Promise.resolve()).then(function () { ETAT.etape = "fiche signée"; return ficheImage(F); }).then(function (b) {
-      return poser(qui + ", fiche chauffeur signée", ".png", "produit", "image/png", b);
+    }, Promise.resolve()).then(function () {
+      /* Le document ajouté après coup ne remplace pas la fiche signée. */
+      if (c.complement === "oui") return null;
+      ETAT.etape = "fiche signée"; return ficheImage(F).then(function (b) {
+        return poser(qui + ", fiche chauffeur signée", ".png", "produit", "image/png", b);
+      });
     });
     return P.then(function () {
       ETAT.etape = "réponses de la fiche du salarié";
@@ -966,6 +974,23 @@
          que remplacer la fiche signée ; la fiche reste validée si elle
          l'était, et rien n'est à revoir. */
       var resigne = c.resignature === "oui";
+      /* LE DOCUMENT AJOUTÉ APRÈS COUP (20 décembre 2026) : il ne touche à
+         aucune réponse et ne remet pas la fiche à valider ; il retire
+         seulement de la liste des documents manquants ceux qu'il apporte. */
+      if (c.complement === "oui") {
+        var apportes = Object.keys(F.photos || {}).map(function (k) { return F.photos[k].titre; });
+        var restent = String(f.manquants || "").split(" ; ").filter(function (t) { return t && apportes.indexOf(t) < 0; });
+        if (restent.length) f.manquants = restent.join(" ; "); else delete f.manquants;
+        f.complement = { le: F.fait, id: id, docs: apportes };
+        T[sid] = f; garder("flotte-conducteurs", T);
+        var faitesC = lire(CLE_FAITES, {}); faitesC[id] = (function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); })(new Date()); garder(CLE_FAITES, faitesC);
+        var RC = lire(CLE_RANGEES, []);
+        RC.unshift({ id: id, sid: sid, nom: ((c.nom || "") + " " + (c.prenom || "")).trim() + " (document ajouté)", le: faitesC[id], fait: F.fait });
+        garder(CLE_RANGEES, RC.slice(0, 30));
+        tranchee(id);
+        return appel("DELETE", "depot/" + id).then(function () { return true; }, function () { return true; });
+      }
+      if (!resigne) { if (c.manquants) f.manquants = c.manquants; else delete f.manquants; }
       if (resigne) { /* pas de mise à jour à valider */ }
       else if (f.recue) {
         CHAMPS_FICHE.forEach(function (k) {

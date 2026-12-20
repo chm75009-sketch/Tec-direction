@@ -18,6 +18,9 @@
   var R = {};          /* les choix par boutons : profil, ue, permisOrigine... */
   var PH = {};         /* les photos, en image réduite */
   var signe = false;
+  /* Les documents que le salarié dit ne pas avoir (20 décembre 2026), et le
+     mode « j'ajoute un document qui manquait ». */
+  var MANQUE = {}, COMPLEMENT = false;
 
   /* Le code arrive dans le lien, après le #. */
   var code = "";
@@ -33,8 +36,8 @@
      sa fiche, et sa fiche se range d'elle-même dans sa page. */
   try {
     var mn = /(?:^|[#&])n=([^&]*)/.exec(location.hash), mp = /(?:^|[#&])p=([^&]*)/.exec(location.hash);
-    if (mn && $("nom")) $("nom").value = decodeURIComponent(mn[1]);
-    if (mp && $("prenom")) $("prenom").value = decodeURIComponent(mp[1]);
+    if (mn && $("nom")) { $("nom").value = decodeURIComponent(mn[1]); $("cNom").value = $("nom").value; }
+    if (mp && $("prenom")) { $("prenom").value = decodeURIComponent(mp[1]); $("cPrenom").value = $("prenom").value; }
   } catch (e) {}
 
   /* LE LIEN « RE-SIGNATURE » (16 décembre 2026). Demande de T.E.C : un
@@ -234,7 +237,11 @@
      du permis compris ; il ne reste que son identité, sa nationalité, ses
      photos et sa signature. */
   function roulant() { return R.roulant === "oui"; }
-  function etapes() { if (RESIGNE || RESIGNE_COURT || RESIGNE_ABIME) return [4]; return R.roulant === "non" ? [1, 3, 4] : [1, 2, 3, 4]; }
+  function etapes() {
+    if (RESIGNE || RESIGNE_COURT || RESIGNE_ABIME) return [4];
+    if (COMPLEMENT) return [5, 3, 4];
+    return R.roulant === "non" ? [1, 3, 4] : [1, 2, 3, 4];
+  }
   /* CE QUI EST CACHÉ N'EST NI EXIGÉ NI ENVOYÉ (27 novembre 2026). Un roulant
      qui avait choisi « Poids lourd » ou « Permis étranger » puis passait en
      non roulant gardait ces réponses en mémoire : le pays du permis et la date
@@ -266,7 +273,21 @@
   }
 
   /* ─── les photos demandées, selon les réponses ─── */
+  /* Le document ajouté peut être n'importe lequel de ceux de la fiche. */
+  function tousLesDocuments() {
+    var s = "Si c'est celui qui manquait";
+    return [
+      { k: "identiteRecto", t: "Pièce d'identité, recto", s: s }, { k: "identiteVerso", t: "Pièce d'identité, verso", s: s },
+      { k: "vitale", t: "Carte Vitale, recto", s: s },
+      { k: "permisRecto", t: "Permis de conduire, recto", s: s }, { k: "permisVerso", t: "Permis de conduire, verso", s: s },
+      { k: "carteQualif", t: "Carte de qualification de conducteur, recto", s: s },
+      { k: "carteCond", t: "Carte conducteur (chronotachygraphe), recto", s: s },
+      { k: "titreRecto", t: "Titre de séjour, recto", s: s }, { k: "titreVerso", t: "Titre de séjour, verso", s: s },
+      { k: "attestation", t: "Attestation de conducteur", s: s },
+    ];
+  }
   function photosDemandees() {
+    if (COMPLEMENT) return tousLesDocuments();
     var L = !roulant() ? [] : [
       { k: "permisRecto", t: "Permis de conduire, recto", o: true },
       { k: "permisVerso", t: "Permis de conduire, verso", o: true },
@@ -300,11 +321,11 @@
   function dessinerPhotos() {
     var h = $("photos");
     h.innerHTML = photosDemandees().map(function (p) {
-      var a = !!PH[p.k];
+      var a = !!PH[p.k], pas = !a && p.o && MANQUE[p.k];
       return '<div class="photo" data-p="' + p.k + '">' +
         '<div class="v">' + (a ? '<img alt="" src="' + PH[p.k] + '">' : "&#128247;") + "</div>" +
         '<div class="n">' + p.t + (p.o ? ' <em style="color:var(--rouge);font-style:normal">*</em>' : "") +
-        '<small class="' + (a ? "ok" : "") + '">' + (a ? "Photo prise" : (p.s || "À prendre")) + "</small></div>" +
+        '<small class="' + (a ? "ok" : (pas ? "pas" : "")) + '">' + (a ? "Photo prise" : (pas ? "Vous ne l'avez pas : à ajouter plus tard" : (p.s || "À prendre"))) + "</small></div>" +
         '<label class="b' + (a ? " refaire" : "") + '">' + (a ? "Refaire" : "Photo") +
         '<input type="file" accept="image/*" capture="environment" data-in="' + p.k + '"></label></div>';
     }).join("");
@@ -314,7 +335,7 @@
         var k = inp.getAttribute("data-in");
         var ligne = h.querySelector('[data-p="' + k + '"] small');
         if (ligne) { ligne.textContent = "Préparation de la photo..."; ligne.className = ""; }
-        reduire(f).then(function (url) { PH[k] = url; dessinerPhotos(); garderBrouillon(); },
+        reduire(f).then(function (url) { PH[k] = url; delete MANQUE[k]; $("manque").hidden = true; dessinerPhotos(); garderBrouillon(); },
           function () { if (ligne) ligne.textContent = "Photo illisible, recommencez"; });
       });
     });
@@ -461,8 +482,18 @@
         if (visible(id) && !dateOk(id, false)) M.push("une date à corriger (l'année paraît impossible)");
       });
     }
+    if (E === 5) {
+      if (!code && !val("cCode")) M.push("le code donné par T.E.C");
+      if (!val("cNom")) M.push("votre nom");
+      if (!val("cPrenom")) M.push("vos prénoms");
+      if (!val("cNais")) M.push("votre date de naissance");
+      else if (!/^\d{4}-\d{2}-\d{2}$/.test(val("cNais")) || parseInt(val("cNais").slice(0, 4), 10) < 1930) M.push("votre date de naissance (elle paraît impossible)");
+    }
     if (E === 3) {
-      photosDemandees().forEach(function (p) { if (p.o && !PH[p.k]) M.push("la photo : " + p.t.toLowerCase()); });
+      if (COMPLEMENT) { if (!Object.keys(PH).some(function (k) { return PH[k]; })) M.push("la photo du document qui manquait"); }
+      /* Un document que le salarié dit ne pas avoir ne bloque plus : la
+         question est posée au moment de continuer (20 décembre 2026). */
+      else photosDemandees().forEach(function (p) { if (p.o && !PH[p.k] && !MANQUE[p.k]) M.push("la photo : " + p.t.toLowerCase()); });
     }
     if (E === 4) {
       if (!$("certifie").checked) M.push("la case « Je certifie »");
@@ -485,7 +516,8 @@
     });
     compteur();
     quitterFermer();
-    $("suivant").textContent = n === NB ? "Envoyer ma fiche" : "Continuer";
+    $("suivant").textContent = n === NB ? (COMPLEMENT ? "Envoyer le document" : "Envoyer ma fiche") : "Continuer";
+    $("manque").hidden = true;
     if (n === 3) dessinerPhotos();
     if (n === 4) setTimeout(function () { if (!signe) prepSig(); }, 30);
     erreur(null);
@@ -551,6 +583,7 @@
   $("quitter-non").addEventListener("click", quitterFermer);
   $("retour").addEventListener("click", function () {
     var envoyee = !$("fini").hidden;
+    if (!envoyee && COMPLEMENT && E === 5) { COMPLEMENT = false; PH = {}; aller(1); return; }
     if (!envoyee && E !== etapes()[0]) { var L = etapes(); aller(L[Math.max(0, L.indexOf(E) - 1)]); return; }
     var ailleurs = poste || history.length > 1;
     if (!ailleurs) {
@@ -566,15 +599,60 @@
     }
     sortir();
   });
+  /* « VOUS NE L'AVEZ PAS ? » (20 décembre 2026). Au moment de continuer,
+     chaque photo exigée qui manque est nommée ; « Non, je ne l'ai pas » laisse
+     continuer, et le document part comme « pas encore fourni ». */
+  function photosManquantes() {
+    if (COMPLEMENT) return [];
+    return photosDemandees().filter(function (p) { return p.o && !PH[p.k] && !MANQUE[p.k]; });
+  }
+  $("manque-non").addEventListener("click", function () {
+    photosManquantes().forEach(function (p) { MANQUE[p.k] = true; });
+    $("manque").hidden = true; dessinerPhotos(); garderBrouillon();
+    var L = etapes(); aller(L[L.indexOf(E) + 1]);
+  });
+  $("manque-photo").addEventListener("click", function () {
+    $("manque").hidden = true;
+    var p = photosManquantes()[0], e = p && document.querySelector('[data-p="' + p.k + '"]');
+    if (e) e.scrollIntoView({ block: "center" });
+  });
+  $("vers-complement").addEventListener("click", function () {
+    COMPLEMENT = true; PH = {};
+    $("bloc-code-c").hidden = !!code;
+    if (!val("cNom") && val("nom")) $("cNom").value = val("nom");
+    if (!val("cPrenom") && val("prenom")) $("cPrenom").value = val("prenom");
+    if (!val("cNais") && val("nais")) $("cNais").value = val("nais");
+    aller(5);
+  });
   $("suivant").addEventListener("click", function () {
+    if (E === 3 && photosManquantes().length) {
+      var noms = photosManquantes().map(function (p) { return p.t.charAt(0).toLowerCase() + p.t.slice(1); });
+      erreur(null);
+      $("manque-t").textContent = "Il manque " + (noms.length > 1 ? "ces documents : " : "ce document : ") + noms.join(", ") +
+        ". Vous ne " + (noms.length > 1 ? "les" : "l'") + "avez pas ?";
+      $("manque").hidden = false;
+      $("manque").scrollIntoView({ block: "center" });
+      return;
+    }
     var M = controle();
     if (M.length) { erreur(M); return; }
-    if (E < NB) { var L = etapes(); aller(L[L.indexOf(E) + 1]); return; }
+    /* L'écran du document ajouté porte le numéro 5 : c'est la dernière étape,
+       la signature, qui envoie, pas le plus grand numéro. */
+    if (E !== NB) { var L = etapes(); aller(L[L.indexOf(E) + 1]); return; }
     envoyer();
   });
 
   /* ─── l'envoi chiffré ─── */
+  function titresManquants() {
+    return photosDemandees().filter(function (p) { return p.o && !PH[p.k] && MANQUE[p.k]; }).map(function (p) { return p.t; });
+  }
   function fiche() {
+    if (COMPLEMENT) {
+      var PC = {};
+      tousLesDocuments().forEach(function (p) { if (PH[p.k]) PC[p.k] = { titre: p.t, image: PH[p.k] }; });
+      return { v: 1, envoye: new Date().toISOString(), fait: iso(new Date()), photos: PC, signature: cv.toDataURL("image/png"),
+        champs: { nom: val("cNom").toUpperCase(), prenom: val("cPrenom"), nais: val("cNais"), complement: "oui" } };
+    }
     if (RESIGNE) {
       var cR = {}; Object.keys(RESIGNE.champs).forEach(function (k) { cR[k] = RESIGNE.champs[k]; });
       cR.nom = String(RESIGNE.nom || cR.nom || "").toUpperCase(); cR.prenom = RESIGNE.prenom || cR.prenom || "";
@@ -600,6 +678,8 @@
       permisEchange: permisEtr() ? (R.permisEchange || "") : "",
       inter: roulant() && R.ue === "non" ? (R.inter || "") : "",
       visiteTravail: val("visiteTravail"),
+      /* Les documents que le salarié n'a pas encore (20 décembre 2026). */
+      manquants: titresManquants().join(" ; "),
     };
     if (MATERNITE) { f.materniteDebut = val("materniteDebut"); f.materniteFin = val("materniteFin"); }
     if (roulant()) {
@@ -625,7 +705,7 @@
   }
   function envoyer() {
     var b = $("suivant"); b.disabled = true; b.textContent = "Envoi en cours...";
-    var codeUtil = (code || val("code")).toUpperCase();
+    var codeUtil = (code || (COMPLEMENT ? val("cCode") : val("code"))).toUpperCase();
     var S = window.crypto.subtle;
     fetch("/fiches/cle", { cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error("cle");
@@ -662,6 +742,14 @@
       if (!r.ok) throw new Error("depot");
       Array.prototype.forEach.call(document.querySelectorAll("section[data-e]"), function (s) { s.hidden = true; });
       $("fini").hidden = false; $("pied").hidden = true;
+      var reste = COMPLEMENT ? [] : titresManquants();
+      if (COMPLEMENT) $("fini-t").textContent = "Votre document a été transmis à T.E.C. Vous pouvez fermer cette page.";
+      if (reste.length) {
+        var fm = $("fini-manque");
+        fm.innerHTML = '<p class="q" style="margin:0">Il manque encore : ' + reste.map(function (t) { return (t.charAt(0).toLowerCase() + t.slice(1)).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }).join(", ") +
+          ". Dès que vous l'avez, rouvrez ce même lien et touchez « J'ajoute un document qui manquait ».</p>";
+        fm.hidden = false;
+      }
       $("etape").textContent = "Envoyée"; $("avance").style.width = "100%";
       envoyee = true; oterBrouillon();
       erreur(null); window.scrollTo(0, 0);
@@ -733,7 +821,8 @@
     var cats = Array.prototype.filter.call($("cats").querySelectorAll("input"), function (i) { return i.checked; }).map(function (i) { return i.value; });
     var sig = "";
     try { if (signe) sig = cv.toDataURL("image/png"); } catch (e) { sig = ""; }
-    return { v: 1, le: Date.now(), E: E, R: R, champs: champs, coches: coches, cats: cats, rgpd: RGPD_LU, PH: PH, sig: sig };
+    return { v: 1, le: Date.now(), E: E, R: R, champs: champs, coches: coches, cats: cats, rgpd: RGPD_LU, PH: PH, sig: sig,
+      manque: MANQUE, complement: COMPLEMENT };
   }
   function ecrire(o) {
     return base().then(function (db) {
@@ -780,6 +869,9 @@
     });
     Object.keys(PASSE).forEach(function (id) { try { signalerPasse(id); } catch (e) {} });
     PH = o.PH || {};
+    MANQUE = o.manque || {};
+    COMPLEMENT = !!o.complement;
+    if (COMPLEMENT) $("bloc-code-c").hidden = !!code;
     var L = etapes(), n = L.indexOf(o.E) >= 0 ? o.E : L[0];
     aller(n);
     if (o.sig) {

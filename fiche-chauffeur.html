@@ -66,6 +66,11 @@
   .photo .n small.ok{color:var(--vert)}
   .photo label.b{flex:0 0 auto;background:var(--encre);color:#fff;border-radius:10px;padding:11px 13px;
     font:600 14px/1 system-ui;cursor:pointer}
+  .ajout-doc{display:block;width:100%;box-sizing:border-box;margin:0 0 8px;padding:14px 16px;border-radius:12px;border:1px solid var(--encre);
+    background:#fff;color:var(--encre);font:700 16px/1.3 system-ui;text-align:center}
+  .manque{border:1px solid #e8c766;background:#fdf6e3}
+  .manque .q{margin:0 0 12px;font:600 15px/1.4 system-ui;color:#6b4e00}
+  .photo .n small.pas{color:#8a5a00}
   .photo label.b.refaire{background:#fff;color:var(--encre);border:1px solid var(--encre)}
   .photo input{position:absolute;width:1px;height:1px;opacity:0}
   .cats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px}
@@ -145,6 +150,16 @@
   <section data-e="1">
     <h1>Vos informations</h1>
     <p class="chapo">Remplissez cette fiche pour T.E.C. Il faut environ cinq minutes. Gardez vos papiers à portée de main : pièce d'identité, carte Vitale, et pour les chauffeurs, permis et cartes.</p>
+
+    <!-- AJOUTER UN DOCUMENT QUI MANQUAIT (20 décembre 2026). Demande : le
+         salarié qui n'avait pas tous ses papiers envoie sa fiche quand même,
+         puis, avec le même lien, ne dépose que ce qui manquait, sans rien
+         ressaisir. -->
+    <div class="bloc" id="bloc-complement">
+      <h2>Vous avez déjà envoyé votre fiche ?</h2>
+      <p class="chapo" style="margin:0 0 12px">S'il vous manquait un document, ajoutez-le ici, sans tout remplir de nouveau.</p>
+      <button type="button" class="ajout-doc" id="vers-complement">J'ajoute un document qui manquait</button>
+    </div>
 
     <!-- L'INFORMATION SUR LES DONNÉES PERSONNELLES (27 novembre 2026).
          Le responsable fournit ces informations « au moment où les données en
@@ -385,11 +400,36 @@
     </div>
   </section>
 
+  <!-- L'ÉCRAN DU DOCUMENT AJOUTÉ (20 décembre 2026) : qui il est, pour que le
+       document se range dans sa page, et rien d'autre. -->
+  <section data-e="5" hidden>
+    <h1>Ajouter un document</h1>
+    <p class="chapo">Votre fiche est déjà chez T.E.C : rien n'est à retaper. Dites qui vous êtes, puis prenez en photo le document qui manquait.</p>
+    <div class="bloc" id="bloc-code-c" hidden>
+      <h2>Code d'accès</h2>
+      <label class="ch"><span>Code donné par T.E.C <em>*</em></span>
+        <input type="text" id="cCode" autocomplete="off" autocapitalize="characters"></label>
+    </div>
+    <div class="bloc">
+      <h2>Vous</h2>
+      <label class="ch"><span>Nom <em>*</em></span><input type="text" id="cNom" autocomplete="family-name" autocapitalize="characters"></label>
+      <label class="ch"><span>Prénoms <em>*</em></span><small>Comme sur votre première fiche</small>
+        <input type="text" id="cPrenom" autocomplete="given-name"></label>
+      <label class="ch"><span>Date de naissance <em>*</em></span><input type="date" id="cNais" autocomplete="bday"></label>
+    </div>
+    <p class="chapo">Ce document est traité comme votre fiche, selon l'information sur vos données personnelles que vous avez lue en la remplissant.</p>
+  </section>
+
   <!-- ÉCRAN 3 -->
   <section data-e="3" hidden>
     <h1>Vos photos</h1>
     <p class="chapo">Touchez « Photo » : l'appareil photo s'ouvre. Posez le document à plat, bien éclairé, en entier dans l'image.</p>
     <div class="bloc" id="photos"></div>
+    <div class="bloc manque" id="manque" hidden>
+      <p class="q" id="manque-t"></p>
+      <button type="button" class="ajout-doc" id="manque-non">Non, je ne l'ai pas</button>
+      <button type="button" class="lien" id="manque-photo">Je le prends en photo</button>
+    </div>
   </section>
 
   <!-- ÉCRAN 4 -->
@@ -408,7 +448,8 @@
   <section id="fini" class="fin" hidden>
     <div class="rond">✓</div>
     <h1>Bien reçu, merci</h1>
-    <p class="chapo">Votre fiche a été transmise à T.E.C. Vous pouvez fermer cette page.</p>
+    <p class="chapo" id="fini-t">Votre fiche a été transmise à T.E.C. Vous pouvez fermer cette page.</p>
+    <div class="bloc manque" id="fini-manque" hidden style="text-align:left"></div>
     <a id="vers-appli" href="index.html" hidden style="display:inline-block;margin-top:14px;background:var(--encre);color:#fff;
       text-decoration:none;border-radius:12px;padding:14px 20px;font:700 16px system-ui">Revenir à l'application</a>
   </section>
@@ -417,6 +458,6 @@
 <div class="pied" id="pied"><div class="in"><button type="button" id="suivant">Continuer</button></div></div>
 
 <script src="listes-valeurs.js?v=86b8eae2"></script>
-<script src="fiche-chauffeur.js?v=f83dae33"></script>
+<script src="fiche-chauffeur.js?v=aedd606f"></script>
 </body>
 </html>
