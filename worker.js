@@ -215,6 +215,22 @@ export class Coffre extends Reserve {
     ctx.blockConcurrencyWhile(async () => {
       if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + 2000);
     });
+    this.purgerJournal();
+  }
+  /* LES ANCIENNES LIGNES DU JOURNAL (20 décembre 2026). Demande : les effacer.
+     Celles écrites avant le 19 décembre n'avaient pas de date de fin et
+     gardaient l'adresse IP et le navigateur sans limite. Elles sont effacées
+     une seule fois, ici ; les nouvelles s'effacent seules après six mois. Le
+     nombre effacé est gardé, sans aucun contenu, pour le vérifier. Rien d'autre
+     n'est touché : seules les clés « log: » sans date de fin. */
+  purgerJournal() {
+    if (this.reglage("journal-purge")) return;
+    const n = this.sql.exec("SELECT count(*) AS n FROM fiche WHERE cle >= 'log:' AND cle < 'log:\uffff' AND fin IS NULL").one().n;
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM morceau WHERE cle IN (SELECT cle FROM fiche WHERE cle >= 'log:' AND cle < 'log:\uffff' AND fin IS NULL)");
+      this.sql.exec("DELETE FROM fiche WHERE cle >= 'log:' AND cle < 'log:\uffff' AND fin IS NULL");
+      this.regler("journal-purge", JSON.stringify({ le: new Date().toISOString(), lignes: n }));
+    });
   }
   reglage(k) { const L = this.sql.exec("SELECT v FROM reglage WHERE k = ?", k).toArray(); return L.length ? L[0].v : null; }
   regler(k, v) {
@@ -251,7 +267,8 @@ export class Coffre extends Reserve {
     };
     const F = this.sql.exec("SELECT md FROM fiche WHERE cle >= 'fiches:depot:' AND cle < 'fiches:depot:\uffff' AND efface = 0").toArray()
       .map(function (x) { try { return (JSON.parse(x.md) || {}).quand || ""; } catch (e) { return ""; } }).sort();
-    return { phase: this.phase(), entrees: n.n, retraits: n.r || 0, octets: t.t,
+    let purge = null; try { purge = JSON.parse(this.reglage("journal-purge")); } catch (e) {}
+    return { phase: this.phase(), entrees: n.n, journalPurge: purge, retraits: n.r || 0, octets: t.t,
       copieFinie: this.reglage("copie") ? new Date(Number(this.reglage("copie"))).toISOString() : null,
       etatLe: quand("synchro:etat"), parcLe: quand("synchro:parc:etat"),
       fichesEnAttente: F.length, fichesDepuisLe10: F.filter(function (q) { return q >= "2026-12-10"; }) };
