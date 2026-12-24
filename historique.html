@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="synchro.js?v=d3ec4dad"></script>
+<script src="journal-page.js?v=34f7b952"></script>
+<script src="fiche-tec.js?v=1f7df923"></script>
+<script src="sans-cache.js?v=a5285aff"></script>
+<script src="verrou.js?v=7432a11c"></script>
+<title>Historique des modifications</title>
+<meta name="theme-color" content="#1c2126">
+<!--
+  L'HISTORIQUE DES MODIFICATIONS (24 décembre 2026).
+
+  Demande : dans le journal des accès, toucher une ligne et voir directement
+  les changements faits. Le journal est tenu par le serveur, qui ne lit pas
+  les données ; les modifications sont notées par chaque appareil, chiffrées
+  et partagées comme le reste (synchro.js, « l'historique des
+  modifications »). Cette page les lit et les montre.
+
+  Ouverte depuis une ligne du journal, elle montre ce que cette personne a
+  modifié entre cette ligne et sa ligne suivante (#q=, #de=, #a=). Sans
+  rien, elle montre tout l'historique, le plus récent en haut.
+-->
+<link rel="stylesheet" href="style.css?v=26b40e21">
+<script src="barre.js?v=6fa3d914"></script>
+<style>
+  main.wrap{max-width:640px;padding-bottom:40px}
+  [hidden]{display:none !important}
+  .intro{margin:14px 2px 0;font-size:15px;line-height:1.5;color:var(--texte-2)}
+  .filtre{margin:12px 0 0;padding:12px 14px;border-radius:12px;background:var(--accent-clair);color:var(--encre);font:600 15px/1.4 system-ui}
+  .filtre button{display:block;margin:10px 0 0;padding:10px 12px;border-radius:10px;border:1px solid var(--accent);background:#fff;color:var(--accent);font:600 15px system-ui;width:100%}
+  .modif{background:var(--surface);border:1px solid var(--filet);border-radius:14px;padding:12px 14px;margin:12px 0 0}
+  .modif .qui{font:600 13.5px/1.35 system-ui;color:var(--texte-3)}
+  .modif h2{margin:4px 0 8px;font:700 16px/1.3 system-ui;color:var(--encre)}
+  .modif h2 small{display:block;font:500 13.5px/1.35 system-ui;color:var(--texte-2)}
+  .case{padding:8px 0;border-top:1px solid var(--filet)}
+  .case .n{font:600 14px/1.3 system-ui;color:var(--texte-2)}
+  .case .v{margin-top:3px;font:15px/1.4 system-ui;color:var(--texte);overflow-wrap:anywhere}
+  .case .avant{color:#9a2a2a;text-decoration:line-through}
+  .case .apres{color:#1d6b3a;font-weight:600}
+  .vide{margin:16px 2px;color:var(--texte-2);font-size:15px}
+  .sorte{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font:600 12px/1.6 system-ui;background:#eef1f5;color:var(--texte-2)}
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <p class="marque" id="titre-page">Historique des modifications</p>
+    <div class="outils">
+      <a href="/journal">Journal</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <p class="intro">Ce qui a été changé dans l'application, par qui et quand : la valeur barrée est celle d'avant, la valeur en vert celle d'après. Les modifications sont gardées six mois.</p>
+  <div class="filtre" id="filtre" hidden></div>
+  <div id="liste"></div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  function ech(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function lire(k) { try { var v = localStorage.getItem(k); var o = v ? JSON.parse(v) : {}; return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+
+  var QUI = { tec: "T.E.C (direction)", lea: "Léa", "?": "inconnu" };
+  var DONNEES = {
+    "registre-personnel": "Registre du personnel", "flotte-conducteurs": "Fiche du salarié", "flotte-vehicules": "Véhicule",
+    "profil-entreprise": "Fiche de l'entreprise", "direction-entreprise": "Direction de l'entreprise",
+    "procedures-salaries": "Procédure disciplinaire", "procedures-lettres": "Lettre d'une procédure", "procedures-etat": "État d'une procédure",
+    "sanctions-registre": "Registre des sanctions", "sanctions-salaries": "Sanctions", "remises-personnel": "Documents remis au personnel",
+    "heures-salarie": "Heures", "heures-reference": "Heures de référence", "heures-decompte": "Décompte des heures",
+    "parc-ordres": "Ordre de travail", "parc-inspections": "Inspection", "parc-sinistres": "Sinistre", "parc-parametres": "Paramètres du parc",
+    "parc-droits": "Droits du chef de parc", "parc-conducteurs-visibles": "Fiches des conducteurs montrées au chef de parc",
+    "flotte-vehicules-retires": "Véhicule retiré du parc", "minima-salaires": "Minima conventionnels",
+    "notes-service-registre": "Notes de service", "courriers-echeances": "Courrier d'échéance", "courriers-recus": "Courriers reçus",
+    "forfait-jours": "Forfait en jours", "conformite-transport": "Tachygraphe et cartes"
+  };
+  var CASES = {
+    nom: "Nom", pre: "Prénoms", prenom: "Prénoms", sexe: "Sexe", nais: "Date de naissance", naisLieu: "Lieu de naissance", nat: "Nationalité",
+    adresse: "Adresse", adr: "Adresse", tel: "Téléphone", courriel: "Adresse e-mail", nir: "Numéro de sécurité sociale", secu: "Numéro de sécurité sociale",
+    emp: "Emploi", ent: "Entrée", entree: "Entrée", sor: "Sortie", roulant: "Personnel roulant", profil: "Profil", ue: "Ressortissant UE",
+    titreType: "Titre de séjour", titreNum: "Numéro du titre", titreFin: "Titre valable jusqu'au", identiteFin: "Pièce d'identité valable jusqu'au",
+    permisNum: "Numéro du permis", permisCat: "Catégories du permis", permisFin: "Permis valable jusqu'au", points: "Points",
+    suspendu: "Permis suspendu", retraitLe: "Suspendu depuis le", retraitFin: "Suspendu jusqu'au", visiteTravail: "Visite à la médecine du travail",
+    visitePermisFin: "Visite médicale du permis, jusqu'au", fimo: "FIMO", fco: "FCO", code95: "Code 95", carteQualif: "Carte de qualification, jusqu'au",
+    carteNum: "Numéro de la carte conducteur", carteCond: "Carte conducteur, jusqu'au", recue: "Fiche reçue", validee: "Validation", maj: "Mise à jour",
+    manquants: "Documents pas encore fournis", immat: "Immatriculation", denomination: "Dénomination", effectif: "Effectif"
+  };
+  var PAGES = {
+    index: "Accueil", gerer: "Gérer", salaries: "Les salariés", registre: "Registre du personnel", flotte: "Flotte",
+    "mes-documents": "Mes documents", documents: "Documents produits", agenda: "Agenda social", heures: "Heures",
+    visites: "Visites médicales", procedures: "Procédures", sanctions: "Sanctions", courriers: "Courriers", remises: "Documents remis",
+    "conformite-transport": "Tachygraphe et cartes", "contrats-transport": "Contrats transport", direction: "Direction"
+  };
+  function nomPage(p) { return PAGES[p] || String(p || "").replace(/-/g, " ").replace(/^./, function (c) { return c.toUpperCase(); }); }
+  function dateFr(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || "")); return m ? m[3] + "/" + m[2] + "/" + m[1] : v; }
+  function heure(ms) {
+    var d = new Date(ms), z = function (n) { return ("0" + n).slice(-2); };
+    return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear() + " à " + d.getHours() + "h" + z(d.getMinutes());
+  }
+  function nomCase(k, f, e) {
+    if (!f) return "Valeur";
+    return CASES[f] || f;
+  }
+  function titre(o) {
+    var d = DONNEES[o.k] || o.k, e = String(o.e || "");
+    if (o.k === "registre-personnel" && /^c:/.test(e)) return { t: d, s: e.slice(2) };
+    return { t: d, s: o.lib || (e && !/^[a-z]:/.test(e) ? e : e.replace(/^[a-z]:/, "")) };
+  }
+
+  var P = {};
+  location.hash.replace(/^#/, "").split("&").forEach(function (x) {
+    var i = x.indexOf("="); if (i > 0) P[x.slice(0, i)] = decodeURIComponent(x.slice(i + 1));
+  });
+  var tout = [];
+  ["historique-modifs", "parc-historique"].forEach(function (k) {
+    var H = lire(k); Object.keys(H).forEach(function (id) { var o = H[id]; if (o && o.t && Array.isArray(o.c)) tout.push(o); });
+  });
+  tout.sort(function (a, b) { return (b.fin || b.t) - (a.fin || a.t); });
+
+  var MARGE = 60000;
+  function filtrer() {
+    if (!P.de) return tout;
+    var de = Date.parse(P.de), a = P.a ? Date.parse(P.a) : Date.now();
+    if (isNaN(de)) return tout;
+    if (isNaN(a)) a = Date.now();
+    return tout.filter(function (o) {
+      if (P.q && o.q !== P.q) return false;
+      return (o.fin || o.t) >= de - MARGE && o.t < a + MARGE;
+    });
+  }
+  function rendre(L, filtre) {
+    var f = $("filtre");
+    if (filtre) {
+      f.innerHTML = "Modifications de " + ech(QUI[P.q] || P.q || "tous") + ", à partir du " + ech(heure(Date.parse(P.de))) +
+        (P.a ? " et jusqu'au " + ech(heure(Date.parse(P.a))) : "") + "." +
+        '<button type="button" id="voir-tout">Voir tout l\'historique</button>';
+      f.hidden = false;
+      $("voir-tout").addEventListener("click", function () { history.replaceState(null, "", location.pathname); P = {}; rendre(tout, false); });
+    } else f.hidden = true;
+    if (!L.length) {
+      $("liste").innerHTML = '<p class="vide">' + (filtre
+        ? "Aucune modification n'a été notée sur ce moment : la page a été consultée sans rien changer, ou le changement a été fait avant que l'historique existe (24 décembre 2026)."
+        : "Aucune modification notée pour l'instant.") + "</p>";
+      return;
+    }
+    $("liste").innerHTML = L.map(function (o) {
+      var t = titre(o);
+      var sorte = o.sorte === "ajout" ? "ajout" : (o.sorte === "retrait" ? "retrait" : "");
+      return '<div class="modif"><div class="qui">' + ech(QUI[o.q] || o.q) + " · " + ech(heure(o.t)) + (o.p ? " · " + ech(nomPage(o.p)) : "") + "</div>" +
+        "<h2>" + ech(t.t) + (sorte ? '<span class="sorte">' + sorte + "</span>" : "") + (t.s ? "<small>" + ech(t.s) + "</small>" : "") + "</h2>" +
+        o.c.map(function (x) {
+          return '<div class="case"><div class="n">' + ech(nomCase(o.k, x.f, o.e)) + '</div><div class="v">' +
+            (x.a !== "" ? '<span class="avant">' + ech(dateFr(x.a)) + "</span> " : '<span class="avant">(vide)</span> ') + "&rarr; " +
+            (x.b !== "" ? '<span class="apres">' + ech(dateFr(x.b)) + "</span>" : '<span class="apres">(vide)</span>') + "</div></div>";
+        }).join("") + "</div>";
+    }).join("");
+  }
+  rendre(filtrer(), !!P.de);
+})();
+</script>
+</body>
+</html>

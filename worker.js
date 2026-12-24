@@ -595,6 +595,7 @@ function cadre(corps) {
     'th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #ececef;vertical-align:top}' +
     'th{color:#666;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}' +
     'td.qui{font-weight:600}' +
+    'a.voir{color:#1a1a1a;text-decoration:none;display:block}a.voir span{color:#e4324a;font-weight:700}' +
     '.vide{color:#777;padding:14px 0}' +
     'a.retour{display:inline-block;margin-top:18px;color:#e4324a;' +
     'text-decoration:none;font-size:15px;font-weight:600}' +
@@ -655,16 +656,26 @@ async function pageJournal(env) {
   const vues = lignes.length - ouvertures;
   let corps = '<h1>Journal des accès</h1><p class="sous">' + ouvertures +
     ' ouverture' + (ouvertures > 1 ? 's' : '') + ' du dossier, ' + vues +
-    ' page' + (vues > 1 ? 's' : '') + ' consultée' + (vues > 1 ? 's' : '') + '.</p>';
+    ' page' + (vues > 1 ? 's' : '') + ' consultée' + (vues > 1 ? 's' : '') + '. Touchez une ligne pour voir ce qui a été modifié.</p>';
   if (!lignes.length) {
     corps += '<p class="vide">Rien d\'enregistré pour l\'instant.</p>';
   } else {
     corps += '<table><thead><tr><th>Qui</th><th>Quand</th><th>Quoi</th><th>Pays</th></tr></thead><tbody>';
-    corps += lignes.map(function (m) {
+    /* UNE LIGNE MÈNE AUX CHANGEMENTS (24 décembre 2026). Demande : toucher une
+       ligne et voir ce qui a été modifié. Le serveur ne lit pas les données :
+       le lien ouvre la page de l'historique, dans l'application, avec la
+       personne et le moment (de cette ligne à sa ligne suivante). La page lit
+       les modifications notées par les appareils, chiffrées. */
+    const suivante = {};
+    corps += lignes.map(function (m, i) {
       const quoi = m.page ? joliPage(m.page) : "Ouverture du dossier";
+      const jusqua = suivante[m.qui] || "";
+      suivante[m.qui] = m.quand;
+      const lien = "/historique.html#q=" + encodeURIComponent(m.qui || "?") + "&de=" + encodeURIComponent(m.quand) +
+        (jusqua ? "&a=" + encodeURIComponent(jusqua) : "");
       return '<tr><td class="qui">' + texte(NOMS[m.qui] || m.qui || "inconnu") +
         '</td><td>' + texte(dateLisible(m.quand)) +
-        '</td><td>' + texte(quoi) +
+        '</td><td><a class="voir" href="' + texte(lien) + '">' + texte(quoi) + ' <span>&rsaquo;</span></a>' +
         '</td><td>' + texte(m.pays || "") + '</td></tr>';
     }).join("");
     corps += '</tbody></table>';

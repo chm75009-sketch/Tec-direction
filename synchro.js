@@ -199,6 +199,11 @@
     /* Les rapports de MMS rangés (rapports-mms.js, 31 décembre 2026), une
        entrée par rapport : deux appareils en rangent sans s'écraser. */
     "mms-rapports": "objet",
+    /* L'historique des modifications (24 décembre 2026), une entrée par
+       modification : deux appareils en notent sans s'écraser. Celui du parc
+       voyage avec le parc. */
+    "historique-modifs": "objet",
+    "parc-historique": "objet",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue
@@ -521,6 +526,7 @@
   var generation = 0;
   function noterSale(k, avant, apres) {
     if (applique || !partageable(k) || ls !== this) return;
+    try { noterHistorique(k, avant, apres); } catch (e) {}
     generation++;
     if (FUSION[k]) { try { noterEntrees(k, avant, apres); } catch (e) {} }
     var t = lireJ(CLE_T, {});
@@ -543,6 +549,144 @@
     if (minuterie) window.clearTimeout(minuterie);
     minuterie = window.setTimeout(function () { synchroniser(false); }, 3000);
   }
+  /* L'HISTORIQUE DES MODIFICATIONS (24 décembre 2026).
+
+     Demande : depuis le journal des accès, toucher une ligne et voir ce qui a
+     été changé. Le serveur ne lit rien, il ne peut donc pas le dire : c'est
+     l'appareil qui note, au moment où il écrit, chaque modification faite ici
+     (pas celles qui arrivent des autres appareils) : qui, quand, sur quelle
+     page, quelle donnée, quelle fiche, chaque case avec sa valeur d'avant et
+     celle d'après. Les notes voyagent chiffrées comme le reste, sous
+     « historique-modifs » (« parc-historique » pour le parc), une entrée par
+     modification. Elles s'effacent après six mois, comme le journal.
+
+     Les frappes d'une même case se regroupent : tant que la même personne
+     modifie la même fiche dans les deux minutes, c'est une seule note, avec la
+     valeur d'avant la première frappe et celle d'après la dernière.
+
+     Ne sont pas notés : les brouillons, les volets ouverts, les réglages
+     d'affichage, les marques techniques du rangement des fiches, et jamais le
+     code du lien des salariés ni la clé privée des fiches. */
+  var HISTO_CLE = "historique-modifs", HISTO_PARC = "parc-historique";
+  var HISTO_GARDE = 183 * 24 * 3600 * 1000, HISTO_MAX = 4000, HISTO_GROUPE = 120000;
+  var HISTO_SAUF = /(-dit|-brouillon|-volets|-vue|-saisie|-demande|-ordre|-recharge)$|^corbeille-|^parc-nettoyage|^historique-|^parc-historique$|^fiches-(code|cle-privee|reportees|rangees|rattachees|urgences|a-verifier)$/;
+  var histoAttente = {}, histoOuvertes = {}, histoMinuterie = null;
+  function histoResume(v) {
+    if (v === null || v === undefined || v === "") return "";
+    if (typeof v === "string") return v.length > 160 ? v.slice(0, 160) + "..." : v;
+    if (typeof v !== "object") return String(v);
+    if (Array.isArray(v)) {
+      if (v.every(function (x) { return x === null || typeof x !== "object"; })) return histoResume(v.join(", "));
+      return "(" + v.length + " éléments)";
+    }
+    var s = Object.keys(v).filter(function (c) { return v[c] !== null && typeof v[c] !== "object" && v[c] !== ""; })
+      .map(function (c) { return c + " : " + v[c]; }).join(" ; ");
+    return histoResume(s || "(modifié)");
+  }
+  function histoCases(a, b) {
+    var A = estObjet(a) ? a : {}, B = estObjet(b) ? b : {}, out = [];
+    if (!estObjet(a) && !estObjet(b)) {
+      if (canon(a) !== canon(b)) out.push({ f: "", a: histoResume(a), b: histoResume(b) });
+      return out;
+    }
+    var vus = {};
+    Object.keys(A).concat(Object.keys(B)).forEach(function (c) {
+      if (vus[c]) return; vus[c] = 1;
+      if (canon(A[c]) === canon(B[c])) return;
+      var ra = histoResume(A[c]), rb = histoResume(B[c]);
+      if (ra === rb && ra !== "(modifié)") return;
+      out.push({ f: c, a: ra, b: rb });
+    });
+    return out.slice(0, 40);
+  }
+  function histoSlug(s) {
+    return String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  }
+  function histoNomDe(k, id, v) {
+    if (estObjet(v)) {
+      if (v.nom || v.pre) return (String(v.nom || "").trim() + " " + String(v.pre || v.prenom || "").trim()).trim();
+      if (v.immat) return String(v.immat);
+    }
+    if (k === "flotte-conducteurs") {
+      var reg = lireJ("registre-personnel", {}) || {};
+      var s = (reg.salaries || []).filter(function (x) { return histoSlug((x.nom || "") + " " + (x.pre || "")) === id; })[0];
+      if (s) return (String(s.nom || "").trim() + " " + String(s.pre || "").trim()).trim();
+    }
+    return "";
+  }
+  function histoQui() {
+    if (role() === "parc") return "?";
+    var q = ""; try { q = ls.getItem("journal-qui") || ""; } catch (e) {}
+    return q === "tec" || q === "lea" ? q : "?";
+  }
+  function histoPage() { return (window.location.pathname.split("/").pop() || "index.html").replace(/\.html$/, "") || "index"; }
+  function noterHistorique(k, avant, apres) {
+    k = String(k);
+    if (HISTO_SAUF.test(k) || !recuUneFois()) return;
+    var A = analyser(avant), B = analyser(apres);
+    if (A === undefined) A = avant; if (B === undefined) B = apres;
+    var notes = [];
+    var EA = FUSION[k] ? entreesDe(k, A) : null, EB = FUSION[k] ? entreesDe(k, B) : null;
+    if (EA && EB) {
+      EA.ordre.concat(EB.ordre.filter(function (id) { return !(id in EA.m); })).forEach(function (id) {
+        var a = EA.m[id], b = EB.m[id];
+        if (canon(a) === canon(b)) return;
+        /* L'ordre des lignes du registre n'est pas une modification à montrer. */
+        if (k === "registre-personnel" && /^c:.*:liste$/.test(id)) return;
+        var c = histoCases(a, b);
+        if (!c.length) return;
+        notes.push({ e: id, lib: histoNomDe(k, id, b !== undefined ? b : a), sorte: a === undefined ? "ajout" : (b === undefined ? "retrait" : "modif"), c: c });
+      });
+    } else {
+      var c0 = histoCases(A, B);
+      if (c0.length) notes.push({ e: "", lib: "", sorte: A === null ? "ajout" : (B === null ? "retrait" : "modif"), c: c0 });
+    }
+    if (!notes.length) return;
+    var q = histoQui(), p = histoPage(), h = Date.now();
+    var cible = cleDuParc(k) && k !== "flotte-conducteurs" ? HISTO_PARC : HISTO_CLE;
+    notes.forEach(function (n) {
+      var g = cible + "|" + k + "|" + n.e + "|" + q + "|" + p, o = histoOuvertes[g];
+      if (o && h - o.fin < HISTO_GROUPE) {
+        n.c.forEach(function (x) {
+          var y = o.c.filter(function (z) { return z.f === x.f; })[0];
+          if (y) y.b = x.b; else o.c.push(x);
+        });
+        o.c = o.c.filter(function (z) { return z.a !== z.b; });
+        o.fin = h; if (n.lib) o.lib = n.lib;
+      } else {
+        o = { id: h.toString(36) + "-" + Math.random().toString(36).slice(2, 8), t: h, fin: h, q: q, p: p, k: k, e: n.e, lib: n.lib, sorte: n.sorte, c: n.c };
+        histoOuvertes[g] = o;
+      }
+      histoAttente[o.id] = { cible: cible, o: o };
+    });
+    if (histoMinuterie) window.clearTimeout(histoMinuterie);
+    histoMinuterie = window.setTimeout(histoEcrire, 1500);
+  }
+  function histoEcrire() {
+    histoMinuterie = null;
+    var ids = Object.keys(histoAttente); if (!ids.length) return;
+    var parCible = {};
+    ids.forEach(function (id) { var x = histoAttente[id]; (parCible[x.cible] = parCible[x.cible] || {})[id] = x.o; });
+    histoAttente = {};
+    var limite = Date.now() - HISTO_GARDE;
+    Object.keys(parCible).forEach(function (cible) {
+      var H = lireJ(cible, {}) || {};
+      if (!estObjet(H)) H = {};
+      Object.keys(parCible[cible]).forEach(function (id) {
+        var o = parCible[cible][id];
+        if (!o.c.length) delete H[id];
+        else H[id] = { t: o.t, fin: o.fin, q: o.q, p: o.p, k: o.k, e: o.e, lib: o.lib, sorte: o.sorte, c: o.c };
+      });
+      Object.keys(H).forEach(function (id) { if (!(H[id] && H[id].fin > limite)) delete H[id]; });
+      var L = Object.keys(H).sort(function (a, b) { return (H[b].fin || 0) - (H[a].fin || 0); });
+      L.slice(HISTO_MAX).forEach(function (id) { delete H[id]; });
+      try { ls.setItem(cible, JSON.stringify(H)); } catch (e) {}
+    });
+  }
+  window.addEventListener("pagehide", function () { try { histoEcrire(); } catch (e) {} });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") { try { histoEcrire(); } catch (e) {} } });
+
   try {
     /* Une écriture qui ne change rien ne part pas : certaines pages réécrivent
        la même fiche à chaque ouverture. */
