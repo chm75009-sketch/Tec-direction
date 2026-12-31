@@ -105,19 +105,21 @@
     var g = parJour().filter(function (x) { return cle(x.j) === k; })[0], R = recs();
     if (!g) return rapports();
     ecran("Rapport du " + g.j, g.ids.map(function (id) {
-      var x = R[id], A = analyse(x), doutes = A.lignes.filter(function (l) { return !l.sure; }).length;
+      var x = R[id], A = analyse(x), doutes = A.lignes.filter(function (l) { return !l.sure; }).length + M.aucunDouteux(A).length;
       var droite = x.statut === "decide" ? pastille((TYPES[x.decision] || {}).titre ? TYPES[x.decision].titre + " sorti" : "décidé") :
         (doutes ? pastille(doutes + " à vérifier", true) : "");
       return ligne('data-aller="s-' + id + '"', x.nom, x.periode ? "Semaine du " + x.periode.de + " au " + x.periode.a : "", droite);
     }).join(""));
   }
   /* L'infraction en mots simples : ce que dit le rapport, ligne par ligne. */
-  function infraction(l) { return ech(plage(l).replace(/^le /, "Le ").replace(/^du /, "Du ")) + " : « " + ech(l.lib) + " » (relevé " + ech(hm(l.duree)) + ", norme " + ech(hm(l.norme)) + ")."; }
+  function maj(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  function infraction(l) { return ech(maj(M.phrase(l))) + "."; }
   function unSalarie(id) {
     var x = recs()[id]; if (!x) return accueil();
     var A = analyse(x), Q = QUEST[id] = QUEST[id] || {};
     var sures = A.lignes.filter(function (l) { return l.sure; }), doutes = A.lignes.filter(function (l) { return !l.sure; });
-    var retenues = A.lignes.filter(function (l) { return l.sure || (Q.integrer || {})[l.n]; });
+    var retenues = A.lignes.filter(function (l) { return l.clair && (l.sure || (Q.integrer || {})[l.n]); });
+    var clairs = M.aucunClairs(A), obscurs = M.aucunDouteux(A), nDoutes = doutes.length + obscurs.length;
     var ant = antecedents(x.sid), T = TYPES[x.proposition] || TYPES.avert;
     var conn = Q.conn || isoJour(new Date(x.quand || Date.now())), lim = M.limiteDeuxMois(conn), passe = lim && new Date() > lim;
     var h = "";
@@ -133,13 +135,17 @@
       (ant.length ? ant.map(function (a) { return ech((NATURES[a.nature] || a.nature).toLowerCase()) + " du " + ech(jjmmaaaa(a.le)); }).join(", ") : "aucun") + "</p>" +
       M.alertesCarte(A, x.sid).map(function (a) { return '<p class="alerte" style="margin-top:12px">' + ech(a) + "</p>"; }).join("") +
       "<h2>L'infraction</h2><div class=\"bloc\">" +
-      (retenues.length || A.aucun.length ? retenues.map(function (l) { return '<p style="margin:0 0 8px">' + (l.lib ? infraction(l) : ech(plage(l)) + " : relevé sous le code « " + ech(l.code) + " » (" + ech(hm(l.duree)) + " pour " + ech(hm(l.norme)) + ").") + "</p>"; }).join("") +
-        A.aucun.map(function (a) { return '<p style="margin:0 0 8px">« ' + ech(a.lib) + " »" + (a.n > 1 ? " (" + a.n + " fois)" : "") + ".</p>"; }).join("")
+      (retenues.length || clairs.length ? retenues.map(function (l) { return '<p style="margin:0 0 8px">' + infraction(l) + "</p>"; }).join("") +
+        clairs.map(function (a) { return '<p style="margin:0 0 8px">' + ech(maj(M.phraseAucun(a))) + ".</p>"; }).join("")
         : '<p style="margin:0">Aucune infraction sûre dans ce rapport : voyez les points à vérifier.</p>') +
-      (doutes.length ? '<button type="button" class="verif" data-points>' + doutes.length + " point" + (doutes.length > 1 ? "s" : "") + " à vérifier</button>" +
+      (nDoutes ? '<button type="button" class="verif" data-points>' + nDoutes + " point" + (nDoutes > 1 ? "s" : "") + " à vérifier</button>" +
         '<div class="points" id="points"' + (Q.ouvert ? "" : " hidden") + ">" + doutes.map(function (l) {
           return "<div>" + ech(plage(l)) + " · " + ech(hm(l.duree)) + " pour " + ech(hm(l.norme)) + " : " + ech(l.raisons.join(" ; ")) + "." +
-            '<label class="integrer"><input type="checkbox" data-integrer="' + l.n + '"' + ((Q.integrer || {})[l.n] ? " checked" : "") + "> l'intégrer (MMS l'a confirmé)</label></div>";
+            (l.clair ? '<label class="integrer"><input type="checkbox" data-integrer="' + l.n + '"' + ((Q.integrer || {})[l.n] ? " checked" : "") + "> l'intégrer (MMS l'a confirmé)</label>"
+              : '<small style="display:block;margin-top:4px">Hors de la lettre tant que MMS n\'a pas expliqué ce que cela veut dire.</small>') + "</div>";
+        }).join("") + obscurs.map(function (a) {
+          return "<div>« " + ech(a.lib.replace(/\.$/, "")) + " »" + (a.n > 1 ? " (" + a.n + " fois)" : "") + " : l'application ne sait pas ce que MMS veut dire par là." +
+            '<small style="display:block;margin-top:4px">Hors de la lettre tant que MMS n\'a pas expliqué ce que cela veut dire.</small></div>';
         }).join("") + '<button type="button" class="verif" data-copier>Copier les questions pour Maria</button></div>' : "") + "</div>" +
       "<h2>Le courrier proposé</h2><div class=\"lettre\">" + ech(recit(A, retenues)).replace(/\n/g, "<br>") + "</div>" +
       '<p class="petit' + (passe ? " rouge" : "") + '">' + (passe ? "Délai de deux mois dépassé depuis le " + ech(jjmmaaaa(isoJour(lim))) + " (L. 1332-4)."
@@ -198,8 +204,8 @@
   }
   function sortir(id, type) {
     var R = recs(), rec = R[id], Q = QUEST[id] || {}, A = analyse(rec);
-    var retenues = A.lignes.filter(function (x) { return x.sure || (Q.integrer || {})[x.n]; });
-    if (!retenues.length && !A.aucun.length) return dire("Aucune infraction retenue : intégrez un point à vérifier, une fois confirmé par MMS.");
+    var retenues = A.lignes.filter(function (x) { return x.clair && (x.sure || (Q.integrer || {})[x.n]); });
+    if (!retenues.length && !M.aucunClairs(A).length) return dire("Aucune infraction retenue : intégrez un point à vérifier, une fois confirmé par MMS.");
     var conn = Q.conn || isoJour(new Date(rec.quand || Date.now())), lim = M.limiteDeuxMois(conn);
     if (lim && new Date() > lim) return dire("Le délai de deux mois est dépassé : la sanction ne peut plus être engagée sur ces seuls faits (L. 1332-4).");
     var faits = retenues.length ? retenues.map(function (x) { var d = x.debut.split(" ")[0].split("/"); return d[2] + "-" + d[1] + "-" + d[0]; }).sort()[0]
@@ -218,6 +224,9 @@
     var t = "Bonjour Maria,\n\nDans le rapport d'infractions de " + x.conducteur + (x.periode ? " pour la semaine du " + x.periode.de + " au " + x.periode.a : "") + ", nous avons besoin de précisions :\n";
     A.lignes.filter(function (l) { return !l.sure; }).forEach(function (l) {
       t += "\n- ligne " + l.n + " (" + plage(l) + ", code " + l.code + ", " + hm(l.duree) + " pour une norme de " + hm(l.norme) + ") : " + l.questions.join(" ");
+    });
+    M.aucunDouteux(A).forEach(function (a) {
+      t += "\n- code " + a.code + ", « " + a.lib.replace(/\.$/, "") + " »" + (a.n > 1 ? " (" + a.n + " fois)" : "") + " : que signifie concrètement cette mention pour ce conducteur, et à quels jours se rapporte-t-elle ?";
     });
     return t + "\n\nMerci.";
   }

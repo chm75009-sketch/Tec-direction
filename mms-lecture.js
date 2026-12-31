@@ -117,6 +117,35 @@
     trier(A.lignes);
     return A;
   }
+  /* LA LETTRE EN FRANÇAIS COURANT (31 décembre 2026). La première version
+     recopiait les libellés de MMS (« Le travail n'est pas fixé au début de la
+     période de travail ») : illisibles pour le salarié, et pour l'un d'eux
+     personne ne savait ce qu'il voulait dire. Chaque code dont le sens est
+     sûr, d'après le libellé que donne le rapport lui-même, a ici sa phrase
+     simple. Un code absent de cette table ne va pas dans la lettre : il
+     reste dans les points à vérifier, à faire expliquer par MMS. */
+  function hmn(s) { var m = minutes(s); return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); }
+  var CLAIR = [
+    [/^2002\/15\/(EC\/)?15\.4a$|^2002\/15\.4a$/, function (x) { return "votre temps de travail de la semaine a atteint " + hmn(x.duree) + ", au-delà du maximum de " + hmn(x.norme); }],
+    [/^2002\/15\/(EC\/)?15\.4b$|^2002\/15\.4b$/, function (x) { return "votre temps de travail de la semaine a atteint " + hmn(x.duree) + ", au-delà du maximum de " + hmn(x.norme); }],
+    [/^2002\/15\/(EC\/)?15\.5\.1a$/, function (x) { return "vous avez travaillé plus de six heures sans prendre la pause obligatoire de 30 minutes" + (minutes(x.duree) ? " (pause prise : " + hmn(x.duree) + ")" : ""); }],
+    [/^2002\/15\/(EC\/)?15\.5\.1b$/, function (x) { return "vous avez travaillé plus de neuf heures sans prendre la pause obligatoire de 45 minutes" + (minutes(x.duree) ? " (pause prise : " + hmn(x.duree) + ")" : ""); }],
+    [/^2002\/15\/(EC\/)?15\.7\.1$/, function (x) { return "en travail de nuit, vous avez travaillé " + hmn(x.duree) + " sur vingt-quatre heures, au-delà du maximum de dix heures"; }],
+    [/^2006\/561\/6\.1a$/, function (x) { return "vous avez conduit " + hmn(x.duree) + " dans la journée, au-delà du maximum de 9 heures"; }],
+    [/^2006\/561\/6\.1b$/, function (x) { return "vous avez conduit " + hmn(x.duree) + " dans la journée, au-delà du maximum de 10 heures"; }],
+    [/^2006\/561\/6\.2$/, function (x) { return "vous avez conduit " + hmn(x.duree) + " dans la semaine, au-delà du maximum de " + hmn(x.norme); }],
+    [/^2006\/561\/6\.3$/, function (x) { return "vous avez conduit " + hmn(x.duree) + " sur deux semaines consécutives, au-delà du maximum de " + hmn(x.norme); }],
+    [/^2006\/561\/7(\.0)?$/, function (x) { return "vous avez conduit " + hmn(x.duree) + " d'affilée sans pause, alors que la conduite doit s'interrompre au bout de " + hmn(x.norme); }],
+    [/^2006\/561\/8\.2a$/, function (x) { return "votre repos entre deux journées n'a duré que " + hmn(x.duree) + ", au lieu de 11 heures au moins"; }],
+    [/^2006\/561\/8\.2b$/, function (x) { return "votre repos entre deux journées n'a duré que " + hmn(x.duree) + ", au lieu de 9 heures au moins"; }],
+    [/^2006\/561\/8\.6[ab]$/, function (x) { return "votre repos de fin de semaine n'a duré que " + hmn(x.duree) + ", au lieu de 45 heures au moins"; }],
+    [/^2006\/561\/8\.6c$/, function (x) { return "votre repos de fin de semaine n'a duré que " + hmn(x.duree) + ", au lieu de 24 heures au moins"; }]
+  ];
+  var CLAIR_AUCUN = [
+    [/^2014\/165\/34\.7$/, "vous n'avez pas indiqué le pays au début ou à la fin de votre journée de travail"]
+  ];
+  function clair(x) { for (var i = 0; i < CLAIR.length; i++) if (CLAIR[i][0].test(x.code)) return CLAIR[i][1](x); return ""; }
+  function clairAucun(a) { for (var i = 0; i < CLAIR_AUCUN.length; i++) if (CLAIR_AUCUN[i][0].test(a.code)) return CLAIR_AUCUN[i][1]; return ""; }
   function trier(L) {
     var peuCredibles = {};
     L.forEach(function (x) {
@@ -124,6 +153,11 @@
       if (!x.lib) {
         x.raisons.push("le rapport ne donne aucun libellé pour le code « " + x.code + " »");
         x.questions.push("À quelle règle correspond le code « " + x.code + " », et cette ligne est-elle fondée ?");
+      }
+      x.clair = clair(x); x.inconnu = !x.clair;
+      if (x.lib && !x.clair) {
+        x.raisons.push("l'application ne sait pas dire simplement ce que veut dire « " + x.lib.replace(/\.$/, "") + " » (code « " + x.code + " »)");
+        x.questions.push("Que signifie concrètement, pour ce conducteur, « " + x.lib.replace(/\.$/, "") + " » ?");
       }
       if (/^2002\/15/.test(x.code) && minutes(x.duree) >= 13 * 60) {
         x.raisons.push("une durée de " + hm(x.duree) + " est peu crédible pour un travail réel");
@@ -195,21 +229,21 @@
     [/^2014\/165\/34\.3/, "la sélection de l'activité réellement exercée : conduite, autre travail, disponibilité, repos"],
     [/^2014\/165\/34\.7/, "la saisie du symbole du pays au début et à la fin de votre période de travail"]
   ];
+  function aucunClairs(A) { return (A.aucun || []).filter(function (a) { return clairAucun(a); }); }
+  function aucunDouteux(A) { return (A.aucun || []).filter(function (a) { return !clairAucun(a); }); }
+  function phrase(x) { return plage(x) + ", " + x.clair; }
+  function phraseAucun(a) { return clairAucun(a) + (a.n > 1 ? " (" + a.n + " fois dans la semaine)" : ""); }
   function recit(A, retenues) {
-    var p = A.periode ? "pour la période du " + A.periode.de + " au " + A.periode.a : "";
-    var t = "Le rapport d'infractions établi par la société MMS à partir des données de votre carte conducteur" + (p ? ", " + p : "") + ", fait apparaître notamment :";
-    retenues.forEach(function (x, i) {
-      var quoi = x.lib ? "« " + x.lib.replace(/\.$/, "") + " »" : "manquement relevé sous le code « " + x.code + " »";
-      t += "\n- " + plage(x) + " : " + quoi + " (durée relevée : " + hm(x.duree) + " ; norme : " + hm(x.norme) + ")" + (i === retenues.length - 1 ? "." : " ;");
-    });
-    A.aucun.forEach(function (x) {
-      t += "\nLe rapport relève également" + (x.n > 1 ? ", à " + x.n + " reprises" : "") + " : « " + x.lib.replace(/\.$/, "") + ". »";
-    });
+    retenues = retenues.filter(function (x) { return x.clair; });
+    var p = A.periode ? "pour la semaine du " + A.periode.de + " au " + A.periode.a : "";
+    var items = retenues.map(phrase).concat(aucunClairs(A).map(phraseAucun));
+    var t = "Le relevé de votre carte conducteur" + (p ? " " + p : "") + ", établi par la société MMS, montre notamment que :";
+    items.forEach(function (it, i) { t += "\n- " + it + (i === items.length - 1 ? "." : " ;"); });
     return t;
   }
   function regles(A, retenues) {
     var R = [];
-    retenues.map(function (x) { return x.code; }).concat(A.aucun.map(function (x) { return x.code; })).forEach(function (c) {
+    retenues.filter(function (x) { return x.clair; }).map(function (x) { return x.code; }).concat(aucunClairs(A).map(function (x) { return x.code; })).forEach(function (c) {
       REGLE.forEach(function (r) { if (r[0].test(c) && R.indexOf(r[1]) < 0) R.push(r[1]); });
     });
     return R.map(function (t) { return { t: t }; });
@@ -336,5 +370,5 @@
   window.MmsLecture = { ech: ech, lire: lire, garder: garder, hex: hex, plat: plat, jjmmaaaa: jjmmaaaa, isoJour: isoJour, quand: quand, hm: hm, plage: plage,
     jeton: jeton, appel: appel, lignesPdf: lignesPdf, analyser: analyser, trier: trier, salaries: function () { return salaries(); }, trouver: trouver, alertesCarte: alertesCarte,
     antecedents: function (s) { return antecedents(s); }, proposer: proposer, limiteDeuxMois: limiteDeuxMois, nomSal: nomSal, recit: recit, regles: regles, NATURES: NATURES,
-    ouvrirDepot: ouvrirDepot, ranger: ranger, traiterAuto: traiterAuto, chiffrer: chiffrer, b64: b64, CLE_R: CLE_R };
+    phrase: phrase, phraseAucun: phraseAucun, aucunClairs: aucunClairs, aucunDouteux: aucunDouteux, ouvrirDepot: ouvrirDepot, ranger: ranger, traiterAuto: traiterAuto, chiffrer: chiffrer, b64: b64, CLE_R: CLE_R };
 })(window, document);

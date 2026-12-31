@@ -328,6 +328,15 @@ Ce que fait l'application depuis la version 13.129 :
    réserve, avec la question à poser à MMS ; on les intègre une fois
    confirmées. La lettre dit « notamment ».
 
+Cas mesuré le 31 décembre 2026 - la lettre d'avertissement de M. DIA. Le
+courrier recopiait mot pour mot les libellés du rapport de MMS, dont « Le
+travail n'est pas fixé au début de la période de travail », phrase dont
+personne ne savait ce qu'elle voulait dire. L'utilisatrice : « Tu mets
+quelque chose dont on ne sait pas ce que ça veut dire. » Une lettre ne dit
+que ce qu'on comprend, en français courant ; un libellé dont le sens n'est
+pas sûr reste hors de la lettre, dans les points à vérifier, avec la
+question à poser à MMS (mms-lecture.js, « la lettre en français courant »).
+
 Ce qui ne doit jamais se refaire : présenter comme fait ce qui reste un
 geste manuel. Le 31 décembre 2026, à la question « l'application est-elle
 faite comme ça ? », la réponse honnête était non : le rangement attendait un
