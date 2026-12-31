@@ -79,7 +79,8 @@
     "parc-droits": "Droits du chef de parc", "parc-conducteurs-visibles": "Fiches des conducteurs montrées au chef de parc",
     "flotte-vehicules-retires": "Véhicule retiré du parc", "minima-salaires": "Minima conventionnels",
     "notes-service-registre": "Notes de service", "courriers-echeances": "Courrier d'échéance", "courriers-recus": "Courriers reçus",
-    "forfait-jours": "Forfait en jours", "conformite-transport": "Tachygraphe et cartes"
+    "forfait-jours": "Forfait en jours", "conformite-transport": "Tachygraphe et cartes",
+    "mms-rapports": "Rapport d'infractions de MMS"
   };
   var CASES = {
     nom: "Nom", pre: "Prénoms", prenom: "Prénoms", sexe: "Sexe", nais: "Date de naissance", naisLieu: "Lieu de naissance", nat: "Nationalité",
@@ -96,7 +97,7 @@
     index: "Accueil", gerer: "Gérer", salaries: "Les salariés", registre: "Registre du personnel", flotte: "Flotte",
     "mes-documents": "Mes documents", documents: "Documents produits", agenda: "Agenda social", heures: "Heures",
     visites: "Visites médicales", procedures: "Procédures", sanctions: "Sanctions", courriers: "Courriers", remises: "Documents remis",
-    "conformite-transport": "Tachygraphe et cartes", "contrats-transport": "Contrats transport", direction: "Direction"
+    "conformite-transport": "Tachygraphe et cartes", "contrats-transport": "Contrats transport", direction: "Direction", "rapports-mms": "Rapports d'infractions", historique: "Historique"
   };
   function nomPage(p) { return PAGES[p] || String(p || "").replace(/-/g, " ").replace(/^./, function (c) { return c.toUpperCase(); }); }
   function dateFr(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || "")); return m ? m[3] + "/" + m[2] + "/" + m[1] : v; }
