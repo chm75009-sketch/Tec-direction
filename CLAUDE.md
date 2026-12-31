@@ -682,6 +682,22 @@ parlant de CHIKHAOUI et de retraite ; ce fichier n'en avait aucun. Un autre outi
 recopié mon 113 dans les conclusions. Avant d'écrire qu'un avis est faux, on cherche aussi les
 fichiers au nom illisible du même dossier et de la même date.
 
+### Plusieurs sources : la plus fiable d'abord
+
+Posé le 31 décembre 2026, dans ces termes : « c'est à toi de vérifier, non
+pas ce que le salarié a saisi, mais ce qui existe réellement. Quand tu as
+plusieurs sources, va à la source la plus fiable. »
+
+Cas mesuré le 31 décembre 2026 - le numéro de carte de M. DIA. Le rapport
+de MMS (10000014112010) a été comparé au numéro tapé par le salarié dans sa
+fiche (101078100529), et l'écart a été présenté comme une contradiction, avec
+un message à envoyer à Chadi et à Maria. La photo de sa carte était dans son
+dossier depuis le 10 décembre : ligne 5.b, 1000001411201010, dont le rapport
+reprend les quatorze premiers chiffres. Le salarié avait tapé la ligne 5.a.
+Il n'y avait aucune contradiction, seulement une saisie à corriger. Avant de
+signaler un écart, on ouvre la pièce elle-même (carte, permis, titre,
+contrat) ; une saisie ne se compare pas à une autre saisie.
+
 ### Je ne suppose pas, je me contente des faits
 
 Posé le 24 novembre 2026, dans ces termes : « ne fais pas de suppositions lorsque
