@@ -36,6 +36,9 @@ GENERATEUR = "generer-acces-parc.html"
 # verrou, ni partage, ni journal (25 novembre 2026).
 FICHE = "fiche-chauffeur.html"
 FICHE_GERANT = "fiche-gerant.html"
+# La page de dépôt de la société MMS s'ouvre sans le dossier, avec son seul mot
+# de passe : ni verrou, ni partage, ni journal (31 décembre 2026).
+DEPOT_MMS = "depot-mms.html"
 
 # L'IDENTITÉ DU CLIENT, ET NON CELLE DE L'APPLICATION.
 #
@@ -105,15 +108,15 @@ TITRES = [
 
 LIGNES = [
     # (ligne à poser, repère après lequel l'insérer, pages à épargner)
-    ('<script src="verrou.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT}),
+    ('<script src="verrou.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT, DEPOT_MMS}),
     ('<script src="sans-cache.js"></script>', '<meta name="viewport"', set()),
     # Le nom du gérant, corrigé dans la fiche gardée par le navigateur.
-    ('<script src="fiche-tec.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT}),
+    ('<script src="fiche-tec.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT, DEPOT_MMS}),
     # Le journal des pages : chaque page ouverte s'inscrit au journal.
-    ('<script src="journal-page.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT}),
+    ('<script src="journal-page.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT, DEPOT_MMS}),
     # Le partage : posé en dernier, il se retrouve donc en tête, avant les
     # scripts de la page, pour voir passer chacune de leurs écritures.
-    ('<script src="synchro.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT}),
+    ('<script src="synchro.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT, DEPOT_MMS}),
 ]
 
 ici = pathlib.Path(__file__).resolve().parent

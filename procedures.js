@@ -759,6 +759,25 @@
       ecrireLettre(P, TYPES[type].lettres[0]);
     });
     peindreType();
+    /* LA PROCÉDURE PRÉPARÉE DEPUIS UN RAPPORT DE MMS (31 décembre 2026).
+       rapports-mms.js laisse ici la mesure choisie, les dates, le récit des
+       lignes retenues et les règles : le formulaire s'ouvre rempli, et
+       l'employeur le vérifie avant « Enregistrer ». Une seule fois. */
+    try {
+      var pre = JSON.parse(sessionStorage.getItem("procedure-preremplie") || "null");
+      if (pre && pre.sid === SID) {
+        sessionStorage.removeItem("procedure-preremplie");
+        if (TYPES[pre.type]) { type = pre.type; peindreType(); }
+        document.getElementById("n-faits").value = pre.faits || "";
+        document.getElementById("n-conn").value = pre.connaissance || "";
+        document.getElementById("n-recit").value = pre.recit || "";
+        (pre.regles || []).forEach(function (r) { if (r && r.t && !regles.some(function (x) { return x.t === r.t; })) regles.push({ t: r.t }); });
+        peindreRegles();
+        var avis = document.createElement("p"); avis.className = "intro";
+        avis.textContent = "Préparé à partir du " + (pre.source || "rapport") + " : vérifiez chaque champ avant d'enregistrer.";
+        main.insertBefore(avis, main.firstChild.nextSibling);
+      }
+    } catch (e) {}
   }
 
   function ecranProcedure(P) {

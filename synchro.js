@@ -196,6 +196,9 @@
        maintenant une entrée, par son identifiant, et la liste garde son
        ordre, sans limite de nombre. */
     "flotte-vehicules": "rangee",
+    /* Les rapports de MMS rangés (rapports-mms.js, 31 décembre 2026), une
+       entrée par rapport : deux appareils en rangent sans s'écraser. */
+    "mms-rapports": "objet",
   };
   /* Ce que la fiche du salarié écrit dans sa fiche (fiches-recues.js,
      CHAMPS_FICHE), plus ses trois marques. Ces cases suivent la fiche reçue

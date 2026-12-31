@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="sans-cache.js?v=a5285aff"></script>
+<title>Dépôt des rapports - SARL TEC</title>
+<meta name="theme-color" content="#1c2126">
+<meta name="robots" content="noindex">
+<!--
+  LE DÉPÔT DES RAPPORTS DE LA SOCIÉTÉ MMS (31 décembre 2026).
+
+  La société MMS lit les cartes des conducteurs et des camions de T.E.C et en
+  tire les rapports d'infractions. Cette page est sa seule porte : elle y
+  dépose ses rapports et voit l'accusé de réception de ses dépôts. Elle ne lit
+  rien d'autre de l'application.
+
+  Ni verrou, ni partage, ni journal : comme la fiche des salariés, la page
+  s'ouvre sans le dossier. Le mot de passe de MMS ne sert qu'au serveur, pour
+  refuser les dépôts venus d'ailleurs. Chaque fichier est chiffré ici, avant
+  l'envoi, avec la clé publique de T.E.C : le serveur ne garde qu'un paquet
+  illisible.
+-->
+<link rel="stylesheet" href="style.css?v=26b40e21">
+<style>
+  body{background:var(--fond,#f4f5f7)}
+  [hidden]{display:none !important}
+  .barre{position:sticky;top:0;z-index:5;background:#1c2126;color:#fff;padding:10px 16px}
+  .barre .in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  .barre button{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font:600 15px system-ui;width:auto}
+  .barre b{font:700 16px/1.25 system-ui}
+  .barre small{display:block;font:500 12.5px system-ui;opacity:.8}
+  main{max-width:640px;margin:0 auto;padding:6px 16px 40px}
+  .bloc{background:#fff;border:1px solid #e3e6ea;border-radius:16px;padding:16px;margin:14px 0 0}
+  .bloc h2{margin:0 0 10px;font:700 17px/1.25 system-ui;color:#1F3864}
+  p{font-size:15px;line-height:1.5;color:#3a4048;margin:0 0 10px}
+  label.ch{display:block;font:600 14px system-ui;color:#3a4048}
+  label.ch input{display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:48px;padding:10px 12px;border:1px solid #cfd4da;border-radius:12px;font:16px system-ui}
+  .gros{display:block;width:100%;min-height:52px;margin-top:12px;border:0;border-radius:12px;background:#1F3864;color:#fff;font:700 16px system-ui}
+  .depot{display:flex;align-items:center;justify-content:center;min-height:64px;border:2px dashed #1F3864;border-radius:14px;background:#eef2f9;color:#1F3864;font:700 16px system-ui;cursor:pointer;text-align:center;padding:10px}
+  .msg{margin:10px 0 0;padding:10px 12px;border-radius:10px;font:600 14.5px/1.4 system-ui}
+  .msg.non{background:#fdecec;color:#9a2a2a}
+  .msg.oui{background:#e8f5ec;color:#1d6b3a}
+  .modele img{display:block;width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px;margin-top:8px}
+  .ligne{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #eef0f3;font-size:14.5px}
+  .ligne:first-child{border-top:0}
+  .ligne span{flex:1;min-width:0;overflow-wrap:anywhere}
+  .ligne small{display:block;color:#6b7380}
+  .etat{flex:none;padding:2px 10px;border-radius:999px;font:700 12.5px/1.7 system-ui}
+  .etat.recu{background:#eef2f9;color:#1F3864}
+  .etat.traite{background:#e8f5ec;color:#1d6b3a}
+  .etat.envoi{background:#fdf6e3;color:#8a5a00}
+  .etat.non{background:#fdecec;color:#9a2a2a}
+</style>
+</head>
+<body>
+
+<div class="barre"><div class="in">
+  <button type="button" id="retour">&lsaquo; Retour</button>
+  <div><b>Dépôt des rapports</b><small>SARL T.E.C · espace de la société MMS</small></div>
+</div></div>
+
+<main>
+  <section class="bloc" id="porte">
+    <h2>Entrer</h2>
+    <p>Cet espace sert à déposer les rapports d'infractions des conducteurs de T.E.C.</p>
+    <label class="ch">Mot de passe donné par T.E.C<input type="password" id="mot" autocomplete="current-password"></label>
+    <button type="button" class="gros" id="entrer">Entrer</button>
+    <p class="msg non" id="porte-msg" hidden></p>
+  </section>
+
+  <div id="espace" hidden>
+    <section class="bloc">
+      <h2>Déposer des rapports</h2>
+      <p>Choisissez un ou plusieurs fichiers PDF. Chaque fichier est chiffré sur cet appareil avant l'envoi : seuls T.E.C et son conseil peuvent le lire.</p>
+      <label class="depot" for="fichiers">Choisir les rapports à déposer</label>
+      <input type="file" id="fichiers" accept="application/pdf,.pdf" multiple hidden>
+      <div id="envois"></div>
+    </section>
+
+    <section class="bloc modele">
+      <h2>Le modèle attendu</h2>
+      <p>Merci de déposer les rapports sous la forme ci-dessous : le « Rapport d'infractions » version 2.2.0, en PDF, avec un conducteur et une semaine par fichier. Ce sont ceux que T.E.C sait lire. Un fichier d'un autre modèle est accepté, mais il sera lu à la main.</p>
+      <a href="modele-rapport-mms.jpg" target="_blank" rel="noopener"><img src="modele-rapport-mms.jpg" alt="Exemple du modèle attendu : rapport d'infractions version 2.2.0, nom et numéro de carte masqués"></a>
+    </section>
+
+    <section class="bloc">
+      <h2>Vos dépôts</h2>
+      <p>« Reçu » : le rapport est arrivé chez T.E.C. « Traité » : T.E.C l'a lu et rangé.</p>
+      <div id="depots"><p>Chargement...</p></div>
+    </section>
+  </div>
+</main>
+
+<script src="depot-mms.js?v=b9a459f6"></script>
+</body>
+</html>

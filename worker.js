@@ -970,6 +970,96 @@ async function fiches(request, env, chemin) {
   return erreurSynchro(404, "chemin", "adresse inconnue");
 }
 
+/* L'ACCÈS DE LA SOCIÉTÉ MMS (31 décembre 2026).
+
+   Demande : le prestataire qui lit les cartes des camions, la société MMS,
+   dépose ses rapports d'infractions dans l'application ; T.E.C les lit, les
+   range chez le salarié et prépare la sanction. MMS n'a qu'une porte : déposer,
+   et voir l'accusé de réception de ses dépôts. Elle ne lit rien d'autre.
+
+   Le rapport est chiffré dans le navigateur de MMS avec la clé publique des
+   fiches (la même que celle des salariés) : seuls T.E.C et le cabinet, qui ont
+   la clé privée dans leur dossier, peuvent le lire. Le serveur ne garde que
+   des blocs illisibles, la date, la taille et le modèle reconnu ou non.
+
+   PUT  /mms/cle           jeton du dossier : l'empreinte du mot de passe de MMS
+   GET  /mms/etat          jeton : l'accès est-il ouvert ?
+   POST /mms/entrer        mot de passe de MMS : vérifier qu'il ouvre
+   POST /mms/depot         mot de passe de MMS : déposer un rapport chiffré
+   GET  /mms/mes-depots    mot de passe de MMS : l'accusé de réception
+   GET  /mms/liste         jeton : les rapports en attente
+   GET  /mms/depot/ID      jeton : un rapport
+   POST /mms/traite/ID     jeton : rapport rangé ; il passe à la corbeille
+                           (trente jours) et seul l'accusé « traité » reste. */
+async function mmsOuvre(request, env) {
+  const code = request.headers.get("x-mms-code") || "";
+  if (!code || code.length > 200) return false;
+  const garde = await kvLire(env, "mms:code");
+  return !!garde && egal(garde, await empreinte(code));
+}
+async function mms(request, env, chemin) {
+  if (!env.JOURNAL) return erreurSynchro(503, "absent", "l'espace de partage n'est pas configuré");
+  const origine = request.headers.get("Origin") || "";
+  const hote = new URL(request.url).host;
+  if (origine && new URL(origine).host !== hote) return erreurSynchro(403, "origine", "origine refusée");
+  const methode = request.method;
+  try {
+    if (chemin === "entrer" && methode === "POST") {
+      return (await mmsOuvre(request, env)) ? new Response(null, { status: 204 }) : erreurSynchro(403, "code", "mot de passe refusé");
+    }
+    if (chemin === "depot" && methode === "POST") {
+      if (!(await mmsOuvre(request, env))) return erreurSynchro(403, "code", "mot de passe refusé");
+      const corps = await request.arrayBuffer();
+      if (!corps.byteLength) return erreurSynchro(400, "vide", "fichier vide");
+      if (corps.byteLength > 25 * 1024 * 1024) return erreurSynchro(413, "plein", "fichier trop lourd (25 Mo au plus)");
+      const modele = request.headers.get("x-mms-modele") === "2.2.0" ? "2.2.0" : "inconnu";
+      const id = Date.now().toString(36) + "-" + Array.from(crypto.getRandomValues(new Uint8Array(6)))
+        .map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+      await kvEcrire(env, "mms:depot:" + id, corps, { metadata: { quand: new Date().toISOString(), taille: corps.byteLength, modele: modele } });
+      return new Response(JSON.stringify({ id: id }), { headers: JSONH });
+    }
+    if (chemin === "mes-depots" && methode === "GET") {
+      if (!(await mmsOuvre(request, env))) return erreurSynchro(403, "code", "mot de passe refusé");
+      const A = (await kvLister(env, "mms:depot:")).keys.map(function (k) { const md = k.metadata || {}; return { id: k.name.slice(10), quand: md.quand || "", taille: md.taille || 0, modele: md.modele || "", etat: "reçu" }; });
+      const T = (await kvLister(env, "mms:traite:")).keys.map(function (k) { const md = k.metadata || {}; return { id: k.name.slice(11), quand: md.quand || "", taille: md.taille || 0, modele: md.modele || "", etat: "traité", traite: md.traite || "" }; });
+      return new Response(JSON.stringify(A.concat(T).sort(function (a, b) { return a.quand < b.quand ? 1 : -1; })), { headers: JSONH });
+    }
+    if (!(await jetonDossier(request, env))) return erreurSynchro(403, "jeton", "accès refusé");
+    if (chemin === "cle" && methode === "PUT") {
+      const o = await request.json();
+      if (!o || !/^[0-9a-f]{64}$/.test(o.code || "")) return erreurSynchro(400, "requete", "requête invalide");
+      await kvEcrire(env, "mms:code", o.code);
+      return new Response(null, { status: 204 });
+    }
+    if (chemin === "etat" && methode === "GET") {
+      return new Response(JSON.stringify({ actif: !!(await kvLire(env, "mms:code")) }), { headers: JSONH });
+    }
+    if (chemin === "liste" && methode === "GET") {
+      return new Response(JSON.stringify((await kvLister(env, "mms:depot:")).keys.map(function (k) {
+        const md = k.metadata || {}; return { id: k.name.slice(10), quand: md.quand || "", taille: md.taille || 0, modele: md.modele || "" };
+      })), { headers: JSONH });
+    }
+    const m = /^(depot|traite)\/([0-9a-z]+-[0-9a-f]{12})$/.exec(chemin);
+    if (m && m[1] === "depot" && methode === "GET") {
+      const v = await kvLire(env, "mms:depot:" + m[2], "arrayBuffer");
+      if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+      return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
+    }
+    if (m && m[1] === "traite" && methode === "POST") {
+      const L = (await kvLister(env, "mms:depot:")).keys.filter(function (k) { return k.name === "mms:depot:" + m[2]; });
+      if (!L.length) return new Response(null, { status: 204 });
+      const md = L[0].metadata || {};
+      await mettreALaCorbeille(env, "mms:depot:" + m[2], "mms:corbeille:" + m[2]);
+      await kvRetirer(env, "mms:depot:" + m[2]);
+      await kvEcrire(env, "mms:traite:" + m[2], "1", { expirationTtl: 400 * JOUR, metadata: { quand: md.quand || "", taille: md.taille || 0, modele: md.modele || "", traite: new Date().toISOString() } });
+      return new Response(null, { status: 204 });
+    }
+  } catch (e) {
+    return refusCloudflare(e);
+  }
+  return erreurSynchro(404, "chemin", "adresse inconnue");
+}
+
 /* LES PAGES ET LES FICHIERS DU SITE, PLUS VITE SUR TÉLÉPHONE (9 décembre 2026).
 
    Relevé ce jour-là : sur un téléphone au signal faible, un bouton de la page
@@ -1054,6 +1144,7 @@ async function repondre(request, env) {
     }
     if (url.pathname.indexOf("/synchro/") === 0) return synchro(request, env, url.pathname.slice(9));
     if (url.pathname.indexOf("/fiches/") === 0) return fiches(request, env, url.pathname.slice(8));
+    if (url.pathname.indexOf("/mms/") === 0) return mms(request, env, url.pathname.slice(5));
     return fichierDuSite(request, env, url);
   }
 }
