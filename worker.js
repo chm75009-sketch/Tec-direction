@@ -1001,7 +1001,10 @@ async function fiches(request, env, chemin) {
    GET  /mms/liste         jeton : les rapports en attente
    GET  /mms/depot/ID      jeton : un rapport
    POST /mms/traite/ID     jeton : rapport rangé ; il passe à la corbeille
-                           (trente jours) et seul l'accusé « traité » reste. */
+                           (trente jours) et seul l'accusé « traité » reste.
+   DELETE /mms/depot/ID    jeton : dépôt supprimé sans être rangé (un essai,
+                           un doublon) ; il passe à la corbeille, trente jours,
+                           et disparaît de l'accusé de MMS. */
 async function mmsOuvre(request, env) {
   const code = request.headers.get("x-mms-code") || "";
   if (!code || code.length > 200) return false;
@@ -1018,15 +1021,18 @@ async function mms(request, env, chemin) {
     if (chemin === "entrer" && methode === "POST") {
       return (await mmsOuvre(request, env)) ? new Response(null, { status: 204 }) : erreurSynchro(403, "code", "mot de passe refusé");
     }
+    /* T.E.C et le cabinet déposent aussi, avec le jeton du dossier, par la
+       même porte (31 décembre 2026) : le rapport suit la même lecture. */
     if (chemin === "depot" && methode === "POST") {
-      if (!(await mmsOuvre(request, env))) return erreurSynchro(403, "code", "mot de passe refusé");
+      const parTec = !(await mmsOuvre(request, env)) && (await jetonDossier(request, env));
+      if (!parTec && !(await mmsOuvre(request, env))) return erreurSynchro(403, "code", "mot de passe refusé");
       const corps = await request.arrayBuffer();
       if (!corps.byteLength) return erreurSynchro(400, "vide", "fichier vide");
       if (corps.byteLength > 25 * 1024 * 1024) return erreurSynchro(413, "plein", "fichier trop lourd (25 Mo au plus)");
       const modele = request.headers.get("x-mms-modele") === "2.2.0" ? "2.2.0" : "inconnu";
       const id = Date.now().toString(36) + "-" + Array.from(crypto.getRandomValues(new Uint8Array(6)))
         .map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
-      await kvEcrire(env, "mms:depot:" + id, corps, { metadata: { quand: new Date().toISOString(), taille: corps.byteLength, modele: modele } });
+      await kvEcrire(env, "mms:depot:" + id, corps, { metadata: { quand: new Date().toISOString(), taille: corps.byteLength, modele: modele, par: parTec ? "tec" : "mms" } });
       return new Response(JSON.stringify({ id: id }), { headers: JSONH });
     }
     if (chemin === "mes-depots" && methode === "GET") {
@@ -1047,7 +1053,7 @@ async function mms(request, env, chemin) {
     }
     if (chemin === "liste" && methode === "GET") {
       return new Response(JSON.stringify((await kvLister(env, "mms:depot:")).keys.map(function (k) {
-        const md = k.metadata || {}; return { id: k.name.slice(10), quand: md.quand || "", taille: md.taille || 0, modele: md.modele || "" };
+        const md = k.metadata || {}; return { id: k.name.slice(10), quand: md.quand || "", taille: md.taille || 0, modele: md.modele || "", par: md.par || "mms" };
       })), { headers: JSONH });
     }
     const m = /^(depot|traite)\/([0-9a-z]+-[0-9a-f]{12})$/.exec(chemin);
@@ -1055,6 +1061,11 @@ async function mms(request, env, chemin) {
       const v = await kvLire(env, "mms:depot:" + m[2], "arrayBuffer");
       if (!v) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
       return new Response(v, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
+    }
+    if (m && m[1] === "depot" && methode === "DELETE") {
+      await mettreALaCorbeille(env, "mms:depot:" + m[2], "mms:corbeille:" + m[2]);
+      await kvRetirer(env, "mms:depot:" + m[2]);
+      return new Response(null, { status: 204 });
     }
     if (m && m[1] === "traite" && methode === "POST") {
       const L = (await kvLister(env, "mms:depot:")).keys.filter(function (k) { return k.name === "mms:depot:" + m[2]; });

@@ -251,7 +251,7 @@
     E.mesure = E.mesure || (ant.length ? "" : "avert");
     var h = '<section class="bloc" data-id="' + ech(id) + '">' +
       "<h2>" + ech(A.conducteur || E.nomFichier || "Rapport") + (A.periode ? " · du " + ech(A.periode.de) + " au " + ech(A.periode.a) : "") + "</h2>" +
-      '<p class="doux">Déposé par MMS le ' + ech(quand(E.quand)) + (rec ? " · rangé le " + ech(quand(rec.range)) : "") + "</p>" +
+      '<p class="doux">Déposé par ' + (E.par === "tec" ? "vous" : "MMS") + " le " + ech(quand(E.quand)) + (rec ? " · rangé le " + ech(quand(rec.range)) : "") + "</p>" +
       al.map(function (a) { return '<p class="alerte">' + ech(a) + "</p>"; }).join("") +
       '<label class="ch">Salarié<select data-sal>' + '<option value="">Choisir le salarié</option>' +
       L.map(function (s) { return '<option value="' + ech(s.id) + '"' + (s.id === sid ? " selected" : "") + ">" + ech(s.nom) + "</option>"; }).join("") + "</select></label>" +
@@ -288,6 +288,7 @@
     }
     h += '<button type="button" class="gros" data-preparer>' + (A.modele === "2.2.0" ? (rec ? "Préparer la procédure" : "Ranger le rapport et préparer la procédure") : "Ranger le rapport chez ce salarié") + "</button>" +
       (A.modele === "2.2.0" && !rec ? '<button type="button" class="second" data-ranger>Ranger seulement, sans mesure</button>' : "") +
+      (!rec ? '<button type="button" class="second" data-supprimer>Supprimer ce dépôt</button>' : "") +
       '<p class="msg" data-msg hidden></p></section>';
     return h;
   }
@@ -354,6 +355,15 @@
           (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { dire(sec, "Questions copiées : collez-les dans votre message à MMS.", true); },
             function () { window.prompt("Copiez les questions :", t); });
         } else if (b.hasAttribute("data-preparer")) preparer(id, sec);
+        else if (b.hasAttribute("data-supprimer")) {
+          /* Un dépôt d'essai ou en double : il part à la corbeille du serveur,
+             trente jours, sans rien ranger chez le salarié (31 décembre 2026). */
+          if (!window.confirm("Supprimer ce dépôt ? Il ne sera pas rangé chez le salarié.")) return;
+          appel("DELETE", "depot/" + id).then(function (r) {
+            if (!r.ok) throw new Error();
+            delete EN_COURS[id]; dire(sec, "Dépôt supprimé.", true); setTimeout(peindre, 1000);
+          }).catch(function () { dire(sec, "Le dépôt n'a pas pu être supprimé : réessayez."); });
+        }
         else if (b.hasAttribute("data-ranger")) {
           if (!E.sid) return dire(sec, "Choisissez d'abord le salarié.");
           ranger(id).then(function () { dire(sec, "Rapport rangé dans les documents de " + nomSal(E.sid) + ", sans mesure.", true); setTimeout(peindre, 1500); },
@@ -380,7 +390,7 @@
         return p.then(function () {
           return appel("GET", "depot/" + d.id).then(function (r) { if (!r.ok) throw new Error("depot"); return r.arrayBuffer(); }).then(ouvrirPaquet).then(function (P) {
             var u8 = deB64(P.contenu), blob = new Blob([u8], { type: P.type || "application/pdf" });
-            var E = EN_COURS[d.id] = { quand: d.quand, nomFichier: P.nom, type: P.type, blob: blob, url: URL.createObjectURL(blob) };
+            var E = EN_COURS[d.id] = { quand: d.quand, par: d.par, nomFichier: P.nom, type: P.type, blob: blob, url: URL.createObjectURL(blob) };
             if (!/pdf/i.test(P.type || "") && !/\.pdf$/i.test(P.nom || "")) { E.A = { modele: "inconnu", conducteur: "", lignes: [], aucun: [] }; return; }
             return lignesPdf(u8.slice(0)).then(analyser).then(function (A) { E.A = A; }, function () { E.A = { modele: "inconnu", conducteur: "", lignes: [], aucun: [] }; });
           }).catch(function (e) {
@@ -406,8 +416,19 @@
       var x = R[id];
       return '<div class="rangee"><span>' + ech(x.nom || x.conducteur) + "<small>" + (x.periode ? "Rapport du " + ech(x.periode.de) + " au " + ech(x.periode.a) + " · " : "") +
         "rangé le " + ech(quand(x.range)) + (x.mesure ? " · " + ech(M[x.mesure] || x.mesure) : " · sans mesure") + "</small></span>" +
-        (x.modele === "2.2.0" ? '<a href="#" data-reprendre="' + ech(id) + '">Préparer</a>' : "") + "</div>";
+        '<span style="flex:none;display:flex;flex-direction:column;gap:6px;text-align:right">' +
+        (x.modele === "2.2.0" ? '<a href="#" data-reprendre="' + ech(id) + '">Préparer</a>' : "") +
+        '<a href="#" data-oter="' + ech(id) + '">Retirer</a></span></div>';
     }).join("") + "</section>";
+    /* Retirer un rapport rangé de cette liste : le PDF reste dans les
+       documents du salarié, d'où on le supprime s'il le faut. */
+    Array.prototype.forEach.call($("ranges").querySelectorAll("[data-oter]"), function (a) {
+      a.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (!window.confirm("Retirer ce rapport de la liste ? Son PDF reste dans les documents du salarié.")) return;
+        var R = lire(CLE_R, {}) || {}; delete R[a.getAttribute("data-oter")]; garder(CLE_R, R); peindreRanges();
+      });
+    });
     Array.prototype.forEach.call($("ranges").querySelectorAll("[data-reprendre]"), function (a) {
       a.addEventListener("click", function (e) {
         e.preventDefault();
@@ -444,6 +465,46 @@
       });
     });
   }
+  /* LE DÉPÔT PAR T.E.C OU LE CABINET (31 décembre 2026). Chiffré ici avec la
+     clé publique des fiches, comme celui de MMS, et déposé avec le jeton du
+     dossier : il apparaît dans les rapports en attente, lu de la même façon. */
+  function b64(octets) { var s = "", u = new Uint8Array(octets); for (var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return window.btoa(s); }
+  function chiffrer(contenu) {
+    return fetch("/fiches/cle", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("cle"); return r.json(); }).then(function (o) {
+      return Promise.all([S.importKey("jwk", o.pub, { name: "ECDH", namedCurve: "P-256" }, false, []), S.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"])]);
+    }).then(function (k) {
+      return S.deriveKey({ name: "ECDH", public: k[0] }, k[1].privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt"]).then(function (cle) {
+        var iv = window.crypto.getRandomValues(new Uint8Array(12));
+        return Promise.all([S.exportKey("raw", k[1].publicKey), S.encrypt({ name: "AES-GCM", iv: iv }, cle, new TextEncoder().encode(JSON.stringify(contenu))), iv]);
+      });
+    }).then(function (r) {
+      var e = new Uint8Array(r[0]), c = new Uint8Array(r[1]), out = new Uint8Array(e.length + 12 + c.length);
+      out.set(e); out.set(r[2], e.length); out.set(c, e.length + 12); return out;
+    });
+  }
+  function deposerTec(f) {
+    return f.arrayBuffer().then(function (octets) {
+      if (octets.byteLength > 18 * 1024 * 1024) throw new Error("lourd");
+      return lignesPdf(new Uint8Array(octets.slice(0))).then(analyser).then(function (A) { return A.modele; }, function () { return "inconnu"; }).then(function (modele) {
+        return chiffrer({ v: 1, nom: f.name, type: f.type || "application/pdf", taille: octets.byteLength, envoye: new Date().toISOString(), contenu: b64(octets) }).then(function (paquet) {
+          return jeton().then(function (j) {
+            return fetch("/mms/depot", { method: "POST", body: paquet, headers: { "x-synchro-jeton": j, "x-mms-modele": modele, "content-type": "application/octet-stream" } });
+          });
+        });
+      });
+    }).then(function (r) { if (!r.ok) throw new Error("depot"); });
+  }
+  $("tec-fichiers").addEventListener("change", function () {
+    var F = Array.prototype.slice.call(this.files || []), m = $("tec-msg"); this.value = "";
+    if (!F.length) return;
+    m.className = "msg oui"; m.textContent = "Dépôt en cours..."; m.hidden = false;
+    var ok = 0, ko = 0;
+    F.reduce(function (p, f) { return p.then(function () { return deposerTec(f).then(function () { ok++; }, function () { ko++; }); }); }, Promise.resolve()).then(function () {
+      m.className = "msg " + (ko ? "non" : "oui");
+      m.textContent = ok + " rapport" + (ok > 1 ? "s déposés" : " déposé") + (ko ? ", " + ko + " non déposé" + (ko > 1 ? "s" : "") + " : réessayez." : ".");
+      chargerAttente();
+    });
+  });
   function peindre() { chargerAttente(); peindreRanges(); peindreAcces(); }
   peindre();
 })();

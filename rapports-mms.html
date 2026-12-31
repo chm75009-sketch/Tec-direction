@@ -75,11 +75,18 @@
 
 <main class="wrap" id="main">
   <p class="intro">Les rapports déposés par la société MMS : chacun est lu, rangé chez le salarié, et la mesure est préparée selon ses antécédents. Vous décidez.</p>
+  <section class="bloc">
+    <h2>Déposer un rapport vous-même</h2>
+    <p class="doux">Un rapport reçu par courriel ou par WhatsApp : déposez-le ici, il suit la même lecture que ceux de MMS.</p>
+    <label class="second" for="tec-fichiers" style="display:flex;align-items:center;justify-content:center">Choisir les rapports</label>
+    <input type="file" id="tec-fichiers" accept="application/pdf,.pdf" multiple hidden>
+    <p class="msg" id="tec-msg" hidden></p>
+  </section>
   <div id="attente"></div>
   <div id="ranges"></div>
   <section class="bloc" id="acces"></section>
 </main>
 
-<script src="rapports-mms.js?v=7d4fe534"></script>
+<script src="rapports-mms.js?v=c2e7de6c"></script>
 </body>
 </html>
