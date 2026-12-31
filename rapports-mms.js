@@ -124,7 +124,9 @@
     if (x.statut === "decide") {
       h += '<p class="propose">' + ech((TYPES[x.decision] || {}).titre || x.decision) + '</p><p class="doux">Sortie le ' + ech(quand(x.decideLe)) + ".</p>" +
         '<a class="btn plein" href="procedures.html?s=' + encodeURIComponent(x.sid) + '">Ouvrir ses procédures</a>' +
-        '<button type="button" class="btn" data-oter="' + ech(id) + '">Retirer de la liste</button>';
+        (admin() ? '<button type="button" class="btn" data-annuler="' + ech(id) + '">Annuler cette décision</button>' : "") +
+        '<button type="button" class="btn" data-oter="' + ech(id) + '">Retirer de la liste</button>' +
+        '<p class="msg" data-msg hidden></p>';
       return ecran(x.nom, h);
     }
     h += '<p class="propose">' + ech(T.titre) + '</p><p class="doux" style="margin:0">Sanction proposée · antécédent : ' +
@@ -158,6 +160,42 @@
 
   /* La sanction sort : la procédure s'enregistre remplie (procedures.js,
      « auto ») et la lettre s'ouvre dans Gérer, prête à imprimer. */
+  /* ANNULER UNE DÉCISION (31 décembre 2026). Demandé par l'utilisatrice,
+     administratrice : une sanction sortie par erreur doit pouvoir se
+     reprendre. Réservé à l'accès du cabinet (« journal-qui » = lea). Le
+     rapport repasse « à décider » et la procédure née de ce choix est
+     retirée avec ses lettres ; une trace reste sur le rapport. Si la lettre
+     a déjà été remise et la sanction portée au registre, rien ne se fait
+     d'ici : le registre se corrige à la main. */
+  function admin() { try { return localStorage.getItem("journal-qui") === "lea"; } catch (e) { return false; } }
+  function procedureDe(rec, id) {
+    var T = lire("procedures-salaries", {}) || {}, t0 = Date.parse(rec.decideLe || ""), meilleure = null, ecart = Infinity;
+    Object.keys(T).forEach(function (pid) {
+      var P = T[pid]; if (!P || P.sal !== rec.sid || P.type !== rec.decision) return;
+      if (P.mms === id) { meilleure = pid; ecart = -1; return; }
+      var t = parseInt(String(pid).slice(1), 36), d = Math.abs(t - t0);
+      if (ecart >= 0 && !isNaN(d) && d < 15 * 60000 && d < ecart) { meilleure = pid; ecart = d; }
+    });
+    return meilleure;
+  }
+  function annuler(id) {
+    var R = recs(), rec = R[id]; if (!rec || rec.statut !== "decide") return;
+    var pid = procedureDe(rec, id), E = lire("procedures-etat", {}) || {};
+    if (pid && E[pid] && E[pid].registre) return dire("La lettre a été remise et la sanction portée au registre : retirez-la d'abord du registre des sanctions.");
+    var titre = (TYPES[rec.decision] || {}).titre || rec.decision;
+    if (!window.confirm("Annuler « " + titre + " » pour " + rec.nom + " ? Le rapport repasse à décider" + (pid ? " et la procédure enregistrée, avec sa lettre, est retirée." : "."))) return;
+    if (pid) {
+      var T = lire("procedures-salaries", {}) || {}, L = lire("procedures-lettres", {}) || {};
+      delete T[pid]; delete E[pid];
+      Object.keys(L).forEach(function (k) { if (k.slice(0, k.lastIndexOf("|")) === pid) delete L[k]; });
+      garder("procedures-salaries", T); garder("procedures-lettres", L); garder("procedures-etat", E);
+    }
+    (rec.annulations = rec.annulations || []).push({ decision: rec.decision, decideLe: rec.decideLe, procedure: pid || "", le: new Date().toISOString() });
+    rec.statut = "a-decider"; delete rec.decision; delete rec.decideLe;
+    R[id] = rec; garder(CLE_R, R);
+    peindre();
+    dire("Décision annulée : le rapport est de nouveau à décider.", true);
+  }
   function sortir(id, type) {
     var R = recs(), rec = R[id], Q = QUEST[id] || {}, A = analyse(rec);
     var retenues = A.lignes.filter(function (x) { return x.sure || (Q.integrer || {})[x.n]; });
@@ -167,7 +205,7 @@
     var faits = retenues.length ? retenues.map(function (x) { var d = x.debut.split(" ")[0].split("/"); return d[2] + "-" + d[1] + "-" + d[0]; }).sort()[0]
       : (A.periode ? A.periode.de.split("/").reverse().join("-") : conn);
     try {
-      sessionStorage.setItem("procedure-preremplie", JSON.stringify({ sid: rec.sid, type: type, faits: faits, connaissance: conn, auto: true,
+      sessionStorage.setItem("procedure-preremplie", JSON.stringify({ sid: rec.sid, mms: id, type: type, faits: faits, connaissance: conn, auto: true,
         recit: recit(A, retenues), regles: regles(A, retenues), source: "le rapport d'infractions de MMS" }));
     } catch (e) {}
     rec.statut = "decide"; rec.decision = type; rec.decideLe = new Date().toISOString();
@@ -281,7 +319,7 @@
   window.addEventListener("hashchange", peindre);
   if (window.Barre && window.Barre.avant) window.Barre.avant(function () { if (location.hash) { history.back(); return true; } return false; });
   vue.addEventListener("click", function (e) {
-    var b = e.target.closest ? e.target.closest("[data-aller],[data-points],[data-copier],[data-oui],[data-choisir],[data-oter],[data-ranger],[data-supprimer]") : null;
+    var b = e.target.closest ? e.target.closest("[data-aller],[data-points],[data-copier],[data-oui],[data-choisir],[data-oter],[data-annuler],[data-ranger],[data-supprimer]") : null;
     if (!b) return;
     var h = location.hash.replace(/^#/, ""), id = /^s-/.test(h) ? h.slice(2) : (/^choix-/.test(h) ? h.slice(6) : "");
     if (b.hasAttribute("data-aller")) { location.hash = b.getAttribute("data-aller"); return; }
@@ -293,6 +331,7 @@
     }
     if (b.hasAttribute("data-oui")) { var x = recs()[id]; return sortir(id, x.proposition || "avert"); }
     if (b.hasAttribute("data-choisir")) return sortir(id, b.getAttribute("data-choisir"));
+    if (b.hasAttribute("data-annuler")) return annuler(b.getAttribute("data-annuler"));
     if (b.hasAttribute("data-oter")) {
       if (!window.confirm("Retirer ce rapport de la liste ? Son PDF reste dans les documents du salarié.")) return;
       var R = recs(); delete R[b.getAttribute("data-oter")]; garder(CLE_R, R); history.back(); return;

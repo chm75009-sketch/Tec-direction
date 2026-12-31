@@ -77,6 +77,7 @@
      Une procédure écrite avant ce découpage est répartie à la première
      lecture. */
   var CLE = "procedures-salaries", CLE_L = "procedures-lettres", CLE_E = "procedures-etat";
+  var MMS = "";
   var CHAMPS_ETAT = ["statut", "decision", "registre"];
   function migrer() {
     var T = lire(CLE, {}) || {}, L = lire(CLE_L, {}) || {}, E = lire(CLE_E, {}) || {}, change = false;
@@ -751,6 +752,7 @@
       if (manque.length) { m.hidden = false; m.textContent = "Il manque " + manque.join(", ") + "."; return; }
       var P = { id: "p" + Date.now().toString(36), sal: SID, nom: SAL.nom, type: type, cree: auj, faits: val("n-faits"), connaissance: val("n-conn"),
         recit: val("n-recit"), regles: regles.slice(), statut: "en-cours", lettres: {} };
+      if (MMS) P.mms = MMS;  /* le rapport de MMS d'où vient la procédure, pour pouvoir l'annuler */
       if (TYPES[type].entretien) { P.remise = val("n-remise"); P.eDate = val("n-edate"); P.eHeure = val("n-eheure"); P.eLieu = val("n-elieu"); }
       if (type === "faute") P.mpc = val("n-mpc");
       garder(P); garderEtat(P);
@@ -767,6 +769,7 @@
       var pre = JSON.parse(sessionStorage.getItem("procedure-preremplie") || "null");
       if (pre && pre.sid === SID) {
         sessionStorage.removeItem("procedure-preremplie");
+        MMS = pre.mms || "";
         if (TYPES[pre.type]) { type = pre.type; peindreType(); }
         document.getElementById("n-faits").value = pre.faits || "";
         document.getElementById("n-conn").value = pre.connaissance || "";
