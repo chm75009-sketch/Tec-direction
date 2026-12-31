@@ -108,6 +108,9 @@ TITRES = [
 
 LIGNES = [
     # (ligne à poser, repère après lequel l'insérer, pages à épargner)
+    # Le rangement automatique des rapports de MMS, sur chaque page de
+    # l'application (31 décembre 2026).
+    ('<script src="mms-auto.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT, DEPOT_MMS}),
     ('<script src="verrou.js"></script>', '<meta name="viewport"', {PORTE, GENERATEUR, FICHE, FICHE_GERANT, DEPOT_MMS}),
     ('<script src="sans-cache.js"></script>', '<meta name="viewport"', set()),
     # Le nom du gérant, corrigé dans la fiche gardée par le navigateur.

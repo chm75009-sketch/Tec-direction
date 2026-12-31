@@ -776,6 +776,10 @@
         var avis = document.createElement("p"); avis.className = "intro";
         avis.textContent = "Préparé à partir du " + (pre.source || "rapport") + " : vérifiez chaque champ avant d'enregistrer.";
         main.insertBefore(avis, main.firstChild.nextSibling);
+        /* « Oui, cette sanction me convient » ou une autre mesure choisie dans
+           le questionnaire de rapports-mms.js : la procédure s'enregistre et la
+           lettre sort, sans second geste (31 décembre 2026). */
+        if (pre.auto) setTimeout(function () { var g = document.getElementById("n-go"); if (g) g.click(); }, 400);
       }
     } catch (e) {}
   }

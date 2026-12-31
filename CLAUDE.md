@@ -294,6 +294,45 @@ toute heure, mais jamais sans l'essai complet sur deux appareils dont l'un est
 en retard (scratchpad repos-essai, essais-fiches.js). Avant de toucher au partage, essayer aussi une base des
 documents qui ne s'ouvre pas, ou qui se rouvre vide.
 
+### Les rapports d'infractions de MMS : ce qui doit se passer, dans l'ordre
+
+Posé le 31 décembre 2026, dicté par l'utilisatrice, qui a dû le répéter :
+« Je reçois le dossier envoyé par Maria. Je le range dans le dossier du
+salarié concerné. Je vérifie s'il a ou non un antécédent et j'adapte la
+sanction. Je propose une sanction. Je pose la question à T.E.C : cette
+sanction te convient-elle ? Oui, je la sors. Non, que proposes-tu ? Blâme,
+mise à pied ou licenciement. Et je sors la procédure et la sanction
+demandée, pour impression, en vérifiant les délais et toute la procédure. »
+
+Ce que fait l'application depuis la version 13.129 :
+1. MMS (Maria) dépose ses rapports par son accès (`depot-mms.html`) ; T.E.C
+   peut aussi déposer depuis « Rapports d'infractions ».
+2. Le rangement est automatique, à l'ouverture de n'importe quelle page par
+   T.E.C ou le cabinet (`mms-auto.js`) : le serveur ne lit pas les rapports,
+   chiffrés. Rapport au modèle 2.2.0, conducteur retrouvé en entier au
+   registre, carte qui ne contredit pas la fiche : il se range seul. Sinon il
+   attend dans « Rapports à affecter ».
+3. Les antécédents des trois dernières années (L. 1332-5) décident de la
+   proposition : aucun, un avertissement ; des sanctions, une mise à pied
+   disciplinaire ; déjà une mise à pied, un licenciement pour faute.
+4. Un bandeau le dit sur toutes les pages ; le questionnaire demande « Cette
+   sanction vous convient-elle ? ». Oui : elle sort. Non : « Que
+   proposez-vous ? » (avertissement, blâme, mise à pied, licenciement).
+5. La sanction sort par le module des procédures : la procédure
+   s'enregistre remplie, la lettre s'ouvre dans Gérer, prête à imprimer. Le
+   délai de deux mois (L. 1332-4) est vérifié avant ; ceux de la
+   convocation, de l'entretien et de la notification se calculent dans la
+   procédure.
+6. Les lignes douteuses du rapport (sans libellé, durée peu crédible,
+   période de plus de vingt-quatre heures) restent hors de la lettre, en
+   réserve, avec la question à poser à MMS ; on les intègre une fois
+   confirmées. La lettre dit « notamment ».
+
+Ce qui ne doit jamais se refaire : présenter comme fait ce qui reste un
+geste manuel. Le 31 décembre 2026, à la question « l'application est-elle
+faite comme ça ? », la réponse honnête était non : le rangement attendait un
+bouton. Il fallait l'avoir construit tel que demandé dès la première fois.
+
 ### Lisibilité, simplicité, présentation : la demande, pas mon idée
 
 Trois mots redemandés un nombre incalculable de fois : **lisibilité,
